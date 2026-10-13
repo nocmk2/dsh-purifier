@@ -81,15 +81,6 @@ function fixture() {
       <div class="W_sessionRow__c" role="treeitem" data-row-key="session:2" tabindex="0" style="height:32px">Session two</div>
     </div>
     <button class="S_newSession__d" aria-label="New session" aria-keyshortcuts="Meta+N" style="height:32px">New session</button>
-    <!-- The brand row: the shell's two cells, and a third wearing the name's class
-         with nothing in it. It stands below the tree rather than above it because
-         the hint checks read the stops in screen order, and a row at the top of
-         the column would push the tree under the conversation and reorder them. -->
-    <span class="S_brandIdentity" style="display:inline-flex;align-items:center;gap:8px;height:24px">
-      <span class="S_brandMark" data-slot="mark"></span>
-      <span class="S_brandName" data-slot="name"></span>
-      <span class="S_brandName" data-role="untaken">deepseek HARNESS</span>
-    </span>
   </div>
   <div class="L_centerCol__e" style="flex:1">
     <div data-conversation-region="chat"><div data-chat-node-key="m1" tabindex="0">Hello there</div></div>
@@ -347,57 +338,6 @@ try {
 	check('the help panel paints nothing until it is opened', dock.help === 'none', String(dock.help))
 	check('losing the dock returns the line to the overlay',
 		dock.back.position === 'absolute' && dock.backParent.includes('dsh-purifier-vim'), `${dock.back.position} / ${dock.backParent}`)
-
-	// The brand row, in the same way: the shell's two cells, the mark this bundle
-	// registers into the second one, and a third cell wearing the same class with
-	// nothing in it. Only a real browser answers what the cascade then does — the
-	// `:has()` that scopes the wordmark's rule, the box the 20px mark takes, and
-	// the accent the fill resolves through.
-	const brand = await tab.evaluate(() => {
-		const SVG = 'http://www.w3.org/2000/svg'
-		const build = (tree) => {
-			if (tree === null || typeof tree !== 'object') return null
-			const node = document.createElementNS(SVG, tree.type)
-			for (const [key, value] of Object.entries(tree.props ?? {})) {
-				if (key === 'children' || key === 'ref' || key === 'key') continue
-				node.setAttribute(key === 'className' ? 'class' : key, String(value))
-			}
-			for (const child of [].concat(tree.props?.children ?? [])) {
-				const built = build(child)
-				if (built !== null) node.appendChild(built)
-			}
-			if (tree.props?.ref !== undefined) tree.props.ref.current = node
-			return node
-		}
-		const occupant = (key) => window.__claims.find(claim => claim.key === key).occupant
-		const mark = document.querySelector('[data-slot="mark"]')
-		const name = document.querySelector('[data-slot="name"]')
-		mark.appendChild(build(occupant('sidebar.brand.mark')({ size: 24 })))
-		name.appendChild(build(occupant('sidebar.brand.name')({})))
-		const logo = name.querySelector('.dsh-purifier-logo')
-		const circle = logo.querySelector('circle')
-		const box = logo.getBoundingClientRect()
-		return {
-			taken: getComputedStyle(name).display,
-			untaken: getComputedStyle(document.querySelector('[data-role="untaken"]')).display,
-			size: `${box.width}x${box.height}`,
-			viewBox: logo.getAttribute('viewBox'),
-			hidden: logo.getAttribute('aria-hidden'),
-			circles: logo.querySelectorAll('circle').length,
-			fill: getComputedStyle(circle).fill,
-			opacity: circle.getAttribute('opacity'),
-			pointer: getComputedStyle(logo).pointerEvents,
-			bot: mark.querySelector('.dsh-purifier-bot') !== null,
-		}
-	})
-	check('the bot still takes the mark\'s cell', brand.bot === true)
-	check('the mark\'s cell keeps its box, because the mark has taken it', brand.taken !== 'none', String(brand.taken))
-	check('a wordmark cell the mark has not taken is dropped', brand.untaken === 'none', String(brand.untaken))
-	check('the mark lays out in the row\'s own box', brand.size === '20x20' && brand.viewBox === '0 0 64 64', `${brand.size} in ${brand.viewBox}`)
-	check('the mark draws the culled lattice', brand.circles > 30 && brand.circles < 48, `${brand.circles} particles`)
-	check('the fill resolves to the accent, and it is decoration',
-		brand.fill === 'rgb(65, 118, 230)' && brand.pointer === 'none' && brand.hidden === 'true' && brand.opacity !== null,
-		`${brand.fill} / ${brand.pointer}`)
 
 	await tab.evaluate(() => window.__remount())
 	seen = await state()

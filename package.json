@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "description": "Profile bundle that clears the DSH sidebar background, hides the brand title and blank-session hero, and puts a pointer-following bot where the brand mark was",
+  "icon": "./icon.svg",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -17,6 +18,7 @@
   "files": [
     "lib/**",
     "docs/**",
+    "icon.svg",
     "cordis.patch.yml"
   ],
   "dsh": {

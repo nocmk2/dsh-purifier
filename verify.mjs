@@ -108,19 +108,23 @@ const VIM_HOOKS = [
  * The browser half's knob table, as its own source declares it. The half runs in
  * the page and cannot be imported here, so the table is read out of the file —
  * which is also why the three tables need comparing at all.
- * @returns the defaults, the range each knob is clamped to, and the knobs the
- * configuration form offers, in the order it offers them.
+ * @returns the defaults, the range each knob is clamped to, the knobs the
+ * configuration form offers, in the order it offers them, and the hover text it
+ * carries for each.
  */
 function readClientKnobs() {
 	const source = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
 	const defaults = {}
 	const bounds = {}
+	const hints = {}
 	const tuning = /const TUNING = \{([^}]*)\}/.exec(source)
 	const ranges = /const BOUNDS = \{([\s\S]*?)\n\t\t\}/.exec(source)
+	const descriptions = /const HINTS = \{([\s\S]*?)\n\t\t\}/.exec(source)
 	if (tuning !== null) for (const [, key, value] of tuning[1].matchAll(/(\w+):\s*([\d.]+)/g)) defaults[key] = Number(value)
 	if (ranges !== null) for (const [, key, min, max] of ranges[1].matchAll(/(\w+):\s*\[([\d.]+),\s*([\d.]+)\]/g)) bounds[key] = [Number(min), Number(max)]
+	if (descriptions !== null) for (const [, key, text] of descriptions[1].matchAll(/(\w+): '([^']*)'/g)) hints[key] = text
 	const form = [...source.matchAll(/\{ key: '(\w+)', label: '[^']+', step: [\d.]+ \}/g)].map(match => match[1])
-	return { defaults, bounds, form }
+	return { defaults, bounds, form, hints }
 }
 
 /**
@@ -168,6 +172,14 @@ function checkKnobTables(descriptor) {
 	check('the configuration form offers every knob, in the host\'s order', client.form.join(',') === knobs.join(','), `${client.form.join(',')} vs ${knobs.join(',')}`)
 	const unbounded = client.form.filter(key => client.bounds[key] === undefined)
 	check('every form row carries the range its input enforces', unbounded.length === 0, unbounded.join(', '))
+	// The hover text is the host's own `description`, copied: the browser half
+	// cannot read a Config, and nothing at runtime compares the two — a knob
+	// re-explained in one place and not the other would show the stale sentence
+	// on hover for as long as it took someone to notice.
+	const unhinted = knobs.filter(key => client.hints[key] === undefined)
+	check('every knob carries hover text', unhinted.length === 0, unhinted.join(', '))
+	const drifted = knobs.filter(key => client.hints[key] !== host[key].description)
+	check('the hover text is the description the host declares', drifted.length === 0, drifted.map(key => `${key}: ${JSON.stringify(client.hints[key])} vs ${JSON.stringify(host[key].description)}`).join('; '))
 }
 
 const failures = []
@@ -233,7 +245,7 @@ async function checkBrowserHalf() {
 	const body = source.slice(opened, source.indexOf('`', opened))
 	check('stylesheet body ends at its last rule', body.trimEnd().endsWith('}'), JSON.stringify(body.trimEnd().slice(-24)))
 	const interpolations = [...body.matchAll(/\$\{([^}]+)\}/g)].map(match => match[1])
-	const allowed = ['BOT_CLASS', 'CONFIG_CLASS', 'LOGO_CLASS', 'TUNING.glowBreath', 'TUNING.glowDrift']
+	const allowed = ['BOT_CLASS', 'CONFIG_CLASS', 'TUNING.glowBreath', 'TUNING.glowDrift']
 	check('stylesheet body interpolates only known names', interpolations.every(name => allowed.includes(name)), interpolations.join(', '))
 
 	const runtime = createRuntime()
@@ -252,7 +264,7 @@ async function checkBrowserHalf() {
 
 	const api = row.factory(runtime.require)
 	check('exports apply', typeof api.apply === 'function')
-	check('exports the mark docs/logo.svg is written from', typeof api.logoMark === 'function')
+	check('exports the logo files are written from', typeof api.logoFiles === 'function')
 	check('declares the slot service it reads', Array.isArray(api.inject) && api.inject.includes('slots'), JSON.stringify(api.inject))
 
 	const installed = []
@@ -304,15 +316,13 @@ async function checkBrowserHalf() {
 	}
 	api.apply(ctx)
 	check('apply installs the stylesheet, the orb painter and the vim layer', installed.length === 3, installed.map(e => e.label).join(', '))
-	check('apply claims both brand cells and the composer dock seat',
-		claimed.length === 3 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.mark,sidebar.brand.name,conversation.composer.dock',
+	check('apply claims the brand mark slot and the composer dock seat',
+		claimed.length === 2 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.mark,conversation.composer.dock',
 		claimed.map(claim => claim.key).join(', '))
-	check('both brand claims rank below the shipped occupants',
-		claimed[0]?.registration?.options?.priority === -1 && claimed[1]?.registration?.options?.priority === -1,
-		`${claimed[0]?.registration?.options?.priority} / ${claimed[1]?.registration?.options?.priority}`)
+	check('the claim is registered below the shipped mark', claimed[0]?.registration?.options?.priority === -1, String(claimed[0]?.registration?.options?.priority))
 	check('the dock seat ranks after the shell\'s own stats',
-		claimed[2]?.registration?.options?.id === 'purifier-vim' && claimed[2]?.registration?.options?.order === 10,
-		JSON.stringify(claimed[2]?.registration?.options))
+		claimed[1]?.registration?.options?.id === 'purifier-vim' && claimed[1]?.registration?.options?.order === 10,
+		JSON.stringify(claimed[1]?.registration?.options))
 	check('apply waits for the settings provider', waits.length === 1 && waits[0].deps.join(',') === 'configForms', JSON.stringify(waits.map(wait => wait.deps)))
 
 	const disposeStylesheet = run(installed[0])
@@ -352,15 +362,13 @@ async function checkBrowserHalf() {
 	check('a remount reuses the existing tag', head.children.length === mounted && mounted === 1, `${mounted} -> ${head.children.length}`)
 
 	checkBot(runtime, claimed[0].registration.occupant)
-	const mark = api.logoMark()
-	checkBrandLogo(runtime, tag?.textContent ?? '', claimed[1].registration.occupant, mark)
-	checkLogoFile(mark)
-	checkVim(runtime, installed.find(entry => entry.label === 'purifier: vim layer').callback, ctx, { projected, subscribers, serve }, claimed[2].registration.occupant)
+	checkLogoFiles(api.logoFiles())
+	checkVim(runtime, installed.find(entry => entry.label === 'purifier: vim layer').callback, ctx, { projected, subscribers, serve }, claimed[1].registration.occupant)
 
 	// The configuration page watches the namespace before it registers anything:
 	// a host that never serves `purifier` shows no configure control at all.
 	check('the settings watch follows the namespace the host half declares', watches[0]?.namespaces?.join(',') === 'purifier', JSON.stringify(watches[0]?.namespaces))
-	check('nothing further is registered before the namespace is served', claimed.length === 3, claimed.map(c => c.key).join(', '))
+	check('nothing further is registered before the namespace is served', claimed.length === 2, claimed.map(c => c.key).join(', '))
 	const stopWatch = watches[0].register(new Set(['purifier']))
 	const bundleClaim = claimed.find(claim => claim.key === 'plugins.bundle.config')
 	const rowClaim = claimed.find(claim => claim.key === 'plugins.row.config')
@@ -453,6 +461,17 @@ async function checkConfigForm(runtime, occupant, settings) {
 	let tree = render()
 	check('the form shows a slider and a box for every knob', sliders(tree).length === knobCount && boxes(tree).length === knobCount, `${sliders(tree).length} / ${boxes(tree).length}`)
 	check('every field is labelled', nodes(tree, node => node.type === 'label').length === knobCount, String(inputs(tree).length))
+	// Hovering a field has to say what the knob does, in the host's own words, and
+	// say the range it takes — except for the two knobs whose range is off and on,
+	// where the label already says so.
+	const fields = nodes(tree, node => node.type === 'label')
+	check('every field explains itself on hover', fields.every((node, index) => {
+		const key = knobs.form[index]
+		const [min, max] = knobs.bounds[key]
+		const text = node.props?.title
+		if (typeof text !== 'string' || !text.startsWith(knobs.hints[key] ?? '\u0000')) return false
+		return min === 0 && max === 1 ? text === knobs.hints[key] : text.endsWith(` (${min}–${max})`)
+	}), fields.map(node => String(node.props?.title)).join(' | '))
 	check('the controls show the values the host serves', shown(tree) === servedValues && sat(tree) === servedValues, sat(tree))
 	check('every control carries the range the host declares', knobs.form.every((key, index) => {
 		const [min, max] = knobs.bounds[key]
@@ -984,64 +1003,58 @@ function checkBot(runtime, BrandBot) {
 }
 
 /**
- * Assert the brand mark: the activity orb stopped at its still frame, in the box
- * the product wordmark sat in.
+ * Assert the logo: the activity orb stopped at its still frame, in the two files
+ * this package ships it as.
  *
- * React is not rendered here either, so what is read back is the geometry the
- * module projected — which is also what `docs/logo.svg` is written from, so the
- * element and the file are compared particle by particle rather than described.
- * @param runtime - the stubbed window and document.
- * @param css - the stylesheet text the browser receives.
- * @param occupant - the component `apply` registered into `sidebar.brand.name`.
- * @param mark - the module's own `logoMark()`, which the file must equal.
+ * The particles are read back out of the files rather than off a rendered
+ * element, because a file is all there is — `package.json` hands `icon.svg` to
+ * the shell's plugin inventory, which draws it in the Installed list, on the
+ * bundle's card and on its page without ever mounting this bundle in a page.
+ * @param files - the module's own `logoFiles()`.
  */
-function checkBrandLogo(runtime, css, occupant, mark) {
-	// The wordmark's box is kept only while this bundle's mark has taken it, so
-	// the shipped title comes back on its own the moment the bundle is unmounted.
-	check('the name cell is dropped unless the mark has taken it',
-		/\[class\*='_brandName'\]:not\(:has\(\.dsh-purifier-logo\)\) \{\s*display: none;/.test(css),
-		'the wordmark returns when the bundle goes')
-	check('the mark is decoration, as the bot is',
-		/\.dsh-purifier-logo \{[^}]*pointer-events: none/.test(css) && /\.dsh-purifier-logo \{[^}]*user-select: none/.test(css))
-	check('the mark takes the accent the loader and the glow already carry',
-		/\.dsh-purifier-logo \{\s*color: var\(--dsw-alias-state-business-primary, #4176e6\);/.test(css) && /\.dsh-purifier-logo circle \{\s*fill: currentColor;/.test(css))
+function checkLogoFiles(files) {
+	const names = Object.keys(files)
+	check('the package ships two logo files', names.join(',') === 'icon.svg,docs/logo.svg', names.join(', '))
+	const icon = files['icon.svg'] ?? ''
+	const page = files['docs/logo.svg'] ?? ''
+	// The tile the icon lands in follows the app's theme while the media query
+	// follows the system's, and the two can disagree: the icon carries one blue
+	// that reads on either ground, and only the page's copy carries the pair.
+	check('the icon carries one ink, and the page both',
+		icon.includes('<g fill="#4176e6">') && icon.includes('prefers-color-scheme') === false
+		&& page.includes('g{fill:#4176e6}') && page.includes('@media (prefers-color-scheme:dark){g{fill:#7aaaff}}'))
 
-	const tree = occupant({})
-	check('the mark renders an svg element', tree?.type === 'svg', String(tree?.type))
-	check('the mark hides itself from assistive technology',
-		tree?.props?.['aria-hidden'] === 'true' && tree?.props?.focusable === 'false', JSON.stringify(tree?.props?.focusable))
-	check('the mark is drawn in its own box, at the size the host asks for',
-		tree?.props?.viewBox === '0 0 64 64' && tree?.props?.width === 20 && tree?.props?.height === 20,
-		`${tree?.props?.viewBox} at ${tree?.props?.width}px`)
-	const dots = tree?.props?.children ?? []
+	const circles = /<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([-\d.]+)" opacity="([\d.]+)"\/>/g
+	const read = (text) => [...text.matchAll(circles)].map(match => ({
+		cx: Number(match[1]), cy: Number(match[2]), r: Number(match[3]), a: Number(match[4]), raw: match.slice(1).join(','),
+	}))
+	const dots = read(icon)
+	const inPage = read(page)
+	check('the page\'s copy is the icon\'s particles, in the same order',
+		dots.length > 0 && inPage.map(dot => dot.raw).join(' ') === dots.map(dot => dot.raw).join(' '),
+		`${dots.length} in the icon, ${inPage.length} in the page`)
+
 	// The cull is the orb's own: the far side of the lattice is dropped, so a
 	// 48-particle sphere draws fewer than 48 of them.
-	check('the mark draws the near side of the lattice', dots.length > 30 && dots.length < 48, `${dots.length} particles`)
+	check('the logo draws the near side of the lattice', dots.length > 30 && dots.length < 48, `${dots.length} particles`)
 	check('every particle is a circle inside the box',
-		dots.every(dot => dot.type === 'circle'
-			&& typeof dot.props.cx === 'number' && typeof dot.props.r === 'number'
-			&& dot.props.cx - dot.props.r > 0 && dot.props.cx + dot.props.r < 64
-			&& dot.props.cy - dot.props.r > 0 && dot.props.cy + dot.props.r < 64),
-		`${Math.min(...dots.map(d => d.props.cx - d.props.r)).toFixed(2)}..${Math.max(...dots.map(d => d.props.cx + d.props.r)).toFixed(2)}`)
+		dots.every(dot => dot.cx - dot.r > 0 && dot.cx + dot.r < 64 && dot.cy - dot.r > 0 && dot.cy + dot.r < 64),
+		`${Math.min(...dots.map(d => d.cx - d.r)).toFixed(2)}..${Math.max(...dots.map(d => d.cx + d.r)).toFixed(2)}`)
 	// Depth is carried by size and opacity together, which is what makes the flat
 	// circles read as a ball: the small ones are the faint ones, and both bands
 	// are the cull's own.
-	const byDepth = [...dots].sort((a, b) => a.props.r - b.props.r)
+	const byDepth = [...dots].sort((a, b) => a.r - b.r)
 	check('the far particles are the small, faint ones',
-		byDepth.every((dot, i) => i === 0 || dot.props.opacity >= byDepth[i - 1].props.opacity)
-		&& byDepth[0].props.r > 2.4 && byDepth.at(-1).props.r < 4.8
-		&& byDepth[0].props.opacity > 0.37 && byDepth.at(-1).props.opacity <= 1,
-		`r ${byDepth[0].props.r}..${byDepth.at(-1).props.r}, opacity ${byDepth[0].props.opacity}..${byDepth.at(-1).props.opacity}`)
-	check('the mark is still: no particle carries a transform',
-		dots.every(dot => dot.props.transform === undefined && dot.props.ref === undefined))
-	check('a second render draws the identical frame',
-		JSON.stringify(occupant({}).props.children) === JSON.stringify(dots), 'projected once, not per render')
+		byDepth.every((dot, i) => i === 0 || dot.a >= byDepth[i - 1].a)
+		&& byDepth[0].r > 2.4 && byDepth.at(-1).r < 4.8
+		&& byDepth[0].a > 0.37 && byDepth.at(-1).a <= 1,
+		`r ${byDepth[0].r}..${byDepth.at(-1).r}, opacity ${byDepth[0].a}..${byDepth.at(-1).a}`)
 
 	// The frame is a measurement: the still phase is the one a sweep found the
 	// smallest hole in the ball at, and the hole is recomputed here from the
-	// particles the element actually draws. Its worst distance from a point of
-	// the silhouette to the nearest particle edge measures 0.153 of the ball's
-	// radius; the lattice's worst frames reach 0.219, so the bar sits between.
+	// particles the files carry. Its worst distance from a point of the silhouette
+	// to the nearest particle edge measures 0.153 of the ball's radius; the
+	// lattice's worst frames reach 0.219, so the bar sits between.
 	const hole = (steps) => {
 		const ball = 64 * 0.43
 		let worst = 0
@@ -1052,9 +1065,9 @@ function checkBrandLogo(runtime, css, occupant, mark) {
 				if (x * x + y * y > 1) continue
 				let nearest = Infinity
 				for (const dot of dots) {
-					const dx = (dot.props.cx - 32) / ball - x
-					const dy = (dot.props.cy - 32) / ball - y
-					nearest = Math.min(nearest, Math.hypot(dx, dy) - dot.props.r / ball)
+					const dx = (dot.cx - 32) / ball - x
+					const dy = (dot.cy - 32) / ball - y
+					nearest = Math.min(nearest, Math.hypot(dx, dy) - dot.r / ball)
 				}
 				worst = Math.max(worst, nearest)
 			}
@@ -1065,38 +1078,19 @@ function checkBrandLogo(runtime, css, occupant, mark) {
 	check('the still frame is one of the low-hole ones', measured < 0.17,
 		`${measured.toFixed(3)} of the ball's radius at the worst point, against 0.219 for the lattice's worst frames`)
 
-	// The drawing in the README is this frame: same particles, same order. A file
-	// regenerated from the module cannot drift, and this is what says so.
-	const at = path.join(here, 'docs/logo.svg')
-	const file = fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : ''
-	const fromFile = [...file.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([-\d.]+)" opacity="([\d.]+)"\/>/g)]
-		.map(match => [Number(match[1]), Number(match[2]), Number(match[3]), match[4]])
-	check('the mark in docs/ is these particles, in this order',
-		fromFile.length > 0 && fromFile.length === dots.length && fromFile.every((dot, i) =>
-			dot[0] === dots[i].props.cx && dot[1] === dots[i].props.cy && dot[2] === dots[i].props.r && dot[3] === String(dots[i].props.opacity)),
-		`${fromFile.length} in the file, ${dots.length} in the element`)
-	check('the file carries the accent in both themes',
-		mark.includes('fill:#4176e6') && mark.includes('@media (prefers-color-scheme:dark){g{fill:#7aaaff}}'))
-}
-
-/**
- * Assert the mark as a repository file: `docs/logo.svg` is what the module
- * writes, byte for byte.
- *
- * `--write-logo` writes it instead of comparing, which is how the file is
- * produced — the mark is never edited by hand.
- * @param mark - the module's own `logoMark()`.
- */
-function checkLogoFile(mark) {
-	const at = path.join(here, 'docs/logo.svg')
-	const file = fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : ''
+	// And the files on disk are those files. `--write-logo` writes them instead of
+	// comparing, which is how they are produced: neither is edited by hand.
 	if (process.argv.includes('--write-logo')) {
-		fs.writeFileSync(at, mark)
-		check('docs/logo.svg written from the module', true, `${mark.length} bytes`)
+		for (const [name, contents] of Object.entries(files)) fs.writeFileSync(path.join(here, name), contents)
+		check('both logo files written from the module', true, names.join(', '))
 		return
 	}
-	check('docs/logo.svg is the mark the module draws', file === mark,
-		file === '' ? 'the file is missing' : `${file.length} bytes on disk vs ${mark.length} generated; rerun with --write-logo`)
+	for (const [name, contents] of Object.entries(files)) {
+		const at = path.join(here, name)
+		const onDisk = fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : ''
+		check(`${name} is the file the module writes`, onDisk === contents,
+			onDisk === '' ? 'the file is missing' : `${onDisk.length} bytes on disk vs ${contents.length} generated; rerun with --write-logo`)
+	}
 }
 
 /**
