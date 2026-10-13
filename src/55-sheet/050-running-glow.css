@@ -1,0 +1,61 @@
+/* A task that is running: the shell marks its session row with the ongoing state
+   dot, which is the only state that renders an svg rather than a dot span, so
+   the data-state="ongoing" attribute names exactly the rows with live activity.
+   The light rides a pseudo-element, so it takes neither layout space nor the
+   pointer. */
+html [class*='_sessionRow']:has([data-state='ongoing']) {
+  position: relative;
+  /* The light sweeps the accent toward white and back, so the gradient stays in
+     the accent's own hue. It used to run into the success green, which the app
+     reserves for a finished task, and which read as a green wash on a light
+     ground. */
+  --dsh-purifier-glow: linear-gradient(
+    100deg,
+    var(--dsw-alias-state-business-primary, #4176e6),
+    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 60%, #ffffff),
+    var(--dsw-alias-state-business-primary, #4176e6)
+  );
+}
+
+/* The gradient, blurred, just outside the row: a light along the edge rather
+   than a line on it. The drag insert markers own both of the row's
+   pseudo-elements, so a row wearing one stands the glow down. */
+html [class*='_sessionRow']:has([data-state='ongoing']):not([class*='_dropBefore']):not([class*='_dropAfter'])::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background-image: var(--dsh-purifier-glow);
+  background-size: 200% 100%;
+  filter: blur(6px);
+  /* The still value: the breath's own midpoint, so a viewer who asked for
+     reduced motion sees the same light the animation spends its time near. */
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+/* The breath is the light, the drift is the gradient travelling along the edge.
+   A viewer who asked for reduced motion keeps the glow, lit and still. */
+@media (prefers-reduced-motion: no-preference) {
+  html [class*='_sessionRow']:has([data-state='ongoing']):not([class*='_dropBefore']):not([class*='_dropAfter'])::before {
+    animation:
+      dsh-purifier-breathe ${TUNING.glowBreath}s ease-in-out infinite,
+      dsh-purifier-flow ${TUNING.glowDrift}s ease-in-out infinite alternate;
+  }
+}
+
+/* The swing is deliberately narrow. This light sits beside the row the eye is
+   already reading, and a wide one — it opened at 0.18 to 0.62 — announced
+   itself as a lamp switching rather than as a light breathing. A peak just over
+   half the old one, travelling less than half as far, still says "running"
+   without asking to be looked at. */
+@keyframes dsh-purifier-breathe {
+  0%, 100% { opacity: 0.14; }
+  50% { opacity: 0.34; }
+}
+
+@keyframes dsh-purifier-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+

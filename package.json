@@ -6,6 +6,10 @@
   "icon": "./icon.svg",
   "type": "module",
   "main": "./lib/index.js",
+  "scripts": {
+    "build": "node assemble.mjs",
+    "check": "node assemble.mjs --check && node verify.mjs && node verify.browser.mjs"
+  },
   "exports": {
     ".": {
       "default": "./lib/index.js"
@@ -17,7 +21,9 @@
   },
   "files": [
     "lib/**",
+    "src/**",
     "docs/**",
+    "assemble.mjs",
     "icon.svg",
     "cordis.patch.yml"
   ],

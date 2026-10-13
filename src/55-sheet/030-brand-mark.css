@@ -1,0 +1,9 @@
+/* The mark's occupant is decoration inside a button or a window-drag surface: it
+   never takes the pointer, and it is not a draggable or selectable image. */
+.${BOT_CLASS} {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+

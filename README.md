@@ -261,7 +261,7 @@ they are measurements of the x.ai reference video rather than choices, so they
 travel unchanged. A blink scales the tangent frame's vertical column, which the
 self-check pins.
 
-What it does with the pointer, all of it in `lib/client.js`:
+What it does with the pointer, all of it in `src/30-bot.js`:
 
 | | |
 |---|---|
@@ -440,21 +440,78 @@ self-check drives a `vimEnabled` change through the projection to pin it.
 
 ## Layout
 
-- `lib/client.js` — browser half, written directly against the
-  `window.__ModuleLoader__.load({ id, factory })` registration contract and the
-  Cordis plugin face. An out-of-tree bundle has no tsdown face, so this is the
-  shipped artifact rather than a build output; there is no `src` and no build
-  step.
+The browser half is a single shipped file built out of many: `lib/client.js` is
+what `src/` assembles to, and `src/` is what gets edited.
+
+- `src/` — one fragment per file, concatenated in path order. The numeric
+  prefixes are the order, and there is no manifest to update.
+  - `00-banner.js` — the loader registration, the module shim and the two
+    framework requires: everything that wraps the rest.
+  - `05-features.js` — the feature table and `feature()`. A feature appends
+    itself here, and `apply` walks the table without ever learning a name.
+  - `06-sheet.js` — the sheet table and `sheet()`, plus the one effect that
+    installs the assembled stylesheet.
+  - `10-tuning.js` — the nine knobs: defaults, bounds, form order and hover
+    text, the browser half's copy of what the host declares.
+  - `20-geometry.js` — the sphere, the eye projection, the blink and the idle
+    pose.
+  - `30-bot.js`, `40-vim.js`, `70-config-form.js`, `80-loader-orb.js`,
+    `85-brand-logo.js` — one feature each. A file ends with the `feature(...)`
+    call that claims its slot, installs its effect or runs its setup.
+  - `55-sheet/*.css` — the stylesheet, one file per thing it dresses, in the
+    order the rules stand in the tag. The assembler wraps each file into a
+    `sheet(() => \`…\`)` contribution, so an interpolation such as
+    `${BOT_CLASS}` still resolves against the module's own scope when the sheet
+    is read. A backtick inside one is refused at assembly.
+  - `60-knob-write.js` — how a knob value reaches the page, and the style tag it
+    rewrites.
+  - `90-apply.js` — `apply`, which contributes every registered feature, and the
+    module face the loader reads.
+  - `99-footer.js` — the closing braces of the registration.
+- `lib/client.js` — **generated**: exactly what `src/` assembles to, and the only
+  file the shell serves. It is committed because a profile installs this
+  checkout in place and the host reads it straight off disk.
+- `assemble.mjs` — the assembler, with no dependencies. `node assemble.mjs`
+  writes the artifact; `node assemble.mjs --check` writes nothing and fails when
+  it is stale, which is the first thing `verify.mjs` runs.
 - `lib/index.js` — node half: an empty apply so the Loader has a host row.
 - `cordis.patch.yml` — the bundle's patch, inserting the `purifier` row.
 - `icon.svg` — the logo, written out of the module's own particles rather than
   drawn by hand, and named by `package.json`'s top-level `icon`.
 - `docs/logo.svg` — the same particles for this page, with both accents.
   `node verify.mjs --write-logo` writes both files.
-- `verify.mjs` — self-check for the browser half, for the logo files and for the
-  selectors (below).
+- `verify.mjs` — self-check for the browser half, for the logo files, for the
+  selectors and for the artifact (below).
 - `verify.browser.mjs` — the same browser half, driven inside a real Chromium
   against a fixture shell, with real key events.
+
+## Editing
+
+The split is for sessions that run in parallel. Two features are two files, so
+two sessions edit two files and meet nowhere: nothing is shared but the feature
+table's signature, the knob table and the paths.
+
+- **A feature is one file.** Add `src/35-something.js`, end it with
+  `feature({ id: 'something', … })`, and touch nothing else — `apply` picks it up
+  from the table.
+- **A rule belongs to the thing it dresses.** Add or edit the file under
+  `src/55-sheet/` that owns it. Its name's number is its place in the tag, so a
+  rule that must follow another gets a later number rather than a louder
+  selector. A new sheet file needs no registration at all.
+- **Then assemble.** `node assemble.mjs`, or `npm run build`. The artifact is
+  what the shell serves and what the checks read, and `verify.mjs` fails on a
+  stale one, so a forgotten build is a red check rather than a green check of
+  the previous bytes.
+- **Knobs are three declarations, not one.** A knob is named in
+  `src/10-tuning.js` (`TUNING`, `BOUNDS`, `KNOBS`, `HINTS`), in `lib/index.js`
+  (the host's `Config`) and in `cordis.patch.yml` (the shipped defaults).
+  `verify.mjs` compares all three.
+
+```sh
+npm run build          # node assemble.mjs — write lib/client.js from src/
+npm run check          # assemble --check, then both verifiers
+```
+
 
 ## How the selectors survive a shell update
 
@@ -462,15 +519,15 @@ Class names here are CSS Module output of the form `<hash>_<localName>`, so the
 stylesheet matches on the local-name suffix (`[class*='_sidebarCol']`). The hash
 changes between builds and the suffix does not, but a shell rename would still
 stop the bundle from doing anything, silently. `verify.mjs` therefore answers
-six questions: does the browser half install the stylesheet the shell expects,
-does each suffix still name exactly one installed UI package, is every suffix
-the stylesheet may only use behind a qualifier still ambiguous enough to need
-one, do the names the *vim layer* reaches for still name the same packages, does
-the client build's own CSS parser keep every rule, and do the three tables the
-knobs are declared in — the host half's Config, the bundle patch, the browser
-half's own fallbacks — still agree, in value and in range? It reads the
-installed bundles straight out of the application archive, so it checks the
-running build rather than a checkout.
+seven questions: is `lib/client.js` still what `src/` assembles, does the browser
+half install the stylesheet the shell expects, does each suffix still name
+exactly one installed UI package, is every suffix the stylesheet may only use
+behind a qualifier still ambiguous enough to need one, do the names the *vim
+layer* reaches for still name the same packages, does the client build's own CSS
+parser keep every rule, and do the three tables the knobs are declared in — the
+host half's Config, the bundle patch, the browser half's own fallbacks — still
+agree, in value and in range? It reads the installed bundles straight out of the
+application archive, so it checks the running build rather than a checkout.
 
 It also drives the bot. React is not rendered: the stubs hand each ref its node,
 collect the effects for the check to run, and let the animation clock advance by

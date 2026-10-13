@@ -1,0 +1,43 @@
+/* The mobile-gateway entry in the sidebar footer keeps only its phone glyph, and
+   rides the account row's line instead of taking a row of its own above it.
+   That button styles itself inline, so overriding its box takes !important; the
+   label is a plain span beside the glyph, and it exists only while the sidebar is
+   expanded — which is also the hook that keeps these rules off the collapsed
+   rail, where the two controls would not fit on one line.
+
+   Everything is scoped under the footer area: the actions container name is also
+   declared by another package, and the footer area's own name is not. */
+html [class*='_footArea']:has(button[title='移动设备管理'] > span) {
+  flex-direction: row;
+  align-items: center;
+
+  [class*='_settingsArea'] {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  /* After the account row, so the glyph lands on its line, to its right. */
+  [class*='_footerActions'] {
+    order: 2;
+    flex: none;
+    width: auto;
+  }
+}
+
+html [class*='_footArea'] button[title='移动设备管理'] > span {
+  display: none;
+}
+
+html [class*='_footArea'] button[title='移动设备管理'] {
+  width: 28px !important;
+  height: 28px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  border-radius: var(--dsw-radius-sm);
+}
+
+html [class*='_footArea'] button[title='移动设备管理']:hover {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+}
+

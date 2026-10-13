@@ -1,0 +1,203 @@
+/* The vim layer: a cursor over the stop it is on, a status line, hint badges
+   and the help panel. All of it is decoration — nothing here takes the
+   pointer, and every box is placed from a measured rect rather than by layout,
+   so the shell's own flow is never consulted. */
+.dsh-purifier-vim,
+.dsh-purifier-vim * {
+  box-sizing: border-box;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dsh-purifier-vim {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  color: var(--dsw-alias-state-business-primary, #4176e6);
+  font: 500 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* The stop under the cursor, drawn exactly over its box: a large target reads
+   as the thing being pointed at rather than as a frame around it. */
+.dsh-purifier-vim-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1.5px solid currentColor;
+  border-radius: var(--dsw-radius-md, 8px);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
+  opacity: 0;
+  transition: transform 90ms ease, width 90ms ease, height 90ms ease, opacity 120ms ease;
+}
+
+.dsh-purifier-vim-cursor[data-mode='visual'] {
+  border-style: dashed;
+}
+
+/* Search hits and the visual range share the marks layer. A mark is a box the
+   cursor is not on, so it stays quiet where the cursor is loud. */
+.dsh-purifier-vim-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f5a623) 65%, transparent);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f5a623) 14%, transparent);
+}
+
+/* A hint label, anchored at its stop's top-left corner. */
+.dsh-purifier-vim-hint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: auto;
+  min-width: 14px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--dsw-alias-state-warn-primary, #f5a623);
+  color: var(--dsw-static-neutral-1000, #1b1b1b);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+/* The status line: the mode, what it is for, and whatever is half-typed. It is
+   not a bubble anywhere: it wears the shell's own quiet type, and the only
+   surface it ever has is the pill the turn stats beside it wear. Until the
+   shell renders a dock to hold it, it reads from the frame's bottom-right
+   corner, out of the composer's way. */
+.dsh-purifier-vim-status {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(62vw, 760px);
+  color: var(--dsw-alias-label-tertiary, #8a8a8a);
+  font-family: var(--dsw-font-family, inherit);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+}
+
+/* The seat the shell's composer dock renders for the line. The row is the
+   shell's, and the line is one of its items: same type as the turn stats, same
+   pill, no box of its own. */
+.dsh-purifier-vim-seat {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.dsh-purifier-vim-seat .dsh-purifier-vim-status {
+  position: static;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.dsh-purifier-vim-mode {
+  flex: none;
+  color: var(--dsw-alias-state-business-primary, #4176e6);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* The mode is the one thing the layer must not be ambiguous about. */
+.dsh-purifier-vim-mode[data-mode='insert'] {
+  color: var(--dsw-alias-state-success-primary, #01a241);
+}
+
+.dsh-purifier-vim-mode[data-mode='visual'],
+.dsh-purifier-vim-mode[data-mode='hint'] {
+  color: var(--dsw-alias-state-warn-primary, #f5a623);
+}
+
+.dsh-purifier-vim-detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The dot the shell's dock rows separate their items with, and only when there
+   is something on the other side of it. */
+.dsh-purifier-vim-detail:not(:empty)::before {
+  content: '·';
+  color: var(--dsw-alias-separator-primary, currentColor);
+}
+
+/* The command and search line: the one place the layer is a text field, so it
+   reads like one. */
+.dsh-purifier-vim-line {
+  position: absolute;
+  left: 50%;
+  bottom: 46px;
+  transform: translateX(-50%);
+  min-width: 240px;
+  max-width: min(70vw, 720px);
+  padding: 5px 10px;
+  border: 1px solid var(--dsw-alias-state-business-primary, #4176e6);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-overlay, rgba(250, 250, 250, 0.96));
+  color: var(--dsw-alias-label-primary, #1b1b1b);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* The help panel: every key and every command, out of the same table the
+   dispatcher reads, so it cannot document a key that does nothing. */
+.dsh-purifier-vim-help {
+  position: absolute;
+  right: 14px;
+  bottom: 46px;
+  width: min(460px, 92vw);
+  max-height: 62vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+  border-radius: var(--dsw-radius-lg, 12px);
+  background: var(--dsw-alias-bg-overlay, rgba(250, 250, 250, 0.97));
+  color: var(--dsw-alias-label-secondary, #4a4a4a);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+  scrollbar-width: none;
+}
+
+.dsh-purifier-vim-help::-webkit-scrollbar {
+  display: none;
+}
+
+.dsh-purifier-vim-title {
+  margin-bottom: 6px;
+  color: var(--dsw-alias-label-primary, #1b1b1b);
+  font-weight: 700;
+}
+
+.dsh-purifier-vim-row {
+  display: flex;
+  gap: 10px;
+  padding: 1px 0;
+}
+
+.dsh-purifier-vim-row > b {
+  flex: none;
+  min-width: 76px;
+  color: var(--dsw-alias-label-primary, #1b1b1b);
+  font-weight: 600;
+}
+
+.dsh-purifier-vim-row > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A viewer who asked for reduced motion gets the cursor without the glide. */
+@media (prefers-reduced-motion: reduce) {
+  .dsh-purifier-vim-cursor {
+    transition: none;
+  }
+}

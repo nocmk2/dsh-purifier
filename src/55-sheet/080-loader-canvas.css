@@ -1,0 +1,9 @@
+/* One orb canvas per visible loader, positioned over it by transform. */
+.dsh-purifier-orb {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+

@@ -1,0 +1,6 @@
+/* Title row: the product wordmark. Its mark keeps its box, because the bot below
+   is registered into that slot. */
+html [class*='_brandName'] {
+  display: none;
+}
+

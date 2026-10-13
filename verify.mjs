@@ -14,6 +14,9 @@
  *   3. Do the three places the knobs are declared — the host half's Config, the
  *      bundle patch, the browser half's own fallbacks — still agree, in value
  *      and in range? Nothing at runtime compares them, and a drift is silent.
+ *   4. Is `lib/client.js` still what `src/` assembles? The artifact is served,
+ *      the fragments are edited, and a session that forgot `node assemble.mjs`
+ *      would otherwise be checking the previous bytes.
  *
  * Usage:
  *   node verify.mjs
@@ -25,6 +28,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { assemble } from './assemble.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_BUNDLES = '/Applications/DeepSeek Harness.app/Contents/Resources/app.asar'
@@ -232,17 +237,15 @@ function checkStylesheetParses(css, harnessPath) {
 async function checkBrowserHalf() {
 	const pkg = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'))
 	const source = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
-	// The stylesheet is one template literal, so a backtick inside a CSS comment
-	// would close it early. Between the assignment and the last delimiter there
-	// must be no delimiter at all; the tail check below then proves the literal
-	// was not truncated before a rule that the DOM checks would miss.
-	// The literal ends at the next delimiter, exactly as the parser reads it, so
-	// a stray backtick in a CSS comment truncates the body and the tail check
-	// below fails on the spot. (Later template literals in the module make a
-	// "last delimiter in the file" search wrong.)
-	const assignment = 'function stylesheet() {'
-	const opened = source.indexOf('`', source.indexOf(assignment)) + 1
-	const body = source.slice(opened, source.indexOf('`', opened))
+	// The sheet is one contribution per file under `src/55-sheet/`, so the artifact
+	// carries a run of `sheet(() => `...`)` literals rather than one big one.
+	// Reading them in order and joining them is the document the style tag ends up
+	// with; a backtick inside a CSS comment would close a fragment early, and the
+	// tail check below then fails because the join no longer ends at a rule.
+	const fragments = [...source.matchAll(/sheet\(\(\) => `([\s\S]*?)`\)/g)].map(match => match[1])
+	check('the sheet arrives as fragments', fragments.length > 1, `${fragments.length} fragment(s)`)
+	check('no sheet fragment is empty', fragments.every(fragment => fragment.trim() !== ''), `${fragments.filter(fragment => fragment.trim() === '').length} empty`)
+	const body = fragments.join('')
 	check('stylesheet body ends at its last rule', body.trimEnd().endsWith('}'), JSON.stringify(body.trimEnd().slice(-24)))
 	const interpolations = [...body.matchAll(/\$\{([^}]+)\}/g)].map(match => match[1])
 	const allowed = ['BOT_CLASS', 'CONFIG_CLASS', 'TUNING.glowBreath', 'TUNING.glowDrift']
@@ -325,7 +328,16 @@ async function checkBrowserHalf() {
 		JSON.stringify(claimed[1]?.registration?.options))
 	check('apply waits for the settings provider', waits.length === 1 && waits[0].deps.join(',') === 'configForms', JSON.stringify(waits.map(wait => wait.deps)))
 
-	const disposeStylesheet = run(installed[0])
+	// Effects are found by the label they install under rather than by position:
+	// the order is the order the files under `src/` declare their features in, and
+	// a feature added by another session must not be able to shift these.
+	const noop = () => () => {}
+	const stylesheetEffect = installed.find(entry => entry.label === 'purifier: stylesheet') ?? { label: 'purifier: stylesheet (missing)', callback: noop }
+	const orbEffect = installed.find(entry => entry.label === 'purifier: loader orbs') ?? { label: 'purifier: loader orbs (missing)', callback: noop }
+	check('the sheet and the orb painter install as effects',
+		stylesheetEffect.callback !== noop && orbEffect.callback !== noop, installed.map(entry => entry.label).join(', '))
+
+	const disposeStylesheet = run(stylesheetEffect)
 	const head = runtime.document.head
 	const tag = head.children[0]
 	check('stylesheet is one style tag', head.children.length === 1, String(head.children.length))
@@ -343,7 +355,7 @@ async function checkBrowserHalf() {
 	serve()
 	checkRunningEdge(tag?.textContent ?? '')
 	checkTuning(tag, runtime, projected, subscribers)
-	checkOrb(tag?.textContent ?? '', installed[1].callback, runtime, projected, subscribers)
+	checkOrb(tag?.textContent ?? '', orbEffect.callback, runtime, projected, subscribers)
 	checkMobileEntry(tag?.textContent ?? '')
 	checkNewSessionRow(tag?.textContent ?? '')
 	checkComposerCard(tag?.textContent ?? '')
@@ -354,10 +366,10 @@ async function checkBrowserHalf() {
 	check('disposing removes the tag', head.children.length === 0)
 
 	disposeStylesheet()
-	run(installed[0])
+	run(stylesheetEffect)
 	serve()
 	const mounted = head.children.length
-	run(installed[0])
+	run(stylesheetEffect)
 	serve()
 	check('a remount reuses the existing tag', head.children.length === mounted && mounted === 1, `${mounted} -> ${head.children.length}`)
 
@@ -1650,6 +1662,13 @@ const harnessAt = process.argv.indexOf('--harness')
 const harnessPath = harnessAt === -1 ? DEFAULT_HARNESS : (process.argv[harnessAt + 1] ?? DEFAULT_HARNESS)
 const profileAt = process.argv.indexOf('--profile')
 const profilePath = profileAt === -1 ? DEFAULT_PROFILE : (process.argv[profileAt + 1] ?? DEFAULT_PROFILE)
+
+// The artifact first: everything below reads it, so a stale one would have the
+// checks pass on bytes `src/` no longer produces.
+const shipped = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
+const assembled = assemble()
+check('lib/client.js is what src/ assembles', assembled === shipped,
+	assembled === shipped ? `${shipped.length} bytes` : 'stale — run `node assemble.mjs`')
 
 const css = await checkBrowserHalf()
 checkStylesheetParses(css, harnessPath)

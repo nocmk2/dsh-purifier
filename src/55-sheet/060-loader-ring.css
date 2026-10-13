@@ -1,0 +1,13 @@
+/* The loader of a task that is running: the shipped ring and its sweeping arc
+   are hidden, and the activity orb is painted on a canvas laid over the loader's
+   box. The canvas lives in the body rather than in the row, because the row's
+   children belong to React. */
+html [class*='_sessionRow'] [class*='_spinnerTrack'],
+html [class*='_sessionRow'] [class*='_spinnerArc'] {
+  display: none;
+}
+
+html [class*='_sessionRow'] [class*='_spinnerMotion'] {
+  animation: none;
+}
+

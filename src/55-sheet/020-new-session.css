@@ -1,0 +1,40 @@
+/* New Session: shipped as a filled 38px bar, it is the first entry of the same
+   list as the panel rows under it, so it takes their row — no fill and no
+   border, the rows' hover surface, their 8px gutter, 16px glyph and 400 label,
+   a left-aligned run instead of a centred one, and the 4px rhythm the list
+   keeps between its entries. The label is the expanded bar's own child; the
+   rail renders the glyph alone, and the 12px the rail's own list keeps there is
+   what its 36px button already has. The column that owns the bar stands in the
+   selector because the fill is painted in four shipped rules, the strongest of
+   which — macOS, dark, hover — reaches (0,4,0), past what a bare rule can
+   answer. */
+html [class*='_sidebarCol'] button[class*='_newSession']:has([class*='_newSessionContent'] > [class*='_newSessionLabel']) {
+  height: auto;
+  min-height: 36px;
+  /* The bottom alone: the sides keep the shipped 2px inset, and the top the
+     8px margin the Windows titlebar's own rule writes. */
+  margin-bottom: 4px;
+  padding: 7px 8px;
+  border: none;
+  background: transparent;
+  font-weight: 400;
+}
+
+html [class*='_sidebarCol'] button[class*='_newSession']:has([class*='_newSessionContent'] > [class*='_newSessionLabel']):hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* The bar's own line, left-aligned as the rows' is. The glyph takes the 16px
+   and the 1px stroke every panel glyph is drawn at: the bar ships an
+   emphasized 14px one, which is the one part of it the row box cannot size. */
+html [class*='_sidebarCol'] [class*='_newSessionContent']:has(> [class*='_newSessionLabel']) {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+html [class*='_sidebarCol'] [class*='_newSessionContent']:has(> [class*='_newSessionLabel']) > svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1;
+}
+
