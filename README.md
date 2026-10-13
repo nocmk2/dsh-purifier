@@ -1,13 +1,16 @@
 # dsh-purifier
 
-Profile bundle for DSH Web: clears the sidebar's background, hides the brand
-title and the blank-session hero, and puts a bot whose gaze follows the pointer
-where the brand mark was.
+![The mark: the activity orb stopped at its still frame](docs/logo.svg)
+
+Profile bundle for DSH Web: clears the sidebar's background, hides the
+blank-session hero, and gives the brand row two marks of its own — a bot whose
+gaze follows the pointer where the whale mark was, and the activity orb at rest
+where the product wordmark was.
 
 ## What it is
 
-One browser plugin. It contributes a stylesheet, one slot occupant, and a vim
-layer that drives the whole shell from the keyboard:
+One browser plugin. It contributes a stylesheet, the brand row's two occupants,
+and a vim layer that drives the whole shell from the keyboard:
 
 - **Transparent sidebar.** The left column paints the sidebar fill token, plus —
   on macOS — a tint and two blue washes over the window's vibrancy material, so
@@ -22,8 +25,11 @@ layer that drives the whole shell from the keyboard:
   carries a ball with two eyes punched through it, aimed at the pointer. It
   ranks below the official occupant's default, so that registration stays and
   yields the cell.
-- **No title.** The wordmark beside the mark is hidden, leaving the bot alone on
-  the row. Only the wordmark: the mark's box is the bot's.
+- **A mark in the title's box.** The wordmark beside the bot is replaced by this
+  bundle's own mark: the activity orb at rest, the same sphere a running row's
+  loader draws. Its cell is claimed the way the bot's is — below the shipped
+  occupant's rank — and the wordmark is hidden only while the mark is in the box.
+  See [The mark](#the-mark).
 - **New Session as a row.** The shipped control is a filled 38px bar; it takes
   the box of the panel rows below it instead — no fill, no border, their hover
   surface, gutter, rhythm, glyph and label weight, left-aligned. Only the expanded
@@ -63,9 +69,9 @@ layer that drives the whole shell from the keyboard:
   rather than by its own local name: `headline` is also declared by the context
   meter and the approval card, and hiding those would be a defect.
 
-Everything except the bot and the vim layer is pure CSS and applies to whatever
-mounts later. The bot shadows one cell, by the priority rule the slot system
-already has.
+Everything except the bot, the mark and the vim layer is pure CSS and applies to
+whatever mounts later. The bot and the mark shadow one cell each, by the priority
+rule the slot system already has.
 
 ## The running-task glow
 
@@ -267,6 +273,50 @@ What it does with the pointer, all of it in `lib/client.js`:
 | Reduced motion | the idle drift and blinks stop; the pointer still aims |
 | Cost | one `requestAnimationFrame`, two `setAttribute` pairs per frame — and only for the ones that moved, so a frame that changes nothing writes nothing — no React render, at most one layout read per frame (a pointer or a resize only marks the box stale), and nothing at all while the document is hidden |
 
+## The mark
+
+![The brand row under this bundle's own rules: the bot in the mark's box and the mark in the name's, dark ground left, light right](docs/brand-row.png)
+
+The row's second cell holds this bundle's mark: the **activity orb at rest** — the
+same sphere, from the same code, that a running row's loader turns. It is the
+golden-angle lattice at the 48 particles the knobs default to, at the loader's
+own depth cull and shading table, projected once when the module materializes.
+
+Four things about it are decisions rather than geometry:
+
+- **The frame is measured, not chosen.** A lattice stopped at any phase has a gap
+  somewhere, so the phase is one a sweep found a small hole at: 4.5 rad, within
+  0.6% of the best of 4000 phases, and round. The metric is the worst distance
+  from a point of the silhouette to the nearest particle's edge; the lattice's
+  worst frames leave a hole 43% wider — 0.219 against 0.153 of the ball's radius
+  — which is the difference between a ball and a ring. `verify.mjs` recomputes the
+  hole from the particles the element draws, so a frame that stopped being a
+  measured one fails rather than ships.
+- **It does not move.** The orb turns on a running row because a running task is
+  what it marks; in the brand row it would read as a second loader, and it would
+  cost a frame in a row that is on screen for the life of the window. Nothing is
+  measured either: the 39 particles that survive the cull are projected once, and
+  a render writes the same 39 numbers every time.
+- **The colour is one property deep.** The particles carry their geometry and
+  their opacity; they are filled by `currentColor`, and the accent is one `color`
+  on the root — `--dsw-alias-state-business-primary`, the blue the loader and the
+  running row's glow already carry — rather than 39 baked values.
+- **The wordmark's box is kept, not stolen.** `sidebar.brand.name` is a single
+  cell like the mark's, so the mark registers at priority −1 and the shipped
+  occupant yields it exactly as the whale yields the mark's. The rule that hides
+  the wordmark is written `[class*='_brandName']:not(:has(.dsh-purifier-logo))`,
+  so the box is dropped only while this bundle's mark is in it: unmount the
+  bundle and the shipped title returns, with no rule of its own to undo.
+
+`docs/logo.svg` — the mark at the head of this page — is the same drawing as a
+file. It is not edited by hand: `verify.mjs` regenerates it from the module's own
+particles (`node verify.mjs --write-logo` writes it), fails when the file and the
+module disagree, and compares the file's circles against the element's, particle
+for particle — so the drawing in the README cannot drift from the drawing in the
+sidebar. The file carries both accents the theme resolves, `#4176e6` on a light
+ground and `#7aaaff` on a dark one, through the `prefers-color-scheme` query a
+markdown viewer already applies to an image.
+
 ## The vim layer
 
 The whole shell can be driven from the keyboard. It is a modal layer in the vim
@@ -396,7 +446,10 @@ self-check drives a `vimEnabled` change through the projection to pin it.
   step.
 - `lib/index.js` — node half: an empty apply so the Loader has a host row.
 - `cordis.patch.yml` — the bundle's patch, inserting the `purifier` row.
-- `verify.mjs` — self-check for the browser half and for the selectors (below).
+- `docs/logo.svg` — the mark as a file, written out of the module's own particles
+  rather than drawn by hand: `node verify.mjs --write-logo` writes it.
+- `verify.mjs` — self-check for the browser half, for the mark and for the
+  selectors (below).
 - `verify.browser.mjs` — the same browser half, driven inside a real Chromium
   against a fixture shell, with real key events.
 
@@ -430,6 +483,13 @@ attributes. The orb painter is driven the same way, so its clamp on an
 out-of-range particle count and its silence while no loader is on screen are
 checks rather than claims.
 
+The mark is read back the same way, and as geometry: the cull that leaves 39 of
+the lattice's 48 particles, the size and opacity bands the depth curve puts them
+in, the accent rule the stylesheet has to carry for the fill to resolve, the box
+dropped for a name cell the mark has not taken, the still frame's own hole
+recomputed from the particles the element draws, and the file in `docs/` compared
+against those particles one by one.
+
 The vim layer is driven against a fixture page too — five stops across two of
 the frame's three columns, a composer, and a row with a control inside it. The
 checks press real keys through the real capture-phase listener: `j` moves, a
@@ -442,6 +502,7 @@ whole thing off through the projection and on again.
 ```sh
 node verify.mjs                                      # the stub harness, and the bundle scan
 node verify.browser.mjs                              # the shipped file in a real browser
+node verify.mjs --write-logo                         # rewrite docs/logo.svg from the module
 node verify.mjs --bundles /path/to/app.asar
 node verify.mjs --bundles /path/to/deepseek-harness/packages
 node verify.mjs --harness /path/to/deepseek-harness   # the CSS parser's checkout
@@ -453,7 +514,11 @@ The parser check skips itself when that checkout is not reachable, and says so.
 way a browser does, so that one loads the shipped file into a real Chromium
 against a fixture of the shell's hooks and presses real keys — the loader row,
 the factory, `apply`, the capture-phase listener, the overlay, and whatever the
-DOM does with all of it. It earned its place on the first run: the effect
+DOM does with all of it. The brand row is driven there too, because the three
+things the mark's checks are about are all the cascade's: a `:has()` that decides
+whether the wordmark's box survives, the box a 20px mark takes inside the row's
+own cell, and the accent a `currentColor` fill resolves to on a ground with no
+theme tokens at all. It earned its place on the first run: the effect
 callback the layer is registered under takes no context of its own, and the stub
 handed it one, so only a real `apply` found that the layer was reading
 `undefined.inject` while mounting. Puppeteer is borrowed from the machine rather
@@ -497,10 +562,11 @@ Nine values are configurable; nothing else needs editing. They live in the host
 half's `Config` and reach the browser through the settings projection, so the
 same nine fields are editable three ways, in this order of precedence:
 
-1. **Plugins → this bundle → Configure** (or the automatic settings page). The
-   form is derived from the declared Config, and an edit lands in the profile
-   patch and applies without a restart: the browser half follows the projection
-   and rewrites its stylesheet, orb and gaze in place.
+1. **Plugins → this bundle → Configure** (or the automatic settings page). Every
+   knob has a slider and a box, and either one applies the moment it moves: the
+   browser half rewrites its stylesheet, its orb and its gaze in place, and the
+   write that lands in the profile patch follows a moment later. No Save is
+   needed for an edit to take effect; see [The form](#the-form).
 2. **`cordis.patch.yml`** in this package (the defaults, shown there with their
    units) or the profile's own patch.
 3. **Nothing at all** — the browser half carries the same defaults and uses them
@@ -524,6 +590,27 @@ defaults, against the other two places both are declared.
 | `vimAutoInsert` | 1 | 0–1 | The shell focusing a text field other than the composer means INSERT |
 | `vimSequenceMs` | 900 | 200–3000 | How long `g` and `z` wait for their second key |
 
+### The form
+
+The form is this bundle's own occupant of `plugins.bundle.config` (and of the
+loader row's own page), not the shell's schema-derived one. Every knob gets a
+slider and a box, and either one applies the moment it moves: the browser half
+rewrites its stylesheet, its orb and its gaze in the same frame, with nothing
+waiting on the host.
+
+The write that persists the value is the part that waits. It is debounced by
+300ms — a control that is let go flushes at once — so a drag is one entry in the
+profile patch rather than sixty, and it carries the revision the host holds *at
+that moment* rather than the one the form was rendered from, because a drag
+writes more than once. Drag a knob to where it started and nothing is written at
+all.
+
+The projection is one round trip behind during a drag, so an edit is remembered
+as pending until the host echoes it back: a value arriving from the projection
+while a write is in flight is ignored rather than allowed to pull the knob back
+out from under the pointer. `Save` is what writes without waiting, and what
+retries a write the host refused — a refusal costs the entry in the profile
+patch, never the change on screen, which is already live.
 The Config is hand-written rather than a schemastery schema: an out-of-tree
 bundle cannot resolve `@deepseek-ai/schemastery`, and the two consumers only need
 structure — `Config['~standard'].validate` for the Loader, and `toJSON()` plus

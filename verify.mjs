@@ -378,12 +378,13 @@ async function checkBrowserHalf() {
 
 /**
  * Assert the configuration form the Plugins page mounts: the summary cell stays
- * empty, the page shows one bounded input per knob holding the value the host
- * serves, and a Save writes exactly the fields that moved — clamped, in the
- * host's field order, in one mutation carrying the revision the form was
- * rendered from.
+ * empty, the page shows a bounded slider and a bounded box per knob holding the
+ * value the host serves, and an edit is live — the stylesheet tag carries the new
+ * value before the host has been told anything at all. The write that persists it
+ * follows on the form's own debounce, as one mutation carrying the revision the
+ * host holds at that moment.
  *
- * A refusal has to leave the draft alone, an emptied field has to ask for no
+ * A refusal has to say so and stay retryable, an emptied field has to ask for no
  * write at all, and a namespace the host serves read-only has to take none.
  * @param runtime - the stubbed React, whose state slots and effects are driven here.
  * @param occupant - the component both configuration slots registered.
@@ -396,12 +397,12 @@ async function checkConfigForm(runtime, occupant, settings) {
 	projected.writable = true
 	projected.status = 'ready'
 	writes.length = 0
-	// The form is one input per knob the host declares, in the host's order. What
-	// each shows is the projection where it names the knob and the bundle's own
-	// default where it does not, which is how a knob the host serves nothing for
-	// still has a value to draw.
+	// The stylesheet the edits have to repaint: the tag the checks above left
+	// mounted, which `watchTuning` is what connects to the knob table.
+	const tag = runtime.document.head.children[0]
 	const knobs = readClientKnobs()
 	const knobCount = knobs.form.length
+	const at = (key) => knobs.form.indexOf(key)
 	const values = (pick) => knobs.form.map(key => pick(key)).join(',')
 	const servedValues = values(key => projected.value[key] ?? knobs.defaults[key])
 	const defaultValues = values(key => knobs.defaults[key])
@@ -435,59 +436,102 @@ async function checkConfigForm(runtime, occupant, settings) {
 		return found
 	}
 	const inputs = (tree) => nodes(tree, node => node.type === 'input')
+	/** The two controls of one value, told apart by type rather than by order. */
+	const sliders = (tree) => inputs(tree).filter(input => input.props.type === 'range')
+	const boxes = (tree) => inputs(tree).filter(input => input.props.type === 'number')
 	const buttons = (tree) => nodes(tree, node => node.type === 'button')
 	const saveButton = (tree) => buttons(tree).find(node => String(node.props?.className).endsWith('-save'))
 	const defaultsButton = (tree) => buttons(tree).find(node => !String(node.props?.className).endsWith('-save'))
 	const status = (tree) => nodes(tree, node => node.props?.role === 'status')[0]?.props?.children ?? ''
-	const shown = (tree) => inputs(tree).map(input => input.props.value).join(',')
+	const shown = (tree) => boxes(tree).map(input => input.props.value).join(',')
+	const sat = (tree) => sliders(tree).map(input => input.props.value).join(',')
+	/** The value one control of one knob carries, by knob name. */
+	const valueOf = (tree, list, key) => list(tree)[at(key)]?.props.value
 
 	runtime.resetHooks()
 	check('the summary cell renders nothing', occupant({ view: 'summary', scope }) === null)
 	let tree = render()
-	check('the form shows one input per knob', inputs(tree).length === knobCount, String(inputs(tree).length))
-	check('every input is labelled', nodes(tree, node => node.type === 'label').length === knobCount, String(inputs(tree).length))
-	check('the inputs show the values the host serves', shown(tree) === servedValues, shown(tree))
-	check('the inputs carry the ranges the host declares', inputs(tree)[0].props.min === 0 && inputs(tree)[0].props.max === 8 && inputs(tree)[1].props.min === 12 && inputs(tree)[1].props.max === 200, `${inputs(tree)[1].props.min}..${inputs(tree)[1].props.max}`)
+	check('the form shows a slider and a box for every knob', sliders(tree).length === knobCount && boxes(tree).length === knobCount, `${sliders(tree).length} / ${boxes(tree).length}`)
+	check('every field is labelled', nodes(tree, node => node.type === 'label').length === knobCount, String(inputs(tree).length))
+	check('the controls show the values the host serves', shown(tree) === servedValues && sat(tree) === servedValues, sat(tree))
+	check('every control carries the range the host declares', knobs.form.every((key, index) => {
+		const [min, max] = knobs.bounds[key]
+		return sliders(tree)[index].props.min === min && sliders(tree)[index].props.max === max
+			&& boxes(tree)[index].props.min === min && boxes(tree)[index].props.max === max
+	}))
 	check('Save is disabled while nothing has moved', saveButton(tree)?.props.disabled === true)
 
-	// Two fields move: one inside its range, one past it. Both travel through the
-	// same clamp the browser half already applies to the projection.
-	inputs(tree)[0].props.onChange({ target: { value: '4.5' } })
-	inputs(tree)[1].props.onChange({ target: { value: '999' } })
+	// An edit is live: the stylesheet the shell is wearing takes the new duration
+	// before the host is told anything. Two knobs move — one inside its range, one
+	// past it — and both take the clamp the projection's own reader would apply.
+	sliders(tree)[at('glowBreath')].props.onChange({ target: { value: '4.4' } })
+	sliders(tree)[at('orbParticles')].props.onChange({ target: { value: '999' } })
+	check('a slider repaints the shell before the host hears it',
+		writes.length === 0 && tag?.textContent.includes('dsh-purifier-breathe 4.4s') === true,
+		`${writes.length} write(s)`)
 	tree = render()
+	check('a slider past its range is held at the bound', valueOf(tree, sliders, 'orbParticles') === knobs.bounds.orbParticles[1], String(valueOf(tree, sliders, 'orbParticles')))
 	check('Save wakes up once a value moves', saveButton(tree)?.props.disabled === false)
-	saveButton(tree).props.onClick()
-	check('Save sends one mutation, clamped, in field order', JSON.stringify(writes.at(-1)) === JSON.stringify({
-		ops: [{ op: 'set', path: ['orbSpin'], value: 4.5 }, { op: 'set', path: ['orbParticles'], value: 200 }],
+
+	// The projection is one round trip behind during a drag: the value it still
+	// holds must not pull the knob back out from under the pointer.
+	project({ value: { ...projected.value, orbParticles: 64 } })
+	tree = render()
+	check('a stale projection does not undo an edit in flight', valueOf(tree, sliders, 'orbParticles') === 200 && valueOf(tree, sliders, 'glowBreath') === 4.4, sat(tree))
+
+	// The write follows on the debounce, as one mutation for both knobs, in the
+	// form's row order, fenced with the revision the host holds now.
+	runtime.advance(400)
+	await settle()
+	tree = render()
+	check('the edits land as one write, clamped, in field order', JSON.stringify(writes.at(-1)) === JSON.stringify({
+		ops: [{ op: 'set', path: ['orbParticles'], value: 200 }, { op: 'set', path: ['glowBreath'], value: 4.4 }],
 		revision: 7,
 	}), JSON.stringify(writes.at(-1)))
-
-	await settle()
-	tree = render()
 	check('an accepted write reports itself', status(tree) === 'Saved to the profile patch', status(tree))
-	check('an accepted write clears the draft', saveButton(tree)?.props.disabled === true)
+	check('a write in flight keeps Save busy', saveButton(tree)?.props.disabled === false)
 
-	// A refusal keeps the draft: the user can see what the host holds and retry,
-	// rather than losing the edit to a failure nobody saw.
-	scope.mutate = (ops, revision) => { writes.push({ ops, revision }); return Promise.resolve(false) }
-	inputs(tree)[0].props.onChange({ target: { value: '5' } })
+	// The echo is the host's copy of what was written: the queue retires, Save
+	// goes quiet, and the form keeps showing it.
+	project({ value: { ...projected.value, orbParticles: 200, glowBreath: 4.4 } })
 	tree = render()
-	saveButton(tree).props.onClick()
+	check('the echo is the value the form shows', sat(tree) === values(key => projected.value[key] ?? knobs.defaults[key]), sat(tree))
+	check('the echo leaves Save with nothing to do', saveButton(tree)?.props.disabled === true)
+
+	// A refusal is not a lost edit — the value is already live — so it has to say
+	// so and leave Save holding the retry.
+	scope.mutate = (ops, revision) => { writes.push({ ops, revision }); return Promise.resolve(false) }
+	sliders(tree)[at('glowDrift')].props.onChange({ target: { value: '9' } })
+	tree = render()
+	runtime.advance(400)
 	await settle()
 	tree = render()
-	check('a refused write says so and keeps the draft', status(tree) === 'The host refused the write' && inputs(tree)[0].props.value === '5', `${status(tree)} / ${inputs(tree)[0].props.value}`)
+	check('a refused write says so', status(tree) === 'The host refused the write', status(tree))
+	check('a refused write stays live, and Save carries the retry',
+		valueOf(tree, sliders, 'glowDrift') === 9 && saveButton(tree)?.props.disabled === false,
+		`${sat(tree)} / ${saveButton(tree)?.props.disabled}`)
+	const refused = writes.length
+	saveButton(tree).props.onClick()
+	check('Save writes what is queued without waiting for the debounce', writes.length === refused + 1, `${writes.length} writes`)
 
 	// Clearing a field is not a request to write a zero.
-	inputs(tree)[0].props.onChange({ target: { value: '' } })
+	scope.mutate = (ops, revision) => { writes.push({ ops, revision }); return Promise.resolve(true) }
+	const queued = writes.length
+	boxes(tree)[at('orbSpin')].props.onChange({ target: { value: '' } })
 	tree = render()
-	check('an emptied field asks for no write', saveButton(tree)?.props.disabled === true && writes.length === 2, `${writes.length} writes`)
+	runtime.advance(400)
+	await settle()
+	tree = render()
+	check('an emptied field asks for no write', writes.length === queued && valueOf(tree, boxes, 'orbSpin') === '', `${writes.length} writes`)
 
-	// The declared defaults are one press away, and they arrive as a draft: the
-	// write still goes through the one Save.
+	// The declared defaults are one press away, and they are applied the way any
+	// other edit is: live, then written.
 	defaultsButton(tree).props.onClick()
 	tree = render()
-	check('the defaults button fills the declared defaults', shown(tree) === defaultValues, shown(tree))
-	check('the defaults button asks before writing', writes.length === 2 && status(tree).startsWith('Defaults filled in'), `${writes.length} writes / ${status(tree)}`)
+	check('the defaults button applies the declared defaults', sat(tree) === defaultValues, sat(tree))
+	runtime.advance(400)
+	await settle()
+	check('the defaults land as one write', writes.length === queued + 1, `${writes.length} writes`)
 
 	// A namespace the host has not served yet, and one it serves read-only: both
 	// open with the form dead, and each says which it is.
@@ -992,6 +1036,34 @@ function checkBrandLogo(runtime, css, occupant, mark) {
 		dots.every(dot => dot.props.transform === undefined && dot.props.ref === undefined))
 	check('a second render draws the identical frame',
 		JSON.stringify(occupant({}).props.children) === JSON.stringify(dots), 'projected once, not per render')
+
+	// The frame is a measurement: the still phase is the one a sweep found the
+	// smallest hole in the ball at, and the hole is recomputed here from the
+	// particles the element actually draws. Its worst distance from a point of
+	// the silhouette to the nearest particle edge measures 0.153 of the ball's
+	// radius; the lattice's worst frames reach 0.219, so the bar sits between.
+	const hole = (steps) => {
+		const ball = 64 * 0.43
+		let worst = 0
+		for (let iy = 0; iy <= steps; iy++) {
+			for (let ix = 0; ix <= steps; ix++) {
+				const x = -1 + (2 * ix) / steps
+				const y = -1 + (2 * iy) / steps
+				if (x * x + y * y > 1) continue
+				let nearest = Infinity
+				for (const dot of dots) {
+					const dx = (dot.props.cx - 32) / ball - x
+					const dy = (dot.props.cy - 32) / ball - y
+					nearest = Math.min(nearest, Math.hypot(dx, dy) - dot.props.r / ball)
+				}
+				worst = Math.max(worst, nearest)
+			}
+		}
+		return worst
+	}
+	const measured = hole(80)
+	check('the still frame is one of the low-hole ones', measured < 0.17,
+		`${measured.toFixed(3)} of the ball's radius at the worst point, against 0.219 for the lattice's worst frames`)
 
 	// The drawing in the README is this frame: same particles, same order. A file
 	// regenerated from the module cannot drift, and this is what says so.
