@@ -1,0 +1,30 @@
+# This bundle's only row: the browser plugin that clears the sidebar.
+# Profile bundles are applied after the base and web-app layers, so the row
+# mounts beside the shipped rows instead of replacing them; the stylesheet it
+# installs carries selectors that outrank the shipped sidebar and brand rules.
+#
+# The row's id is also the settings namespace. These are the defaults the host
+# half declares; editing them here works, and so does the Configure form on the
+# bundle's Plugins page, which writes the same fields into the profile patch
+# above this layer.
+- insert:
+    - id: purifier
+      name: dsh-purifier
+      config:
+        # Orb yaw rate in radians per second; one turn takes 2*pi / orbSpin seconds.
+        orbSpin: 2.2
+        # Particles on the orb sphere (12–200).
+        orbParticles: 48
+        # Seconds per breath of the running row's glow.
+        glowBreath: 2.6
+        # Seconds for the glow gradient to travel its edge; 0 holds it still.
+        glowDrift: 7
+        # Degrees the bot's gaze turns toward the pointer.
+        botYaw: 16
+        botPitch: 13
+        # Vim keys over the whole shell; 1 on, 0 off.
+        vimEnabled: 1
+        # Typing mode when the shell focuses a text field other than the composer.
+        vimAutoInsert: 1
+        # Milliseconds a two-key command such as gg waits for its second key (200–3000).
+        vimSequenceMs: 900

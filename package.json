@@ -1,0 +1,30 @@
+{
+  "name": "dsh-purifier",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Profile bundle that clears the DSH sidebar background, hides the brand title and blank-session hero, and puts a pointer-following bot where the brand mark was",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/**",
+    "docs/**",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}
