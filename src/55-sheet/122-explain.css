@@ -1,0 +1,31 @@
+/* The approval note: one sentence under the command an approval card waits
+   on. The cell it stands in is the card's own detail row, which sets the code
+   face, the tertiary ink and a break anywhere — right for a command, wrong for
+   a sentence. So the command keeps the cell's dress, and the note takes the
+   shell's own UI face, in the secondary ink one step brighter than the
+   command's, because it is the line written to be read. */
+
+.dsh-purifier-explain {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.dsh-purifier-explain-command {
+	white-space: pre-wrap;
+}
+
+.dsh-purifier-explain-note {
+	font-family: var(--dsw-font-family);
+	font-size: 13px;
+	line-height: 20px;
+	color: var(--dsw-alias-label-secondary);
+	word-break: normal;
+	overflow-wrap: anywhere;
+}
+
+/* While the model is asked, the line says so in the caption grey, and steps
+   up to the secondary ink once there is a sentence to read. */
+.dsh-purifier-explain-note[data-state='asking'] {
+	color: var(--dsw-alias-label-caption);
+}

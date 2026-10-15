@@ -2519,6 +2519,68 @@ try {
 			&& consoleHead.hand.top >= consoleHead.head.top && consoleHead.hand.bottom <= consoleHead.head.bottom && consoleHead.close.right <= consoleHead.head.right,
 		JSON.stringify(consoleHead))
 
+	// The approval note, in the cell the shell's approval card gives it: the
+	// card's own rule for that cell — code face, tertiary ink, a break anywhere —
+	// copied from the installed package, with the note drawn under the command.
+	const note = await tab.evaluate(async () => {
+		const claim = window.__claims.find(entry => entry.key === 'conversation.approval.detail')
+		// The shell's UI face, which the theme defines and this page does not.
+		document.documentElement.style.setProperty('--dsw-font-family', 'Georgia, serif')
+		const style = document.createElement('style')
+		style.textContent = '.approval-cell{color:#7a7f87;font-family:Menlo,monospace;word-break:break-all;font-size:13px;line-height:20px;width:360px}'
+		document.head.appendChild(style)
+		const cell = document.createElement('div')
+		cell.className = 'approval-cell'
+		cell.style.cssText = 'position:fixed;top:120px;left:40px'
+		document.body.appendChild(cell)
+		const previousFetch = window.fetch
+		window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ explanation: 'Deletes every untracked file in the repository, ignored ones included; this cannot be undone.', reason: 'ok' }) })
+		const nodes = new Map([['t1', { kind: 'tool-call', data: { root: { callId: 'call-note', name: 'bash', phase: 'start', argsRaw: JSON.stringify({ command: 'git clean -fdx && rm -rf node_modules/.cache/some/very/long/path/that/has/to/break/somewhere' }) } } }]])
+		const props = { callId: 'call-note', useChat: (selector) => selector({ nodes }) }
+		const mount = (child, parent) => {
+			if (child === null || child === undefined) return
+			if (typeof child !== 'object') { parent.appendChild(document.createTextNode(String(child))); return }
+			const node = document.createElement(child.type)
+			for (const [key, value] of Object.entries(child.props ?? {})) {
+				if (key === 'children' || key === 'key') continue
+				if (key === 'className') node.className = value
+				else if (typeof value !== 'function' && value !== undefined && value !== null) node.setAttribute(key, String(value))
+			}
+			parent.appendChild(node)
+			for (const grand of [].concat(child.props?.children ?? [])) mount(grand, node)
+		}
+		const lent = window.__hooks.splice(0)
+		window.__effects = []
+		const draw = () => { cell.textContent = ''; mount(window.__render(claim.occupant, props), cell) }
+		draw()
+		const cleanups = window.__effects.splice(0).map(effect => effect())
+		await new Promise((resolve) => setTimeout(resolve, 30))
+		draw()
+		window.__effects.length = 0
+		const command = cell.querySelector('.dsh-purifier-explain-command')
+		const line = cell.querySelector('.dsh-purifier-explain-note')
+		const read = (node) => {
+			const computed = getComputedStyle(node)
+			const box = node.getBoundingClientRect()
+			return { font: computed.fontFamily, color: computed.color, breaks: computed.wordBreak, top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+		}
+		const result = { command: read(command), note: read(line), text: line?.textContent ?? '', cell: read(cell) }
+		for (const cleanup of cleanups) if (typeof cleanup === 'function') cleanup()
+		cell.remove()
+		style.remove()
+		document.documentElement.style.removeProperty('--dsw-font-family')
+		window.fetch = previousFetch
+		window.__hooks.length = 0
+		window.__hooks.push(...lent)
+		return result
+	})
+	check('the approval note stands under the command, inside the card\'s cell',
+		note.text.startsWith('Deletes every untracked file') && note.note.top >= note.command.bottom && note.note.left === note.command.left && note.note.right <= note.cell.right + 0.5,
+		JSON.stringify({ command: note.command, note: note.note, cell: note.cell }))
+	check('the command keeps the cell\'s code face, and the note is set in the UI face, breaking only between words',
+		/Menlo/.test(note.command.font) && /Georgia/.test(note.note.font) && note.note.breaks === 'normal' && note.command.breaks === 'break-all',
+		JSON.stringify({ command: note.command.font, note: note.note.font, breaks: [note.command.breaks, note.note.breaks] }))
+
 	// The core board, with the bundle's own sheet in a real layout: the trigger in
 	// a row the way the head lays its actions out, and the board it opens. The
 	// plan is settled, so the seat asks once and never polls into the sections

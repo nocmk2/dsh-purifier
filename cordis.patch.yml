@@ -86,6 +86,10 @@
         # that finished, or one waiting on an approval or a question. A click
         # opens the Session; 0 raises nothing.
         notifyEnabled: 1
+        # One sentence under a command waiting for approval, saying what it
+        # will do and what it changes, asked of the model the composition
+        # already selects; 0 shows the command alone and sends nothing.
+        explainEnabled: 1
         # The purifier core board in the session head: the plan a core run is
         # executing, each node's state, and the verifier's verdict; 0 takes it
         # away.

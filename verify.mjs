@@ -861,8 +861,8 @@ async function checkBrowserHalf() {
 	}
 	api.apply(ctx)
 	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the side conversation, the command line, the core board, the mode marks and the orb painter', installed.length === 13, installed.map(e => e.label).join(', '))
-	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats, the composer overlays and a seat in the session head',
-		claimed.length === 7 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions',
+	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats, the composer overlays, the approval card\'s detail and a seat in the session head',
+		claimed.length === 8 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.approval.detail,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions',
 		claimed.map(claim => claim.key).join(', '))
 	check('the wordmark is registered below the shipped name', claimed[0]?.registration?.options?.priority === -1, String(claimed[0]?.registration?.options?.priority))
 	check('the claim is registered below the shipped mark', claimed[1]?.registration?.options?.priority === -1, String(claimed[1]?.registration?.options?.priority))
@@ -950,6 +950,7 @@ async function checkBrowserHalf() {
 	checkNotices(runtime, { run, serve, installed, status, sources, opened, projected, subscribers, locale: localeFace })
 	await checkCompletion(runtime, claimed[3].registration.occupant, { projected, subscribers })
 	await checkCommand(runtime, run, installed, commandSeat?.registration?.occupant, { projected, subscribers })
+	await checkApprovalNote(runtime, claimed.find(claim => claim.key === 'conversation.approval.detail'), { projected, subscribers, locale: localeFace })
 	const boardSeat = claimed.find(claim => claim.registration?.options?.id === 'purifier-core-board')
 	await checkCoreBoard(runtime, boardSeat, { run, serve, installed, sources, projected, subscribers })
 	await checkSide(runtime, installed.find(entry => entry.label === 'purifier: side conversation').callback, sideSeat.registration.occupant,
@@ -958,7 +959,7 @@ async function checkBrowserHalf() {
 	// The configuration page watches the namespace before it registers anything:
 	// a host that never serves `purifier` shows no configure control at all.
 	check('the settings watch follows the namespace the host half declares', watches[0]?.namespaces?.join(',') === 'purifier', JSON.stringify(watches[0]?.namespaces))
-	check('nothing further is registered before the namespace is served', claimed.length === 7, claimed.map(c => c.key).join(', '))
+	check('nothing further is registered before the namespace is served', claimed.length === 8, claimed.map(c => c.key).join(', '))
 	const stopWatch = watches[0].register(new Set(['purifier']))
 	const bundleClaim = claimed.find(claim => claim.key === 'plugins.bundle.config')
 	const rowClaim = claimed.find(claim => claim.key === 'plugins.row.config')
@@ -4764,6 +4765,126 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 		(after.keydown ?? 0) === (before.keydown ?? 0) && (after.click ?? 0) === 0 && (after.mousedown ?? 0) === 0,
 		JSON.stringify(after))
 	check('and takes the mark off the card', marked() === false)
+	runtime.hooks.length = 0
+}
+
+/**
+ * The approval note: the approval card's detail cell, taken above the shell's
+ * bare command, drawing the same command and one sentence under it.
+ *
+ * The conversation is stubbed at the chat selector hook the cell is handed, the
+ * host half at `window.fetch`: what the checks read back is which call the cell
+ * reads, what it asks for and in which language, what it draws while it waits
+ * and once it is told, that it asks once per command, and that every way of not
+ * being told leaves the command standing alone.
+ * @param runtime - the stubbed React.
+ * @param claim - the cell's slot claim.
+ * @param deps - the knob projection and the locale face.
+ */
+async function checkApprovalNote(runtime, claim, deps) {
+	const { projected, subscribers, locale } = deps
+	const settle = () => new Promise((resolve) => { setImmediate(resolve) })
+	check('the note takes the approval card\'s detail cell, above the shell\'s own command',
+		claim?.registration?.options?.name === 'conversation.approval.detail' && claim.registration.options.priority === -1,
+		JSON.stringify(claim?.registration?.options))
+	const cell = claim?.registration?.occupant
+	if (typeof cell !== 'function') return
+	const asked = []
+	let answer = { explanation: 'Deletes every untracked file, ignored ones too; this cannot be undone.', reason: 'ok' }
+	runtime.window.fetch = (url, init) => {
+		asked.push({ url, body: JSON.parse(init.body), signal: init.signal })
+		const sent = answer
+		return Promise.resolve({ ok: true, json: () => Promise.resolve(sent) })
+	}
+	/** One conversation holding one started tool call, the way the chat snapshot carries it. */
+	const chatOf = (callId, args, name = 'bash', phase = 'start') => {
+		const nodes = new Map([
+			['m1', { kind: 'assistant-step', data: {} }],
+			['t1', { kind: 'tool-call', data: { root: { callId, name, phase, argsRaw: JSON.stringify(args) } } }],
+		])
+		return (selector) => selector({ nodes })
+	}
+	const render = (props) => {
+		runtime.resetHooks()
+		return cell(props)
+	}
+	const parts = (tree) => (tree?.props?.children ?? []).filter(child => child !== null)
+	const lineOf = (tree) => parts(tree).find(child => String(child?.props?.className).endsWith('-note')) ?? null
+	runtime.hooks.length = 0
+
+	const props = { callId: 'call-1', useChat: chatOf('call-1', { command: 'git clean -fdx' }) }
+	const first = render(props)
+	check('the cell draws the command the approval\'s call carries, as the shell does',
+		parts(first)[0]?.props?.children === 'git clean -fdx' && lineOf(first) === null, JSON.stringify(parts(first).map(child => child?.props?.children)))
+	const stop = runtime.effects.at(-1)()
+	check('the note is asked for once, with the tool, the command and the reader\'s language',
+		asked.length === 1 && asked[0].url === '/purifier/explain' && JSON.stringify(asked[0].body) === JSON.stringify({ tool: 'bash', command: 'git clean -fdx', language: 'en' }),
+		JSON.stringify(asked.map(entry => entry.body)))
+	const waiting = render(props)
+	check('while the model is asked, the line says so', lineOf(waiting)?.props?.children === 'Explaining this command…' && lineOf(waiting)?.props?.['data-state'] === 'asking',
+		JSON.stringify(lineOf(waiting)?.props))
+	await settle()
+	const told = render(props)
+	check('the sentence lands under the command', lineOf(told)?.props?.children === answer.explanation && lineOf(told)?.props?.['data-state'] === 'done',
+		JSON.stringify(lineOf(told)?.props))
+	stop?.()
+	runtime.hooks.length = 0
+	render(props)
+	runtime.effects.at(-1)()
+	check('a card that comes back for the same command is not asked about it again', asked.length === 1 && lineOf(render(props))?.props?.children === answer.explanation, `${asked.length} request(s)`)
+
+	runtime.hooks.length = 0
+	const none = render({ callId: 'call-2', useChat: chatOf('call-2', { file_path: '/tmp/x', content: 'y' }, 'write') })
+	check('a call that carries no command draws nothing, as the shell\'s cell does', none === null, JSON.stringify(none))
+	const other = render({ callId: 'call-9', useChat: chatOf('call-1', { command: 'ls' }) })
+	check('a call the approval does not name is not read', other === null, JSON.stringify(other))
+	const prepared = render({ callId: 'call-3', useChat: chatOf('call-3', { command: 'ls' }, 'bash', 'preparing') })
+	check('a call still being prepared is not read, the shell\'s own rule', prepared === null, JSON.stringify(prepared))
+
+	runtime.hooks.length = 0
+	answer = { explanation: '', reason: 'error' }
+	const failing = { callId: 'call-4', useChat: chatOf('call-4', { command: 'make deploy' }) }
+	render(failing)
+	runtime.effects.at(-1)()
+	await settle()
+	const bare = render(failing)
+	check('a note that did not come leaves the command standing alone', parts(bare).length === 1 && parts(bare)[0]?.props?.children === 'make deploy', JSON.stringify(parts(bare).map(child => child?.props?.children)))
+
+	runtime.hooks.length = 0
+	answer = { explanation: 'too late', reason: 'ok' }
+	const leaving = { callId: 'call-5', useChat: chatOf('call-5', { command: 'sleep 1' }) }
+	render(leaving)
+	const leave = runtime.effects.at(-1)()
+	leave?.()
+	check('a card that goes away stops waiting for its note', asked.at(-1)?.signal?.aborted === true)
+	await settle()
+	check('and an answer that arrives after it is not drawn', lineOf(render(leaving))?.props?.children !== 'too late', JSON.stringify(lineOf(render(leaving))?.props?.children))
+
+	locale.set('zh')
+	runtime.hooks.length = 0
+	answer = { explanation: '删除所有未跟踪的文件，无法恢复。', reason: 'ok' }
+	const zh = { callId: 'call-6', useChat: chatOf('call-6', { command: 'git clean -fdx' }) }
+	render(zh)
+	runtime.effects.at(-1)()
+	check('a reader in Chinese is asked about in Chinese, and told so while waiting',
+		asked.at(-1)?.body.language === 'zh' && lineOf(render(zh))?.props?.children === '正在说明这条命令…', `${asked.at(-1)?.body.language} / ${lineOf(render(zh))?.props?.children}`)
+	await settle()
+	locale.set('en')
+
+	const project = (values) => {
+		projected.value = { ...(projected.value ?? {}), ...values }
+		for (const listener of [...subscribers]) listener()
+	}
+	project({ explainEnabled: 0 })
+	runtime.hooks.length = 0
+	const before = asked.length
+	const off = { callId: 'call-7', useChat: chatOf('call-7', { command: 'rm -rf dist' }) }
+	render(off)
+	runtime.effects.at(-1)()
+	const plain = render(off)
+	check('the switch off sends nothing, and the cell is the command alone',
+		asked.length === before && parts(plain).length === 1 && parts(plain)[0]?.props?.children === 'rm -rf dist', `${asked.length - before} request(s)`)
+	project({ explainEnabled: 1 })
 	runtime.hooks.length = 0
 }
 

@@ -128,6 +128,12 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   talks to a model, so it also has the first of the four host routes this bundle
   registers. See
   [The completion](#the-completion).
+- **A note under a command waiting for approval.** The approval card shows a
+  command and two buttons, and `git clean -fdx` looks the same size as `ls` in
+  a code face. The card's detail cell keeps the command and adds one sentence
+  under it — what it will do and what it changes, the irreversible part first —
+  from the model the composition already selects. The buttons are never
+  touched. See [The approval note](#the-approval-note).
 - **A side conversation.** `/side` cuts the conversation on screen into a fork of
   itself, opens the fork in its place, and asks a question there — under
   guardrails that make the inherited history reference material rather than a
@@ -994,6 +1000,51 @@ the refusals, the call's shape, and every polish rule. What neither can check is
 the geometry of a real caret — that is `verify.browser.mjs`'s fixture, where the
 ghost is placed against a caret the engine measured.
 
+## The approval note
+
+The approval card shows the command an agent wants to run, a headline, and two
+buttons. A command is the one thing on that card most likely to be read by
+someone who did not write it, at the moment they are asked to let it run — and
+`git clean -fdx`, `rm -rf "$DIR"/` and a pipeline of three `sed`s all look the
+same size in a code face. So the card gets a line under the command: what it
+will do and what it changes, the irreversible part first.
+
+**Where it stands.** In the card's own detail cell, `conversation.approval.detail`
+— the single seat the approval card renders under its headline, which the chat
+package fills with the bare command. This occupant ranks above that one
+(`priority: -1`, the rule the bot's cell uses) and draws the same command, read
+from the conversation the way the shell reads it — the started tool call the
+approval names, and the `command` its arguments carry — with the note beneath it
+in the shell's UI face rather than the cell's code face. A call that carries no
+command draws nothing, which is what the shell's cell draws too. While the model
+is asked, the line says `Explaining this command…` in the caption grey.
+
+**What is asked.** One call per command, on `POST /purifier/explain`, behind the
+same fence as the completion: the tool's name and the command, JSON-framed under
+their own keys so no line of a command can pass for an instruction, in the
+language the shell is read in, to the model the composition already selects. The
+model is told to answer in one sentence of at most thirty words, to say first
+anything destructive or irreversible, and to say so when the command only reads.
+The answer is one line, unquoted, folded, and cut between words at 280
+characters; a call is bounded at 120 tokens and 8 seconds. Every way of saying
+nothing — the switch off, no model, no selected model, a call that throws, ends
+in error, answers with a tool call or with nothing — is a 200 with an empty note
+and the reason, and the card is the command alone. A note once given is kept for
+the page, per language and command, so a card that remounts does not ask again.
+
+**What it does not do.** It never touches the buttons, the Enter and Escape the
+card answers, or the decision: the note is reading matter, and the card works the
+same whether it arrives, fails, or is switched off. It sends the command to the
+model — which is why `explainEnabled` is a switch, and why turning it off sends
+nothing at all.
+
+`verify.mjs` drives the cell against a stubbed conversation and host: the call it
+reads and the ones it does not, the request and its language, the line while it
+waits and once it is told, the cache, a card that goes away mid-request, the
+failure that leaves the command alone, and the switch. `explain.test.mjs` drives
+the route against a scripted model: the framing, the model it asks, the prompt
+and its language, the polish, the bounds, the fence and every silence.
+
 ## The side conversation
 
 `/side` is Codex's own idea, taken whole: a question worth asking without
@@ -1715,7 +1766,7 @@ what `src/` assembles to, and `src/` is what gets edited.
     `viewRail` knob writes, which is what tells the stylesheet which of its three
     heads to draw.
 - `30-bot.js`, `35-group-run.js`, `36-notify.js`, `40-vim.js`, `45-caret.js`,
-    `45-complete.js`, `47-side.js`, `48-cmd.js`, `49-core-board.js`, `65-mode-copy.js`,
+    `45-complete.js`, `46-explain.js`, `47-side.js`, `48-cmd.js`, `49-core-board.js`, `65-mode-copy.js`,
     `66-mode-mark.js`, `70-config-form.js`, `71-import-panel.js`,
     `80-loader-orb.js` — one feature each.
     A file ends with the `feature(...)` call that claims its slot, installs its
@@ -1737,9 +1788,9 @@ what `src/` assembles to, and `src/` is what gets edited.
 - `assemble.mjs` — the assembler, with no dependencies. `node assemble.mjs`
   writes the artifact; `node assemble.mjs --check` writes nothing and fails when
   it is stale, which is the first thing `verify.mjs` runs.
-- `lib/index.js` — node half: the knobs' `Config`, and the five routes the
-  browser half asks for — a completion, a side declaration, a command to run, a
-  core board to read, and the import surface. The import's own code lives beside it, so what stands here
+- `lib/index.js` — node half: the knobs' `Config`, and the six routes the
+  browser half asks for — a completion, an approval note, a side declaration, a
+  command to run, a core board to read, and the import surface. The import's own code lives beside it, so what stands here
   is the route and the fence.
 - `lib/import/readers.js` — one reader per other agent: what it has, and what one
   of its sessions says, all of them answering the same two questions.
@@ -1880,6 +1931,8 @@ what `src/` assembles to, and `src/` is what gets edited.
 - `command.test.mjs` — the same, for the route that runs something: the exec
   route mounted into a stub composition, driven against a scripted `shell` and a
   stubbed workspace registry.
+- `explain.test.mjs` — the approval note's route on its own, mounted into a stub
+  composition and driven against a scripted `llm`.
 - `board.test.mjs` — the core board's host half on its own: the board read and
   written through two distinct evaluations of its module, its bound, and the
   route mounted into a stub composition — the fence, each refusal, and the
@@ -2437,7 +2490,7 @@ the working directory afterwards holds whatever the workers claim to have done.
 
 ## Knobs
 
-Thirty-three values are configurable, plus the wordmark; nothing else needs
+Thirty-four values are configurable, plus the wordmark; nothing else needs
 editing. They live in the host half's `Config` and reach the browser through the
 settings projection, so the same fields are editable three ways, in this order
 of precedence:
@@ -2493,6 +2546,7 @@ trip, and its own three declarations are compared instead.
 | `cmdMaxChars` | 8000 | 500–60000 | How much of each stream the console keeps, in characters; past this it is cut and the console says so |
 | `viewRail` | 1 | 0–2 | Where the session's view switcher stands: 0 in the head's own second row, 1 a rail on the conversation column's leading edge, 2 the same rail on its trailing edge |
 | `notifyEnabled` | 1 | 0–1 | System notifications while the window is not in front: a Session that finished, or one waiting on an approval or a question. A click opens the Session; 0 raises nothing |
+| `explainEnabled` | 1 | 0–1 | One sentence under a command waiting for approval, saying what it will do and what it changes; 0 shows the command alone and sends nothing |
 | `coreBoardEnabled` | 1 | 0–1 | The purifier core board in the session head: the plan a core run executes, each node's state, the verdict; 0 takes it away |
 | `importEnabled` | 1 | 0–1 | The import panel at the foot of the configuration page: 1 lists what the other coding agents on this machine kept, 0 takes the panel away |
 | `importMaxMessages` | 60 | 4–400 | How many of the newest messages one import carries, oldest first; a long conversation is cut at its own tail rather than refused |
@@ -2507,10 +2561,10 @@ gaze in the same frame, with nothing waiting on the host.
 
 ![The configuration form, in the light reading](docs/form-light.png)
 
-The page is twelve sections — the orb and its glow, the bot's gaze, the sidebar
-rail, the caret, Vim, the completion, the side conversation, the command line,
-the session head, the notifications, the core board and the import — in the
-order the host half declares its fields,
+The page is thirteen sections — the orb and its glow, the bot's gaze, the
+sidebar rail, the caret, Vim, the completion, the side conversation, the command
+line, the session head, the notifications, the approval note, the core board and
+the import — in the order the host half declares its fields,
 so grouping never reorders a knob. Each section carries a one-line note
 saying what its knobs are about, and each knob is a card: its name, what its
 value is counted in, the control, and one sentence about what moving it does to
@@ -2520,7 +2574,7 @@ The control is chosen from the range the host declares rather than from taste:
 
 | Range | Control | Knobs |
 |---|---|---|
-| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `notifyEnabled`, `coreBoardEnabled`, `importEnabled` |
+| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `notifyEnabled`, `explainEnabled`, `coreBoardEnabled`, `importEnabled` |
 | a few named stops | a segmented control, each stop named and — for the caret — drawn | `railMarks`, `caretStyle`, `viewRail` |
 | anything else | a slider, with a box beside it for a typed value | the other twenty |
 
@@ -2532,7 +2586,7 @@ step the slider takes and held at the bound the field declares.
 
 A knob that has left the value this bundle ships says `已改` beside its name and
 offers `恢复`: one knob back to its shipped value, without touching the other
-thirty-two. Thirty-three knobs is a form where "which of these did I move?" is a
+thirty-three. Thirty-four knobs is a form where "which of these did I move?" is a
 question worth answering without a reload.
 
 `logoText` is not in this form: the form is the numeric knobs' editor, and the
