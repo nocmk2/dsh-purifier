@@ -68,6 +68,7 @@
 .${IMPORT_CLASS}-source,
 .${IMPORT_CLASS}-scan,
 .${IMPORT_CLASS}-go,
+.${IMPORT_CLASS}-batch,
 .${IMPORT_CLASS}-open {
   appearance: none;
   border: 1px solid transparent;
@@ -197,6 +198,19 @@
   padding: 0;
 }
 
+/* The tick that puts a session in a batch: the platform's own checkbox, in the
+   accent, at the left of the row where a list's selection is looked for. */
+.${IMPORT_CLASS}-pick {
+  flex: none;
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.${IMPORT_CLASS}-pick:disabled {
+  cursor: default;
+}
+
 .${IMPORT_CLASS}-rowTitle {
   font-size: 12.5px;
   line-height: 18px;
@@ -225,12 +239,25 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* The batch is the foot's one filled control while anything is ticked: it is
+   the next thing to press, and a row's own Import still stands for one. */
+.${IMPORT_CLASS}-batch {
+  flex: 0 0 auto;
+  padding: 3px 12px;
+  border-radius: var(--dsw-radius-md);
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-on-color, #fff);
+}
+
 .${IMPORT_CLASS}-go:hover:not(:disabled),
 .${IMPORT_CLASS}-open:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-active);
 }
 
 .${IMPORT_CLASS}-go:disabled,
+.${IMPORT_CLASS}-batch:disabled,
 .${IMPORT_CLASS}-open:disabled,
 .${IMPORT_CLASS}-source:disabled,
 .${IMPORT_CLASS}-scan:disabled {
@@ -282,6 +309,7 @@
 .${IMPORT_CLASS}-source:focus-visible,
 .${IMPORT_CLASS}-scan:focus-visible,
 .${IMPORT_CLASS}-go:focus-visible,
+.${IMPORT_CLASS}-batch:focus-visible,
 .${IMPORT_CLASS}-open:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;

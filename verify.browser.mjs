@@ -5058,6 +5058,43 @@ try {
 		of(tree, 'dsh-purifier-import-open')[0]?.props.onClick()
 		const openedSession = window.__opened
 
+		// A batch: two rows ticked, imported one request at a time in the list's
+		// order, the first refusal named in the note and the rest still brought
+		// over, and the shell's list re-read once at the end.
+		let batchTree = await draw()
+		const pickBefore = of(batchTree, '-pick').map((node) => node.props.checked)
+		const batchBefore = of(batchTree, '-batch').length
+		for (const tick of of(batchTree, '-pick')) tick.props.onChange()
+		batchTree = render()
+		const ticked = { checked: of(batchTree, '-pick').map((node) => node.props.checked), button: text(batchTree, '-batch') }
+		const listFetch = window.fetch
+		const batchAsked = []
+		window.fetch = (url, init) => {
+			const body = JSON.parse(String(init?.body ?? '{}'))
+			batchAsked.push(body)
+			const answer = body.id === 's-2'
+				? { ok: false, reason: 'the file is gone' }
+				: { ok: true, sessionId: 'session-batch-1', title: 'Fix the parser', messages: 42 }
+			return Promise.resolve({ ok: true, json: () => Promise.resolve(answer) })
+		}
+		const refreshedBefore = window.__refreshed
+		of(batchTree, '-batch')[0]?.props.onClick()
+		await settle()
+		batchTree = render()
+		const batch = {
+			pickBefore,
+			batchBefore,
+			ticked,
+			asked: batchAsked.map((body) => `${body.action}:${body.id}`),
+			status: text(batchTree, '-status'),
+			state: of(batchTree, '-status')[0]?.props?.['data-state'],
+			after: of(batchTree, '-pick').map((node) => node.props.checked),
+			button: of(batchTree, '-batch').length,
+			refreshed: window.__refreshed - refreshedBefore,
+			open: of(batchTree, 'dsh-purifier-import-open').length,
+		}
+		window.fetch = listFetch
+
 		// The host that cannot answer. A read that throws, an import the host refuses
 		// with a reason, and an import that throws: three shapes the panel promises to
 		// say out loud rather than swallow, and the only ones every fixture here hides
@@ -5141,8 +5178,21 @@ try {
 		window.fetch = goodFetch
 		window.__project({ importEnabled: 0 })
 		const off = await draw()
-		return { opened, imported, openedSession, englishCopy, chineseCopy, readFailed, refused, threw, empty, offPanels: walk(off, (node) => node.props?.['data-import'] === 'panel').length }
+		return { opened, imported, openedSession, batch, englishCopy, chineseCopy, readFailed, refused, threw, empty, offPanels: walk(off, (node) => node.props?.['data-import'] === 'panel').length }
 	})
+	check('every row carries a tick, and nothing is offered as a batch until one is ticked',
+		panel.batch.pickBefore.length === 2 && panel.batch.pickBefore.every((checked) => checked === false) && panel.batch.batchBefore === 0
+			&& panel.batch.ticked.checked.every((checked) => checked === true) && panel.batch.ticked.button === 'Import 2 selected',
+		JSON.stringify({ before: panel.batch.pickBefore, ticked: panel.batch.ticked }))
+	check('a batch is the import route asked once per ticked row, in the list\'s order',
+		panel.batch.asked.join(',') === 'import:s-1,import:s-2', panel.batch.asked.join(','))
+	check('a refusal does not stop the batch, and the note says how many landed and why the first did not',
+		panel.batch.status === 'Imported 1 of 2 sessions; the first that did not happen said: the file is gone.' && panel.batch.state === 'failed'
+			&& panel.batch.open === 1,
+		`${panel.batch.status} / ${panel.batch.state} / ${panel.batch.open} open`)
+	check('the ticks are cleared once the batch is done, and the session list is re-read once',
+		panel.batch.after.every((checked) => checked === false) && panel.batch.button === 0 && panel.batch.refreshed === 1,
+		JSON.stringify({ after: panel.batch.after, button: panel.batch.button, refreshed: panel.batch.refreshed }))
 	check('the import panel is drawn inside the configuration form', panel.opened.panels === 1, String(panel.opened.panels))
 	check('and the panel follows the shell\'s language, drawing its own words in the other one',
 		panel.englishCopy.title === 'Import a session' && panel.chineseCopy.title === '导入会话'

@@ -147,7 +147,7 @@ function main() {
 	}
 	for (const entry of report.checks ?? []) check(`${entry.detail === '' ? '' : ''}${entry.label}`, entry.ok === true, entry.detail)
 	if (report.error !== '') check('the probe ran to the end', false, `${report.error} ${JSON.stringify(report.stack ?? [])}`)
-	check('seven sessions were written', (report.created ?? []).length === 7, String((report.created ?? []).length))
+	check('nine sessions were written', (report.created ?? []).length === 9, String((report.created ?? []).length))
 	check('every written session was resumed by the agent loop', (report.resumed ?? []).length === (report.created ?? []).length, `${(report.resumed ?? []).length} of ${(report.created ?? []).length}`)
 
 	console.log(lines.join('\n'))

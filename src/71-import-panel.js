@@ -80,6 +80,12 @@
 				imported: (title, count) => `Imported “${title}” — ${count} messages, and it is in the session list now.`,
 				refused: (reason) => `The import did not happen: ${reason}.`,
 				ready: (agent, count) => `${agent} has ${count} sessions; showing the newest.`,
+				pickRow: (title) => `Select “${title}”`,
+				importPicked: (count) => `Import ${count} selected`,
+				batching: (at, count) => `Importing ${at} of ${count}…`,
+				batched: (ok, count, reason) => (ok === count
+					? `Imported all ${count} sessions, and they are in the session list now.`
+					: `Imported ${ok} of ${count} sessions; the first that did not happen said: ${reason}.`),
 				count: (n) => `${n} msg`,
 				ago: (text) => text,
 			},
@@ -99,6 +105,12 @@
 				imported: (title, count) => `已导入「${title}」——${count} 条消息，已经出现在会话列表里。`,
 				refused: (reason) => `没有导入成功：${reason}。`,
 				ready: (agent, count) => `${agent} 共 ${count} 个会话，这里显示最新的。`,
+				pickRow: (title) => `选中「${title}」`,
+				importPicked: (count) => `导入所选的 ${count} 个`,
+				batching: (at, count) => `正在导入第 ${at} 个，共 ${count} 个…`,
+				batched: (ok, count, reason) => (ok === count
+					? `已导入全部 ${count} 个会话，已经出现在会话列表里。`
+					: `导入了 ${ok} 个，共 ${count} 个；第一个没成功的原因：${reason}。`),
 				count: (n) => `${n} 条`,
 				ago: (text) => text,
 			},
@@ -168,6 +180,8 @@
 			const [done, setDone] = useState(null)
 			const [target, setTarget] = useState('')
 			const [scanning, setScanning] = useState(false)
+			// The sessions ticked for a batch, by id, in the agent the list shows.
+			const [picked, setPicked] = useState([])
 			const targetId = `${props.view.formId}-import-target`
 			/**
 			 * Read what the other agents have. The panel keeps the last answer
@@ -186,6 +200,7 @@
 				}
 				const available = answer.agents.filter((entry) => entry.available && entry.sessions.length > 0)
 				setSources(available)
+				setPicked([])
 				setFailed(false)
 				setNote(available.length === 0 ? strings.empty : '')
 				setAgent((current) => (available.some((entry) => entry.id === current) ? current : available[0]?.id ?? ''))
@@ -201,6 +216,17 @@
 			const current = (sources ?? []).find((entry) => entry.id === agent) ?? null
 			const workspaces = IMPORT_SHELL.workspaces?.() ?? []
 			/**
+			 * The one request an import is, for one session.
+			 * @param session - the row to import.
+			 * @returns the host's answer, or null.
+			 */
+			const ask = (session) => importAsk({
+				action: 'import',
+				agent: session.agent,
+				id: session.id,
+				...(target === '' ? {} : { project: target }),
+			})
+			/**
 			 * Import one session, then put it where the user can see it: the
 			 * shell's own list is re-read, because a Session written by this bundle
 			 * is not one the shell watched being created.
@@ -208,12 +234,7 @@
 			const run = async (session) => {
 				setBusy(session.id)
 				setDone(null)
-				const answer = await importAsk({
-					action: 'import',
-					agent: session.agent,
-					id: session.id,
-					...(target === '' ? {} : { project: target }),
-				})
+				const answer = await ask(session)
 				setBusy('')
 				if (answer === null || answer.ok !== true) {
 					setFailed(true)
@@ -230,6 +251,47 @@
 					// the next load; the import itself has already happened.
 				}
 			}
+			/**
+			 * Import every ticked session, one request at a time and in the order
+			 * the list shows them — the route writes one Session per request, and a
+			 * batch is that route asked again rather than a second surface. A
+			 * refusal does not stop the batch: the rest are still worth bringing
+			 * over, and the note at the end says how many landed and why the first
+			 * that did not, did not. The shell's list is re-read once, at the end.
+			 */
+			const runPicked = async () => {
+				const queue = (current?.sessions ?? []).filter((session) => picked.includes(session.id))
+				if (queue.length === 0) return
+				setBusy('batch')
+				setDone(null)
+				setFailed(false)
+				let landed = 0
+				let refusal = ''
+				let last = null
+				for (const [index, session] of queue.entries()) {
+					setNote(strings.batching(index + 1, queue.length))
+					const answer = await ask(session)
+					if (answer === null || answer.ok !== true) {
+						if (refusal === '') refusal = answer?.reason ?? 'unreachable'
+						continue
+					}
+					landed += 1
+					last = { id: answer.sessionId, title: answer.title || session.title }
+				}
+				setBusy('')
+				setPicked([])
+				setDone(last)
+				setFailed(landed < queue.length)
+				setNote(strings.batched(landed, queue.length, refusal))
+				if (landed === 0) return
+				try {
+					await IMPORT_SHELL.sessions?.refresh?.()
+				} catch {
+					// As for one import: the Sessions are written either way.
+				}
+			}
+			/** Tick or untick one session for the batch. */
+			const toggle = (id) => setPicked((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]))
 			return jsxs('section', {
 				className: IMPORT_CLASS,
 				'data-import': 'panel',
@@ -250,7 +312,7 @@
 								'data-source': entry.id,
 								'aria-pressed': entry.id === agent,
 								disabled: scanning,
-								onClick: () => { setAgent(entry.id); setDone(null) },
+								onClick: () => { setAgent(entry.id); setDone(null); setPicked([]) },
 								children: [
 									jsx('span', { children: entry.label }, 'label'),
 									jsx('span', { className: `${IMPORT_CLASS}-count`, children: String(entry.found) }, 'count'),
@@ -292,6 +354,14 @@
 							'data-agent': current.id,
 							'data-session': session.id,
 							children: [
+								jsx('input', {
+									type: 'checkbox',
+									className: `${IMPORT_CLASS}-pick`,
+									checked: picked.includes(session.id),
+									disabled: busy !== '',
+									'aria-label': strings.pickRow(session.title),
+									onChange: () => toggle(session.id),
+								}, 'pick'),
 								jsxs('span', {
 									className: `${IMPORT_CLASS}-row`,
 									children: [
@@ -325,6 +395,13 @@
 								role: 'status',
 								children: note === '' && current !== null ? strings.ready(current.label, current.found) : note,
 							}, 'status'),
+							picked.length === 0 ? null : jsx('button', {
+								type: 'button',
+								className: `${IMPORT_CLASS}-batch`,
+								disabled: busy !== '',
+								onClick: () => { runPicked() },
+								children: strings.importPicked(picked.length),
+							}, 'batch'),
 							done === null ? null : jsx('button', {
 								type: 'button',
 								className: `${IMPORT_CLASS}-open`,

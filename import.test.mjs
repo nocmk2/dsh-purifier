@@ -61,7 +61,7 @@ try {
 	/* ------------------------------------------------------- what is listed */
 
 	const listing = listSources({ home: root, limit: 5 })
-	check('the listing answers for all seven agents', listing.agents.length === 7, listing.agents.map((agent) => agent.id).join(', '))
+	check('the listing answers for all nine agents', listing.agents.length === 9, listing.agents.map((agent) => agent.id).join(', '))
 	for (const [agent, want] of Object.entries(manifest.agents)) {
 		const found = listing.agents.find((entry) => entry.id === agent)
 		check(`${agent}: found count`, found?.found === want.found, `${found?.found} of ${want.found}`)
@@ -113,6 +113,28 @@ try {
 	check('factory: injected context is dropped', !texts(factory.messages).some((text) => text.includes('system-reminder')))
 	check('factory: the recorded session title is used', importTitle(factory) === 'Droid fixture', importTitle(factory))
 	check('factory: the tool result is not a message', shape(factory.messages) === 'ua', shape(factory.messages))
+
+	const grok = byId.get('grok').read('grok-session-1')
+	check('grok: what the CLI wrote itself is dropped, the marked and the unmarked alike',
+		texts(grok.messages).join('|') === 'why does the cache miss|The key includes a timestamp, so it never repeats.', texts(grok.messages).join('|'))
+	check('grok: the session\'s own title, model and directory are read off its summary',
+		importTitle(grok) === 'Cache misses' && grok.model === 'grok-4.6' && grok.cwd === manifest.project,
+		`${importTitle(grok)} / ${grok.model} / ${grok.cwd}`)
+	check('grok: a folder with no history yet is not a session', byId.get('grok').read('grok-session-0') === null)
+
+	const clineTask = byId.get('cline').read('1772770000001')
+	check('cline: the reader\'s words and the answers are kept, and the narration between tool calls is not',
+		shape(clineTask.messages) === 'uauaua' && !texts(clineTask.messages).some((text) => text.includes('I will read the file')),
+		JSON.stringify(texts(clineTask.messages)))
+	check('cline: a streamed bubble is read once, from its last frame', texts(clineTask.messages)[1] === 'Renamed the helper in two places.', JSON.stringify(texts(clineTask.messages)[1]))
+	check('cline: a question back is its question, not its JSON', texts(clineTask.messages)[3] === 'Which docs folder?', JSON.stringify(texts(clineTask.messages)[3]))
+	check('cline: a turn that never reached an answer keeps its last words',
+		texts(clineTask.messages)[5] === 'The docs folder is empty, so there was nothing to update.', JSON.stringify(texts(clineTask.messages)[5]))
+	check('cline: the task history names it and says where it ran', importTitle(clineTask) === 'rename the helper' && clineTask.cwd === manifest.project,
+		`${importTitle(clineTask)} / ${clineTask.cwd}`)
+	const clineNewer = byId.get('cline').read('1772770000002')
+	check('cline: a newer build\'s task bubble and plan reply are read too, from another editor\'s storage',
+		texts(clineNewer.messages).join('|') === 'explain the parser|It is a recursive descent parser.', texts(clineNewer.messages).join('|'))
 
 	const deepseek = byId.get('deepseek-cli').read('deepseek-session-1')
 	check('deepseek cli: the injected turn meta is dropped', !texts(deepseek.messages).some((text) => text.includes('turn_meta')))

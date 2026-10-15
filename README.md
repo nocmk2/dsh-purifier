@@ -162,7 +162,8 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
 - **A conversation imported from another agent.** The foot of this bundle's
   configuration page carries a panel that reads what the *other* coding agents on
   this machine kept — Claude Code, Codex, Gemini CLI, OpenCode, the Cursor CLI,
-  Factory Droid and the DeepSeek CLI — and writes any one of them into a Session
+  Factory Droid, the Grok CLI, Cline and the DeepSeek CLI — and writes any one of
+  them, or a ticked batch of them, into a Session
   of this harness: the imported turns become the context the next reply is
   written against, so the conversation continues here rather than being merely
   readable. The transcript trees are read by the host half, the Session is
@@ -1275,7 +1276,7 @@ import lands in the sidebar with a name rather than a uuid. `importMaxMessages`
 carries the newest N messages, because a four-hundred-turn history is a context
 budget rather than a courtesy.
 
-**Seven readers, one shape.** `lib/import/readers.js` holds one reader per agent,
+**Nine readers, one shape.** `lib/import/readers.js` holds one reader per agent,
 all answering the same two questions — what is here, and what does one of them
 say — so the panel and the route never learn a format. Each was written against a
 real corpus, and what they encode is what that corpus taught:
@@ -1305,6 +1306,25 @@ real corpus, and what they encode is what that corpus taught:
 - **Factory Droid** (`~/.factory/sessions/<slug>/<uuid>.jsonl`) names the session
   and its directory in a `session_start` record, and wraps its own environment
   dump in a `<system-reminder>` tag.
+- **The Grok CLI** (`~/.grok/sessions/<url-encoded cwd>/<id>/chat_history.jsonl`)
+  keeps the model's own transcript beside a `summary.json` that names the session,
+  its model and where it ran. A user record the CLI wrote itself carries a
+  `synthetic_reason` — except the `<user_info>` environment dump that opens every
+  session, which marks itself no other way — and the reader's words arrive in a
+  `<user_query>` tag, the Cursor CLI's spelling. An assistant record whose reply
+  was only tool calls is the empty string.
+- **Cline** lives in an editor's storage rather than a dot-directory — the
+  extension's global storage in VS Code, Cursor, Windsurf and their kin, one
+  `tasks/<id>/` folder per task and a `state/taskHistory.json` that names each and
+  says where it ran. Of its two logs the one with words in it is what the panel
+  showed, `ui_messages.json`: the task is the first bubble (`say: "task"` in newer
+  builds, a plain `say: "text"` in older ones), every later thing the reader typed
+  is `user_feedback`, and an answer is a `completion_result`, a question back or a
+  plan reply, the last two possibly a JSON body whose words are one field of it.
+  Every other text bubble is Cline narrating its work between tool calls — its
+  reasoning, and dropped — except the last of them in a turn that never reached an
+  answer, which is the only reply that turn has. A `partial` bubble is one frame of
+  a bubble still streaming, and is skipped.
 - **The DeepSeek CLI** (`~/.deepseek/sessions/<uuid>.json`) carries its metadata
   in the document, which makes it the one reader that needs nothing but the file.
 
@@ -1336,9 +1356,17 @@ which carries counts and titles and never a conversation, and `import`, which
 carries one id. The panel is drawn at the foot of the configuration form — the
 sources it found, each with how much of it there is, the newest twenty-five
 sessions of the chosen one with their project and age, a target menu offering the
-profile's own projects beside the session's own directory, and one button per
-row. A finished import says what landed and offers to open it, through the
-shell's own navigation.
+profile's own projects beside the session's own directory, one button per row,
+and one tick per row. A finished import says what landed and offers to open it,
+through the shell's own navigation.
+
+**A batch.** Ticking rows offers `Import N selected` in the foot, and a batch is
+the same route asked once per ticked row, in the list's order, one request at a
+time — a batch is not a second surface the host has to trust. A refusal does not
+stop it: the rest are still worth bringing over, and the note at the end says how
+many landed and why the first that did not, did not. The shell's session list is
+re-read once, at the end, and the ticks are cleared; changing agents or scanning
+again clears them too, because a tick is a choice about the rows on screen.
 
 `import.test.mjs` reads the fixture homes and holds every reader to what that
 corpus taught — the merged reply, the dropped tool result, the injected part, the
@@ -1348,11 +1376,11 @@ route against a stub composition: the fence first, every refusal, a listing that
 carries no conversation, and an import that writes a current-format header and
 files it under the right project. `verify.browser.mjs` renders the panel inside
 the real form in a real Chromium and drives it: the sources it offers, the rows
-it draws, the request it posts, the shell's session list re-read, and the open
-button handing the id to the shell's navigation. `import.probe.mjs` is the
-end-to-end one, and the only one that can answer the question that matters — it
-creates seven sessions through the real persistence backend in a scratch profile
-and resumes every one of them.
+it draws, the request it posts, the shell's session list re-read, the open
+button handing the id to the shell's navigation, and a batch with a refusal in
+it. `import.probe.mjs` is the end-to-end one, and the only one that can answer
+the question that matters — it creates one session per fixture agent through the
+real persistence backend in a scratch profile and resumes every one of them.
 
 ## The bot
 
@@ -1945,8 +1973,8 @@ what `src/` assembles to, and `src/` is what gets edited.
   blocked propagation, mode rules, plan validation — and the three modes read
   back as compositions.
 - `import.probe.mjs` — the importers end to end: a scratch profile with a
-  fixture home and a temporary sessions root, seven sessions written through the
-  real backend, and a resume of each one. `--keep` leaves the fixture home and
+  fixture home and a temporary sessions root, one session per fixture agent
+  written through the real backend, and a resume of each one. `--keep` leaves the fixture home and
   the report behind.
 - `test/import-fixtures.js` — one small home in each agent's real layout, written
   with the traps its corpus taught; shared by the unit test, `verify.mjs` and the

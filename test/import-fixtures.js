@@ -1,7 +1,7 @@
 /**
  * Fixture homes for the import tests.
  *
- * The importer reads seven other agents' transcript trees, and none of those
+ * The importer reads nine other agents' transcript trees, and none of those
  * trees is here to read: a test that pointed at this machine's own `~/.claude`
  * and `~/.codex` would pass or fail on whose laptop it ran on, and would be
  * asserting against a corpus that changes under it. So the fixtures below write
@@ -23,7 +23,14 @@
  *     and marks a failed turn with `error`;
  *   - Cursor's CLI wraps the user's turn in a tag, and its sessions resolve
  *     their directory only through a lossy project slug;
- *   - Factory and the DeepSeek CLI wrap injected context in tags of their own.
+ *   - Factory and the DeepSeek CLI wrap injected context in tags of their own;
+ *   - the Grok CLI marks the records it writes itself with a
+ *     `synthetic_reason`, except the environment dump that opens every
+ *     session, and wraps the reader's words in a `<user_query>` tag;
+ *   - Cline lives in an editor's storage rather than a dot-directory, keeps
+ *     what its panel showed apart from what the model was sent, narrates its
+ *     work between tool calls in bubbles shaped exactly like its answers, and
+ *     streams each bubble as a run of `partial` frames.
  *
  * Nothing here is a subset of a product file: each fixture is written to be the
  * smallest log that still carries every one of those shapes.
@@ -198,6 +205,69 @@ export function writeFixtures(root, options = {}) {
 		],
 	}))
 
+	/* ------------------------------------------------------------ grok cli */
+	const grokSession = join(root, '.grok', 'sessions', encodeURIComponent(project), 'grok-session-1')
+	put(join(grokSession, 'chat_history.jsonl'), lines([
+		{ type: 'system', content: 'You are Grok, an interactive CLI.' },
+		{ type: 'user', content: [{ type: 'text', text: '<system-reminder>\nThe following skills are available.\n</system-reminder>' }], synthetic_reason: 'system_reminder' },
+		{ type: 'user', content: [{ type: 'text', text: '<user_info>\nOS Version: macos\nShell: zsh\n</user_info>' }] },
+		{ type: 'user', content: [{ type: 'text', text: '<user_query>\nwhy does the cache miss\n</user_query>' }], prompt_index: 0 },
+		{ type: 'reasoning', id: 'rs_1', summary: [{ type: 'summary_text', text: 'reading the key' }], encrypted_content: 'x' },
+		{ type: 'assistant', content: '', tool_calls: [{ id: 'call_1', function: { name: 'read_file', arguments: '{}' } }], model_id: 'grok-4.6' },
+		{ type: 'tool_result', tool_call_id: 'call_1', content: 'const key = Date.now()' },
+		{ type: 'assistant', content: 'The key includes a timestamp, so it never repeats.', model_id: 'grok-4.6' },
+		{ type: 'user', content: [{ type: 'text', text: 'The task is complete.' }], synthetic_reason: 'task_completed' },
+	]))
+	put(join(grokSession, 'summary.json'), json({
+		info: { id: 'grok-session-1', cwd: project },
+		session_summary: 'Cache key question',
+		generated_title: 'Cache misses',
+		created_at: '2026-03-07T05:00:00.000Z',
+		updated_at: '2026-03-07T05:00:30.000Z',
+		last_active_at: '2026-03-07T05:00:30.000Z',
+		current_model_id: 'grok-4.6',
+	}))
+	// What else stands in a project folder: the prompt history is a file, not a
+	// session, and a session folder with no history yet is not a session either.
+	put(join(root, '.grok', 'sessions', encodeURIComponent(project), 'prompt_history.jsonl'), lines([{ prompt: 'why does the cache miss' }]))
+	put(join(root, '.grok', 'sessions', encodeURIComponent(project), 'grok-session-0', 'summary.json'), json({ info: { id: 'grok-session-0' } }))
+
+	/* ----------------------------------------------------------------- cline */
+	// An editor keeps its data where its platform says, and Cline keeps its
+	// tasks in the editor's global storage, under the extension's own id.
+	const editors = process.platform === 'darwin'
+		? join(root, 'Library', 'Application Support')
+		: process.platform === 'win32' ? join(root, 'AppData', 'Roaming') : join(root, '.config')
+	const cline = join(editors, 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev')
+	put(join(cline, 'state', 'taskHistory.json'), json([
+		{ id: '1772770000001', ts: 1772771000000, task: 'rename the helper', cwdOnTaskInitialization: project, tokensIn: 10, tokensOut: 5 },
+	]))
+	put(join(cline, 'tasks', '1772770000001', 'api_conversation_history.json'), json([
+		{ role: 'user', content: [{ type: 'text', text: '<task>\nrename the helper\n</task>' }, { type: 'text', text: '<environment_details>\n# VSCode Visible Files\n</environment_details>' }] },
+	]))
+	put(join(cline, 'tasks', '1772770000001', 'ui_messages.json'), json([
+		{ ts: 1772770000001, type: 'say', say: 'text', text: 'rename the helper', images: [] },
+		{ ts: 1772770000002, type: 'say', say: 'api_req_started', text: '{"request":"<task>\\nrename the helper\\n</task>"}' },
+		{ ts: 1772770000003, type: 'say', say: 'text', text: 'The user wants a rename. I will read the file first.', partial: false },
+		{ ts: 1772770000004, type: 'ask', ask: 'tool', text: '{"tool":"readFile","path":"src/helper.js"}' },
+		{ ts: 1772770000005, type: 'say', say: 'completion_result', text: 'Renamed the helper in two', partial: true },
+		{ ts: 1772770000006, type: 'say', say: 'completion_result', text: 'Renamed the helper in two places.', partial: false },
+		{ ts: 1772770000007, type: 'ask', ask: 'completion_result', text: '' },
+		{ ts: 1772770000008, type: 'say', say: 'user_feedback', text: 'also update the docs' },
+		{ ts: 1772770000009, type: 'say', say: 'text', text: 'Updating the docs now.', partial: false },
+		{ ts: 1772770000010, type: 'ask', ask: 'followup', text: '{"question":"Which docs folder?","options":["docs","wiki"]}', partial: false },
+		{ ts: 1772770000011, type: 'say', say: 'user_feedback', text: 'docs' },
+		{ ts: 1772770000012, type: 'say', say: 'text', text: 'The docs folder is empty, so there was nothing to update.', partial: false },
+		{ ts: 1772770000013, type: 'ask', ask: 'api_req_failed', text: '429 Resource has been exhausted' },
+	]))
+	// A task from another editor, written by a newer build: the task is its own
+	// kind of bubble, and the history never heard of it.
+	const clineCursor = join(editors, 'Cursor', 'User', 'globalStorage', 'saoudrizwan.claude-dev')
+	put(join(clineCursor, 'tasks', '1772770000002', 'ui_messages.json'), json([
+		{ ts: 1772780000001, type: 'say', say: 'task', text: 'explain the parser' },
+		{ ts: 1772780000002, type: 'ask', ask: 'plan_mode_respond', text: '{"response":"It is a recursive descent parser.","options":[]}' },
+	]))
+
 	// One agent that is not installed, so the panel's "not here" branch is real
 	// rather than assumed: `iFlow` never appears in this home.
 	return {
@@ -210,6 +280,9 @@ export function writeFixtures(root, options = {}) {
 			'cursor-agent': { found: 1, id: 'cursor-session-1', title: 'why is the build slow', messages: 2, cwd: null },
 			factory: { found: 1, id: 'factory-session-1', title: 'Droid fixture', messages: 2, cwd: project },
 			'deepseek-cli': { found: 1, id: 'deepseek-session-1', title: 'summarize the fixture', messages: 2, cwd: project },
+			grok: { found: 1, id: 'grok-session-1', title: 'Cache misses', messages: 2, cwd: project },
+			// The other editor's task was written now, so it is the newest.
+			cline: { found: 2, id: '1772770000002', title: 'explain the parser', messages: 2, cwd: null },
 		},
 	}
 }

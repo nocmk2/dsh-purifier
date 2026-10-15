@@ -503,9 +503,9 @@ async function checkImportRoute() {
 		process.env.HOME = fixtureRoot
 		const listed = await ask({ action: 'list' })
 		const agents = listed.body?.agents ?? []
-		check('a listing answers for seven agents', agents.length === 7, agents.map((agent) => agent.id).join(', '))
+		check('a listing answers for nine agents', agents.length === 9, agents.map((agent) => agent.id).join(', '))
 		check('every agent that has sessions is marked available',
-			agents.filter((agent) => agent.available).length === 7, agents.map((agent) => `${agent.id}:${agent.available}`).join(', '))
+			agents.filter((agent) => agent.available).length === 9, agents.map((agent) => `${agent.id}:${agent.available}`).join(', '))
 		check('the listing counts what is there',
 			agents.find((agent) => agent.id === 'codex')?.found === 2 && agents.find((agent) => agent.id === 'claude-code')?.found === 1,
 			agents.map((agent) => `${agent.id}:${agent.found}`).join(', '))
