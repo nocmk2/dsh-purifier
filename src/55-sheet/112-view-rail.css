@@ -1,0 +1,142 @@
+/* The session's views, out of the head and onto the side.
+
+   The shell keeps the view switcher as a second row of the conversation header:
+   the strip is 'grid-column: 1 / -1' under the title row, so the header is an
+   even 76px tall and its hairline stands that far down the column. The tabs are
+   not chrome the head needs — they switch between two readings of the same
+   Session — so the 'viewRail' knob can stand them on their end instead, in the
+   gutter the transcript's own axis leaves at either edge of the column: the same
+   gutter, and the same 28px box, the shell's own turn rail already stands in on
+   the right. The head then drops back to the single row the shell draws for a
+   Session with one view — 10px of padding, the 30px title row, 10px under it —
+   and its hairline comes up with it, from 76px to 50px.
+
+   Which edge is the stage attribute's business, and the stage is the script's
+   (src/28-view-rail.js): every rule below is inert unless the document carries
+   'data-purifier-view-rail', and the knob's stop that names the shell's own head
+   writes none — so the shipped head is what is left, with nothing to undo. The
+   two edges differ in two declarations, and in which side of a full-bleed view
+   the band is reserved on.
+
+   Nothing moves in the DOM. The strip stays the header's own child, so React
+   still owns it: the click, the arrow keys a tablist answers, 'aria-selected'
+   and the browser's focus ring are all untouched. What changes is paint — the
+   strip is taken out of the head's flow and stood on its end — which is why this
+   is one sheet, and the attribute above the only thing the script writes.
+
+   The head's 76px is a floor the shell sets for the row the tabs hold
+   ('min-height: 76px', plus the 10px 'padding-bottom' the tabless branch adds),
+   so the rule that raises the hairline has to pin both, and it is scoped by
+   ':has()' exactly the way the shell's own two branches are: a head carrying no
+   switcher — a blank Session, the hero — is left as the shell draws it, and so
+   is the whole of the sessionless frame.
+
+   The rail stands in the gutter, not in the text: the transcript's content axis
+   is centred and capped ('--dsh-chat-content-width', at most 920px), which
+   leaves the column's edges empty at every width a reader works at. A view that
+   elects its own composer owns a full-bleed scroller instead — today the
+   trajectory ledger, whose rows start 20px in — and there the band is taken out
+   of the view itself, below, so the rail and the ledger never share a pixel. */
+
+/* The head, with a switcher in it: one row again, and the containing block the
+   rail hangs from. '100%' on the rail is then this box's own bottom edge — the
+   hairline — and not a number this sheet would otherwise have to keep in step
+   with the shell's padding and title row. */
+html[data-purifier-view-rail] header[data-window-drag]:has([data-conversation-tabs]) {
+  position: relative;
+  min-height: 0;
+  padding-bottom: 10px;
+}
+
+/* The rail. The shell's strip is a row of 13/16 tabs 36px apart with 8px of
+   lead-in; stood on its end it keeps the type and loses the row: the 36px
+   between two labels across becomes the 12px between two cells down, the
+   lead-in belongs to the head's own padding, and the 'z-index' is the one the
+   shell already gives the strip — above a code block's sticking banner (6) and
+   level with the turn rail (7).
+
+   The placement is dropped with the row. An absolutely positioned child of a
+   grid container is measured against its grid area, which is the head's content
+   box for the strip's own 'grid-column: 1 / -1' — a rail hung there would sit
+   inside the head's padding rather than on the column's edge, and would move if
+   the shell ever restated that column. With no placement of its own the rail is
+   measured against the head's padding box instead: 'top: 100%' is the hairline,
+   and the horizontal inset is the column's own edge, whichever edge that is.
+
+   The box takes no pointer events of its own: the cells do, and the air around
+   them hands the pointer back to the transcript and to the width handle's strip
+   underneath, which is the split the turn rail's own slot makes. */
+html[data-purifier-view-rail] [data-conversation-tabs] {
+  position: absolute;
+  top: 100%;
+  grid-area: auto;
+  z-index: 7;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+html[data-purifier-view-rail='left'] [data-conversation-tabs] {
+  left: 0;
+  right: auto;
+}
+
+html[data-purifier-view-rail='right'] [data-conversation-tabs] {
+  left: auto;
+  right: 0;
+}
+
+/* One view. The label is written down the cell the way the characters of a Han
+   label are read — 对话 over itself — and a Latin one turns with it, which is
+   how the shell's tab reads on a spine; the cell is the turn rail's own 28px,
+   its height is the label's own length, and the trailing edge is where the
+   shell's 2px underline goes. Two labels stacked as one column of characters
+   would read as one word, so the cells are parted by 12px. */
+html[data-purifier-view-rail] [data-conversation-tabs] > button {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: 28px;
+  padding: 6px 0;
+  writing-mode: vertical-rl;
+  border-radius: var(--dsw-radius-sm);
+  line-height: 16px;
+}
+
+html[data-purifier-view-rail] [data-conversation-tabs] > button + button {
+  margin-top: 12px;
+}
+
+html[data-purifier-view-rail] [data-conversation-tabs] > button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* The shell's underline, stood on its end: 2px down the cell's trailing edge
+   instead of 2px under its baseline, reaching 1px past the cell the way the
+   shipped one reaches past the tab's box. The two colours are the shell's own
+   ('.tab::after' is transparent until 'aria-selected' paints it), so only the
+   geometry is answered here. */
+html[data-purifier-view-rail] [data-conversation-tabs] > button::after {
+  top: 0;
+  right: -1px;
+  bottom: 0;
+  left: auto;
+  width: 2px;
+  height: auto;
+  border-radius: 2px;
+}
+
+/* A view that elects a composer overlay owns a full-bleed scroller, so the
+   rail's band is reserved in the view itself: the rail's 28px and 8px between
+   it and the view's first pixel, on the side the rail stands. The padding is the
+   view's own, so its ground still runs to the column's edge — what moves is the
+   ledger, not the sheet it is drawn on. */
+html[data-purifier-view-rail='left'] [data-conversation-composer-overlay] {
+  padding-left: 36px;
+}
+
+html[data-purifier-view-rail='right'] [data-conversation-composer-overlay] {
+  padding-right: 36px;
+}

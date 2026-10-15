@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">PTC mode</title>
+  <desc id="desc">The purifier core brackets around three cyan bars, each shorter than the last: many calls in, one result out.</desc>
+
+  <rect width="256" height="256" rx="56" fill="#111516"/>
+  <path d="M112 40 52 76v88l60 44v-40l-32-24v-52l32-20Z" fill="#F1F5F2"/>
+  <path d="m144 40 60 36v88l-60 44v-40l32-24v-52l-32-20Z" fill="#C8D0CD"/>
+  <!-- ink -->
+  <rect x="90" y="96" width="76" height="15" rx="7.5" fill="#2FB6CC"/>
+  <rect x="104" y="121" width="48" height="15" rx="7.5" fill="#5FD8E8"/>
+  <rect x="118" y="146" width="20" height="15" rx="7.5" fill="#C6F4FB"/>
+</svg>

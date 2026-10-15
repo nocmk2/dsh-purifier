@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Standard mode</title>
+  <desc id="desc">The purifier core brackets around one green hexagon: the whole kit, in its plainest form.</desc>
+
+  <rect width="256" height="256" rx="56" fill="#111516"/>
+  <path d="M112 40 52 76v88l60 44v-40l-32-24v-52l32-20Z" fill="#F1F5F2"/>
+  <path d="m144 40 60 36v88l-60 44v-40l32-24v-52l-32-20Z" fill="#C8D0CD"/>
+  <!-- ink -->
+  <path d="M128 90 160 108v36l-32 18-32-18v-36Z" fill="#4FCF95"/>
+  <path d="M128 108 144 117v18l-16 9-16-9v-18Z" fill="#CFF6E4"/>
+</svg>

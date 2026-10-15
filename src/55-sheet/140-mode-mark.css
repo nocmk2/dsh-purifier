@@ -1,0 +1,35 @@
+/* The mode mark: the drawing a preset wears where the shell renders its name.
+
+   A mark is an img whose source is one of the files under lib/presets/, inlined
+   as a data URL by the pass that draws it. Two sizes, and nothing else here
+   decides anything:
+
+     - the tile class is a list row's badge: the whole drawing, on the text's
+       baseline, because a picker row and a roster card have room for one.
+     - the glyph class fills the box the shell's own 14px preset glyph occupied.
+       That glyph is stood aside rather than removed, because React owns it and
+       renders it again on the next pass: it wears the off attribute, and one
+       rule keeps it out of the way. The label it sits in is a flex row with a
+       4px gap, so the mark needs no margin of its own. */
+
+html img[${MARK_ATTRIBUTE}] {
+  flex: none;
+}
+
+html img.${MARK_CLASS}-tile {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+  margin-right: 6px;
+  border-radius: 5px;
+}
+
+html img.${MARK_CLASS}-glyph {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
+html svg[${MARK_OFF_ATTRIBUTE}] {
+  display: none;
+}

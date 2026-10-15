@@ -8,7 +8,19 @@
   "main": "./lib/index.js",
   "scripts": {
     "build": "node assemble.mjs",
-    "check": "node assemble.mjs --check && node verify.mjs && node verify.browser.mjs"
+    "check": "node assemble.mjs --check && node verify.mjs && node verify.browser.mjs && node head.browser.mjs && node wordmark.browser.mjs && node complete.test.mjs && node side.test.mjs && node command.test.mjs && node import.test.mjs",
+    "check:all": "npm run check && npm run core && npm run probe && npm run imports && npm run form && npm run icons",
+    "command": "node command.test.mjs",
+    "complete": "node complete.test.mjs",
+    "core": "node core.test.mjs",
+    "form": "node form.browser.mjs",
+    "head": "node head.browser.mjs",
+    "icons": "node preset-icons.browser.mjs",
+    "imports": "node import.probe.mjs",
+    "marks": "node mark-table.mjs && node assemble.mjs",
+    "probe": "node probe.mjs",
+    "side": "node side.test.mjs",
+    "wordmark": "node wordmark.browser.mjs"
   },
   "exports": {
     ".": {
@@ -17,19 +29,72 @@
     "./client": {
       "default": "./lib/client.js"
     },
+    "./core": {
+      "default": "./lib/core/index.js"
+    },
+    "./probe": {
+      "default": "./lib/probe.js"
+    },
+    "./import-probe": {
+      "default": "./lib/import-probe.js"
+    },
+    "./preset-*": {
+      "default": "./lib/presets/*/index.js"
+    },
+    "./preset-*/package.json": "./lib/presets/*/package.json",
+    "./preset-*/locale/en.json": "./lib/presets/*/locale/en.json",
+    "./preset-*/locale/zh.json": "./lib/presets/*/locale/zh.json",
+    "./test/harness": {
+      "default": "./test/core-harness.js"
+    },
+    "./test/modes": {
+      "default": "./test/modes-harness.js"
+    },
+    "./test/stub-workflow": {
+      "default": "./test/stub-workflow.js"
+    },
     "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/dsh-agent-preset": "*",
+    "@deepseek-ai/dsh-session": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-agent-preset": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session": {
+      "optional": true
+    }
   },
   "files": [
     "lib/**",
     "src/**",
     "docs/**",
     "assemble.mjs",
+    "mark-table.mjs",
     "icon.svg",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "modes.patch.yml",
+    "probe.patch.yml",
+    "probe.preset.yml",
+    "test/import-fixtures.js",
+    "test/import.patch.yml"
   ],
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": [
+        "./cordis.patch.yml",
+        "./modes.patch.yml"
+      ]
     },
     "client": {
       "platform": "web"

@@ -1,0 +1,47 @@
+# The engine's test composition.
+#
+# One group, two isolated services, three rows: the stub stands in for the
+# workflow engine the real presets mount, the engine itself is the row under
+# test, and the harness drives it. The group is the same shape the shipped
+# presets use for their own engines — a service a preset provides lives in its
+# own realm, and the isolation key is the service name.
+#
+# The registry at the end brings the bundle's own three presets into the same
+# boot: this profile selects `dsh-purifier`, whose second patch file declares
+# them, so the modes are audited here rather than only in a browser.
+#
+#   node core.test.mjs
+- insert:
+    - id: core-test
+      name: cordis:group
+      group: true
+      isolate:
+        workflowEngine: true
+        purifierCore: true
+      config:
+        - id: core-test-stub
+          name: dsh-purifier/test/stub-workflow
+        - id: core-test-engine
+          name: dsh-purifier/core
+          config:
+            mode: terran
+            verify: true
+            maxRepairRounds: 1
+        - id: core-test-harness
+          name: dsh-purifier/test/harness
+
+    - id: core-test-registry
+      name: '@deepseek-ai/dsh-agent-preset-registry'
+      config:
+        default: protoss
+
+    # The web-app layer mounts this in the host plane, and the presets' own
+    # `subagent` row samples it: without it, a preset that offers per-child
+    # model selection is broken. A headless profile has no web layer, so the
+    # test composition supplies the row rather than testing a composition no
+    # real deployment has.
+    - id: core-test-subagent-models
+      name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
+
+    - id: core-test-modes
+      name: dsh-purifier/test/modes

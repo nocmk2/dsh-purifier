@@ -6,15 +6,37 @@
 		 * current value rather than a constant.
 		 */
 		const TUNING = {
-			orbSpin: 2.2,
-			orbParticles: 48,
-			glowBreath: 2.6,
-			glowDrift: 7,
-			botYaw: 16,
-			botPitch: 13,
-			vimEnabled: 1,
+			orbSpin: 4.6,
+			orbParticles: 15,
+			glowEnabled: 1,
+			glowBreath: 4.6,
+			glowDrift: 29.8,
+			botRestYaw: 28.49,
+			botRestPitch: 28.62,
+			botYaw: 26,
+			botPitch: 32,
+			railWidth: 40,
+			railMarks: 1,
+			caretEnabled: 1,
+			caretStyle: 0,
+			caretWidth: 2,
+			caretBlinkMs: 1060,
+			vimEnabled: 0,
 			vimAutoInsert: 1,
 			vimSequenceMs: 900,
+			completeEnabled: 1,
+			completeDelayMs: 1000,
+			completeMinChars: 4,
+			completeMaxChars: 80,
+			completeMaxTokens: 48,
+			completeTimeoutMs: 5000,
+			sideEnabled: 1,
+			cmdEnabled: 1,
+			cmdTimeoutMs: 20000,
+			cmdMaxChars: 8000,
+			viewRail: 1,
+			importEnabled: 1,
+			importMaxMessages: 60,
 		}
 		/**
 		 * The declared defaults, kept apart from the live table: the projection
@@ -34,13 +56,35 @@
 		const BOUNDS = {
 			orbSpin: [0, 8],
 			orbParticles: [12, 200],
+			glowEnabled: [0, 1],
 			glowBreath: [0.4, 12],
 			glowDrift: [0, 60],
+			botRestYaw: [-60, 60],
+			botRestPitch: [-60, 60],
 			botYaw: [0, 60],
 			botPitch: [0, 60],
+			railWidth: [32, 56],
+			railMarks: [0, 2],
+			caretEnabled: [0, 1],
+			caretStyle: [0, 2],
+			caretWidth: [1, 8],
+			caretBlinkMs: [0, 3000],
 			vimEnabled: [0, 1],
 			vimAutoInsert: [0, 1],
 			vimSequenceMs: [200, 3000],
+			completeEnabled: [0, 1],
+			completeDelayMs: [200, 5000],
+			completeMinChars: [1, 40],
+			completeMaxChars: [16, 240],
+			completeMaxTokens: [8, 256],
+			completeTimeoutMs: [500, 20000],
+			sideEnabled: [0, 1],
+			cmdEnabled: [0, 1],
+			cmdTimeoutMs: [1000, 120000],
+			cmdMaxChars: [500, 60000],
+			viewRail: [0, 2],
+			importEnabled: [0, 1],
+			importMaxMessages: [4, 400],
 		}
 		/**
 		 * The row id the bundle patch declares. It is the Loader entry's id, and
@@ -57,23 +101,6 @@
 		const BUNDLE_KEY = PACKAGE
 		const ROW_KEY = `${PACKAGE}#${NAMESPACE}`
 		/**
-		 * The form's rows: the knob, the label it shows, and the step its input
-		 * takes. Keys follow the host half's field order — that order is the form's
-		 * row order — and verify.mjs fails if this table and the host's Config stop
-		 * naming the same knobs.
-		 */
-		const KNOBS = [
-			{ key: 'orbSpin', label: 'Orb spin (rad/s)', step: 0.1 },
-			{ key: 'orbParticles', label: 'Orb particles', step: 1 },
-			{ key: 'glowBreath', label: 'Glow breath (s)', step: 0.1 },
-			{ key: 'glowDrift', label: 'Glow drift (s)', step: 0.1 },
-			{ key: 'botYaw', label: 'Bot gaze yaw (°)', step: 1 },
-			{ key: 'botPitch', label: 'Bot gaze pitch (°)', step: 1 },
-			{ key: 'vimEnabled', label: 'Vim keys (0 or 1)', step: 1 },
-			{ key: 'vimAutoInsert', label: 'Vim: type in new fields (0 or 1)', step: 1 },
-			{ key: 'vimSequenceMs', label: 'Vim key sequence (ms)', step: 50 },
-		]
-		/**
 		 * What each knob does, in the host half's own words: the `description` its
 		 * Config declares, which the shell's schema-derived page has room for and
 		 * this form does not. The browser half cannot read a Config, only the
@@ -84,11 +111,33 @@
 		const HINTS = {
 			orbSpin: 'Orb yaw rate in radians per second; one turn takes 2*pi / orbSpin seconds',
 			orbParticles: 'Particles on the orb sphere',
+			glowEnabled: 'The light this bundle draws around running work, and the breath it takes; 1 draws it, 0 leaves only still marks: the shell’s state dot, the rail tile’s fill, a group glyph’s accent',
 			glowBreath: 'Seconds per breath of the running row glow',
 			glowDrift: 'Seconds for the glow gradient to travel its edge, or 0 to hold it still',
+			botRestYaw: 'Degrees the bot gaze rests at before the pointer moves it, horizontally',
+			botRestPitch: 'Degrees the bot gaze rests at before the pointer moves it, vertically',
 			botYaw: 'Degrees the bot gaze turns toward the pointer, horizontally',
 			botPitch: 'Degrees the bot gaze turns toward the pointer, vertically',
+			railWidth: 'Width of the collapsed sidebar icon rail in pixels; the row box and its glyph grow with it, from the brand mark box at 32 to the shipped rail box at 48',
+			railMarks: 'The character under each rail icon: 0 draws none, 1 only names that are one character already (CJK), 2 the initials of every label as well',
+			caretEnabled: 'The caret this bundle draws in the composer, in its Plugins-page box and in the wordmark editor; 1 draws it, 0 leaves the caret the browser ships',
+			caretStyle: 'Caret shape: 0 a bar, 1 a block as wide as the glyph it stands in front of, 2 an underscore at the foot of the line',
+			caretWidth: 'Thickness of the bar and the underscore in pixels; a block takes the width of the glyph itself',
+			caretBlinkMs: 'Milliseconds per blink of the caret, half on and half off; 0 holds it solid',
 			vimEnabled: 'Vim keys over the whole shell; 1 on, 0 off',
 			vimAutoInsert: 'Typing mode when the shell focuses a text field other than the composer',
 			vimSequenceMs: 'Milliseconds a two-key command such as gg waits for its second key',
+			completeEnabled: 'Complete the composer draft with the model after a pause; 1 on, 0 off',
+			completeDelayMs: 'Milliseconds the draft must stand still before the model is asked',
+			completeMinChars: 'Shortest draft the completion asks about, in characters',
+			completeMaxChars: 'Longest continuation the model may contribute, in characters',
+			completeMaxTokens: 'Token ceiling for one completion call',
+			completeTimeoutMs: 'Deadline for one completion call, in milliseconds',
+			sideEnabled: 'The /side command: cut a side conversation from this one, ask a question there under guardrails that keep it to inspection, and press Esc to return and put it away; 1 on, 0 off',
+			cmdEnabled: 'The ! command line in the composer: a draft whose first character is ! is run in the Session’s own workspace instead of being sent to the model; 1 on, 0 off',
+			cmdTimeoutMs: 'Deadline for one ! command, in milliseconds; the command is stopped when it is reached, and the console says so',
+			cmdMaxChars: 'Longest output one ! command may show, in characters per stream; the console says when the knob cut it',
+			viewRail: 'Where the session head’s view switcher stands: 0 leaves it in the shell’s own second row, 1 hangs it as a rail on the conversation column’s leading edge, 2 the same rail on its trailing edge',
+			importEnabled: 'The import panel at the foot of this bundle’s configuration page: read a session another coding agent kept on this machine and open it here as a Session of this harness; 1 shows the panel, 0 takes it away',
+			importMaxMessages: 'How many of the newest messages one import carries, oldest first; a long conversation is cut at its own tail rather than refused',
 		}

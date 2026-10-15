@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Protoss mode</title>
+  <desc id="desc">A single amber menu row: the line, one agent and one loop.</desc>
+
+  <rect width="256" height="256" rx="56" fill="#111516"/>
+  <!-- ink -->
+  <rect x="52" y="110" width="152" height="36" rx="18" fill="#DE9E36"/>
+</svg>

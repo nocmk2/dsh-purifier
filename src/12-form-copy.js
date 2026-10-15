@@ -1,0 +1,260 @@
+		/* ------------------------------------------------- the form's own words */
+
+		/**
+		 * What the configuration form says about the knobs, in the reader's
+		 * language, and which control each knob deserves.
+		 *
+		 * The knob table next door holds the numbers — the default, the range, the
+		 * step, and the host's own English description of the field. None of that
+		 * says which control a value wants, what it is measured in, or what moving
+		 * it does to the screen, and the form is where a reader finds out. So this
+		 * file carries three things and no values at all:
+		 *
+		 *   - `FORM_GROUPS` — the sections the form is read in, in the order the
+		 *     host declares its fields, so grouping never reorders a knob;
+		 *   - `FORM_FIELDS` — one row per knob: the section it belongs to, the
+		 *     control it is edited with, and the step the two numeric controls of
+		 *     a slider share;
+		 *   - `FORM_COPY` — the words, per language: a short label, the unit the
+		 *     value is counted in, one sentence saying what the knob does, and
+		 *     for an enumerated knob the name of every choice.
+		 *
+		 * `verify.mjs` holds the three tables to the host's Config: every knob is
+		 * here, in the host's order, with a control its range can actually use,
+		 * and every string is checked for the language it claims to be in.
+		 */
+
+		/** The sections, in the host's field order. */
+		const FORM_GROUPS = [
+			{
+				id: 'orb',
+				en: { title: 'Orb and glow', note: 'The loading orb, and the breath a running session’s row takes.' },
+				zh: { title: '光球与光晕', note: '加载时的光球，以及运行中的会话行呼吸的光晕。' },
+			},
+			{
+				id: 'gaze',
+				en: { title: 'Bot gaze', note: 'How far the mark’s eyes follow the pointer.' },
+				zh: { title: '机器人视线', note: '侧边栏里那双眼睛跟着鼠标转动的幅度。' },
+			},
+			{
+				id: 'rail',
+				en: { title: 'Sidebar rail', note: 'The collapsed sidebar: how wide a tile is, and what is written under it.' },
+				zh: { title: '侧边栏图标栏', note: '收起后的侧边栏：每格多宽，格子下面写不写字。' },
+			},
+			{
+				id: 'caret',
+				en: { title: 'Caret', note: 'The caret this bundle draws in text fields, on the Plugins page included.' },
+				zh: { title: '输入光标', note: '本插件在输入框里画的光标，包括这一页的数字框。' },
+			},
+			{
+				id: 'vim',
+				en: { title: 'Vim keys', note: 'Keyboard control over the whole shell.' },
+				zh: { title: 'Vim 键位', note: '用键盘操作整个界面。' },
+			},
+			{
+				id: 'completion',
+				en: { title: 'Completion', note: 'The model continues the composer draft after a pause.' },
+				zh: { title: '输入补全', note: '停笔一会儿之后，让模型接着把草稿写下去。' },
+			},
+			{
+				id: 'side',
+				en: { title: 'Side conversation', note: 'The /side command: a question asked in a fork of this conversation, without disturbing it.' },
+				zh: { title: '侧会话', note: '/side 命令：在本会话的一个分叉里提问，不打扰原来的对话。' },
+			},
+			{
+				id: 'command',
+				en: { title: 'Command line', note: 'The composer’s ! mode: a line run in the Session’s own workspace, never sent to the model.' },
+				zh: { title: '命令行', note: '输入框里的 ! 模式：这一行在本会话的工作目录里执行，不会发给模型。' },
+			},
+			{
+				id: 'head',
+				en: { title: 'Session head', note: 'The conversation head, and the view switcher it carries.' },
+				zh: { title: '会话头部', note: '会话顶部这一行，以及它带的视图切换。' },
+			},
+			{
+				id: 'import',
+				en: { title: 'Import', note: 'Other coding agents on this machine, and how much of a conversation an import carries over.' },
+				zh: { title: '导入', note: '本机其他编程 agent 的会话，以及一次导入带过来多少内容。' },
+			},
+		]
+
+		/**
+		 * One row per knob: the knob, the section it is read in, the control that
+		 * edits it, and — for a slider — the step both of its inputs take.
+		 *
+		 * The controls are chosen from the range the host declares rather than
+		 * from taste: a knob that is only off and on is a switch, a knob with a
+		 * handful of named stops is a segmented control, and everything else is a
+		 * slider with a box beside it for a typed value.
+		 */
+		const FORM_FIELDS = [
+			{ key: 'orbSpin', group: 'orb', control: 'slider', step: 0.1 },
+			{ key: 'orbParticles', group: 'orb', control: 'slider', step: 1 },
+			{ key: 'glowEnabled', group: 'orb', control: 'switch' },
+			{ key: 'glowBreath', group: 'orb', control: 'slider', step: 0.1 },
+			{ key: 'glowDrift', group: 'orb', control: 'slider', step: 0.1 },
+			{ key: 'botRestYaw', group: 'gaze', control: 'slider', step: 1 },
+			{ key: 'botRestPitch', group: 'gaze', control: 'slider', step: 1 },
+			{ key: 'botYaw', group: 'gaze', control: 'slider', step: 1 },
+			{ key: 'botPitch', group: 'gaze', control: 'slider', step: 1 },
+			{ key: 'railWidth', group: 'rail', control: 'slider', step: 1 },
+			{ key: 'railMarks', group: 'rail', control: 'segments', options: ['none', 'single', 'initials'] },
+			{ key: 'caretEnabled', group: 'caret', control: 'switch' },
+			{ key: 'caretStyle', group: 'caret', control: 'segments', options: ['bar', 'block', 'underscore'], preview: 'caret' },
+			{ key: 'caretWidth', group: 'caret', control: 'slider', step: 1 },
+			{ key: 'caretBlinkMs', group: 'caret', control: 'slider', step: 10 },
+			{ key: 'vimEnabled', group: 'vim', control: 'switch' },
+			{ key: 'vimAutoInsert', group: 'vim', control: 'switch' },
+			{ key: 'vimSequenceMs', group: 'vim', control: 'slider', step: 50 },
+			{ key: 'completeEnabled', group: 'completion', control: 'switch' },
+			{ key: 'completeDelayMs', group: 'completion', control: 'slider', step: 10 },
+			{ key: 'completeMinChars', group: 'completion', control: 'slider', step: 1 },
+			{ key: 'completeMaxChars', group: 'completion', control: 'slider', step: 1 },
+			{ key: 'completeMaxTokens', group: 'completion', control: 'slider', step: 1 },
+			{ key: 'completeTimeoutMs', group: 'completion', control: 'slider', step: 100 },
+			{ key: 'sideEnabled', group: 'side', control: 'switch' },
+			{ key: 'cmdEnabled', group: 'command', control: 'switch' },
+			{ key: 'cmdTimeoutMs', group: 'command', control: 'slider', step: 1000 },
+			{ key: 'cmdMaxChars', group: 'command', control: 'slider', step: 500 },
+			{ key: 'viewRail', group: 'head', control: 'segments', options: ['head', 'left', 'right'] },
+			{ key: 'importEnabled', group: 'import', control: 'switch' },
+			{ key: 'importMaxMessages', group: 'import', control: 'slider', step: 1 },
+		]
+
+		/**
+		 * The words. One entry per knob and per language: `label` is what the
+		 * field is called, `unit` what its value is counted in — the empty string
+		 * for a switch, whose two states are named by the label and the hint —
+		 * and `hint` the one sentence that says what moving it does and how to
+		 * choose. A hint is a sentence about the screen, not a copy of the host's
+		 * description: that one stays on the field's own hover text, in the host's
+		 * words, where `verify.mjs` compares it character for character.
+		 */
+		const FORM_COPY = {
+			en: {
+				orbSpin: { label: 'Spin', unit: 'rad/s', hint: 'Radians per second. One turn takes 2π ÷ this; 4.6 is about 1.4s, and 0 holds it still.' },
+				orbParticles: { label: 'Particles', unit: 'dots', hint: 'How many points ride the sphere. More is denser and a little more work; 15 ships.' },
+				glowEnabled: { label: 'Draw the glow', unit: '', hint: 'On: the light on running work, breathing. Off: no light, and nothing breathes.' },
+				glowBreath: { label: 'Breath', unit: 's', hint: 'Seconds per breath of a running row’s glow. Larger is slower and quieter.' },
+				glowDrift: { label: 'Drift', unit: 's', hint: 'Seconds for the glow to travel its edge; 0 holds the gradient where it is.' },
+				botRestYaw: { label: 'Face left and right', unit: '°', hint: 'Where the eyes sit with no pointer. 0 faces them forward, so they swing evenly.' },
+				botRestPitch: { label: 'Face up and down', unit: '°', hint: 'The same, vertically: the height the eyes rest at. 0 levels them.' },
+				botYaw: { label: 'Look left and right', unit: '°', hint: 'The furthest the eyes turn sideways; 0 keeps them facing forward.' },
+				botPitch: { label: 'Look up and down', unit: '°', hint: 'The furthest the eyes turn vertically; 0 keeps them level.' },
+				railWidth: { label: 'Tile width', unit: 'px', hint: 'How wide a collapsed icon is, 32–56. 40 draws the 32px box; 48 matches the shipped rail row.' },
+				railMarks: { label: 'Caption under the icon', unit: '', hint: 'What sits under each rail icon: nothing; only a name that is one character already; or the initials of every name.' },
+				caretEnabled: { label: 'Draw the caret', unit: '', hint: 'On: this bundle draws it, in the shape and blink below. Off: the browser’s.' },
+				caretStyle: { label: 'Shape', unit: '', hint: 'A bar reads like an editor, a block is boldest, an underscore sits at the foot.' },
+				caretWidth: { label: 'Thickness', unit: 'px', hint: 'The bar and the underscore in pixels, 1–8. A block takes the glyph’s own width.' },
+				caretBlinkMs: { label: 'Blink', unit: 'ms', hint: 'One blink, half on and half off; 0 holds the caret solid.' },
+				vimEnabled: { label: 'Vim keys', unit: '', hint: 'On: the whole shell answers to Vim keys. Off: ordinary keyboard behaviour, everywhere.' },
+				vimAutoInsert: { label: 'Type on focus', unit: '', hint: 'On: focusing any text field but the composer starts in insert mode.' },
+				vimSequenceMs: { label: 'Two-key wait', unit: 'ms', hint: 'How long a command such as gg or dd waits for its second key before it gives up.' },
+				completeEnabled: { label: 'Complete the draft', unit: '', hint: 'On: a pause sends the draft to the model. Off: nothing is sent, ever.' },
+				completeDelayMs: { label: 'Pause before asking', unit: 'ms', hint: 'How long the draft stands still first. Short is eager, long is patient; 1000 ships.' },
+				completeMinChars: { label: 'Shortest draft', unit: 'chars', hint: 'A draft shorter than this is not worth continuing, so nothing is asked.' },
+				completeMaxChars: { label: 'Longest answer', unit: 'chars', hint: 'The most the model may add; a longer answer is cut at its last space.' },
+				completeMaxTokens: { label: 'Token ceiling', unit: 'tokens', hint: 'What one completion may spend. Smaller is cheaper and shorter.' },
+				completeTimeoutMs: { label: 'Deadline', unit: 'ms', hint: 'Give up on a completion after this long. The draft is untouched either way.' },
+				sideEnabled: { label: 'The /side command', unit: '', hint: 'On: /side cuts a side conversation — read-only unless asked otherwise — and Escape returns and puts it away. Off: the command is not offered.' },
+				cmdEnabled: { label: 'The ! command line', unit: '', hint: 'On: a draft starting with ! runs as a shell command here; off: plain text.' },
+				cmdTimeoutMs: { label: 'Deadline', unit: 'ms', hint: 'How long a command may run before it is stopped; a build wants more.' },
+				cmdMaxChars: { label: 'Output kept', unit: 'chars', hint: 'How much of each stream the console keeps; past this it is cut.' },
+				viewRail: { label: 'View switcher', unit: '', hint: 'Where the two view tabs stand: in the head’s own second row, or on their end at either edge of the conversation column.' },
+				importEnabled: { label: 'Show the import panel', unit: '', hint: 'On: the panel lists what the other coding agents here kept, and opens one of their sessions as a Session of this harness. Off: no panel.' },
+				importMaxMessages: { label: 'Messages carried', unit: 'msg', hint: 'How much of a conversation an import brings over, counted back from its newest message.' },
+			},
+			zh: {
+				orbSpin: { label: '自转速度', unit: '弧度/秒', hint: '每秒转过的弧度，转一圈需要 2π ÷ 该值。4.6 约合 1.4 秒一圈，0 表示停住不转。' },
+				orbParticles: { label: '粒子数量', unit: '个', hint: '球面上撒多少个光点。越多越密，也多费一点性能；出厂值 15。' },
+				glowEnabled: { label: '绘制光晕', unit: '', hint: '开：运行中的行与分组带一层会呼吸的光晕。关：光晕消失，也不再呼吸。' },
+				glowBreath: { label: '呼吸周期', unit: '秒', hint: '运行中的会话行呼吸一次要多久。数值越大，明暗变化越慢、越安静。' },
+				glowDrift: { label: '流光周期', unit: '秒', hint: '光晕沿着边缘走一圈要多久；0 让渐变停在原地不动。' },
+				botRestYaw: { label: '初始角度（左右）', unit: '°', hint: '眼睛静止时的朝向；设为 0 就正对前方，随鼠标左右对称摆动。' },
+				botRestPitch: { label: '初始角度（上下）', unit: '°', hint: '同上，垂直方向：眼睛静止时的高度；设为 0 就水平。' },
+				botYaw: { label: '左右转动', unit: '°', hint: '眼睛向左右看的最多角度；0 表示始终朝前。' },
+				botPitch: { label: '上下转动', unit: '°', hint: '眼睛向上下看的最多角度；0 表示始终水平。' },
+				railWidth: { label: '图标格宽度', unit: 'px', hint: '收起后每格的宽度，32–56。40 画 32px 的格子；48 接近系统默认的图标行。' },
+				railMarks: { label: '图标下的文字', unit: '', hint: '每个图标下面写什么：不写；只在名字本身是一个字时写；或者给每个名字都写首字母。' },
+				caretEnabled: { label: '绘制光标', unit: '', hint: '开：输入框里的光标由本插件绘制，形状和闪烁都能调。关：用浏览器自带的光标。' },
+				caretStyle: { label: '光标形状', unit: '', hint: '竖线最像编辑器；方块占满一个字，最醒目；下划线贴在文字底部。' },
+				caretWidth: { label: '笔画粗细', unit: 'px', hint: '竖线和下划线的粗细，1–8px。方块不吃这个值，它占满整个字。' },
+				caretBlinkMs: { label: '闪烁周期', unit: '毫秒', hint: '闪一次要多久，明暗各占一半；0 表示常亮不闪。' },
+				vimEnabled: { label: '启用 Vim 键位', unit: '', hint: '开：整个界面都响应 Vim 键位。关：所有地方都用普通键盘操作。' },
+				vimAutoInsert: { label: '聚焦即输入', unit: '', hint: '开：焦点落在输入框（不是输入条）时直接进入输入状态，不必先按 i。' },
+				vimSequenceMs: { label: '组合键等待', unit: '毫秒', hint: '按下 g 或 d 之后等第二个键多久，超时就当它是单独一个键。' },
+				completeEnabled: { label: '启用补全', unit: '', hint: '开：停笔之后把草稿交给模型续写。关：什么都不发出去。' },
+				completeDelayMs: { label: '停顿多久才问', unit: '毫秒', hint: '草稿停多久才去问模型。太短会频繁打扰，太长会等得着急；出厂值 1000。' },
+				completeMinChars: { label: '触发字数', unit: '字', hint: '草稿短于这个长度就不问了——一两个字没什么可接的。' },
+				completeMaxChars: { label: '续写上限', unit: '字', hint: '模型最多能接多少字，超出部分会截断到最后一个空格。' },
+				completeMaxTokens: { label: 'Token 上限', unit: '个', hint: '一次补全最多花多少 token。调小更省、也更短；调大能接更长的话。' },
+				completeTimeoutMs: { label: '超时', unit: '毫秒', hint: '一次补全最多等多久，超时就放弃这次续写；草稿不受影响。' },
+				sideEnabled: { label: '启用 /side', unit: '', hint: '开：/side 切出一个侧会话，默认只做查看，按 Esc 返回并把它收起来。关：命令菜单里不再出现它。' },
+				cmdEnabled: { label: '启用 ! 命令行', unit: '', hint: '开：草稿以 ! 开头就当命令执行；关：! 是普通文字。' },
+				cmdTimeoutMs: { label: '超时', unit: '毫秒', hint: '一条命令最多跑多久，超时就被停掉。跑构建或测试要调大；超时了控制台会说明。' },
+				cmdMaxChars: { label: '输出上限', unit: '字', hint: '每一路输出最多留多少字，超出的部分会被截掉，控制台底部会写明。' },
+				viewRail: { label: '视图切换', unit: '', hint: '两个视图标签站在哪里：留在 head 自己的第二行，或者竖排到会话列的左缘／右缘。' },
+				importEnabled: { label: '显示导入面板', unit: '', hint: '开：面板列出本机其他 agent 留下的会话，点一下就在这里打开。关：不显示面板。' },
+				importMaxMessages: { label: '带入消息条数', unit: '条', hint: '一次导入带过来多少条消息，从最新的一条往回数。带得多上下文更完整，第一轮回答也更贵。' },
+			},
+		}
+
+		/**
+		 * The name of every enumerated choice, per language, keyed by the option
+		 * keys `FORM_FIELDS` lists: the values they stand for run in that order,
+		 * starting at zero, which is what `verify.mjs` holds against the range the
+		 * host declares.
+		 *
+		 * A field may also draw its choices instead of only naming them —
+		 * `preview: 'caret'` on `caretStyle` — and what it draws is the option key
+		 * itself, because the three stops of that knob *are* the three shapes the
+		 * caret takes.
+		 */
+		const FORM_OPTIONS = {
+			en: {
+				railMarks: { none: 'Nothing', single: 'One character', initials: 'Initials' },
+				caretStyle: { bar: 'Bar', block: 'Block', underscore: 'Underscore' },
+				viewRail: { head: 'In the head', left: 'Left rail', right: 'Right rail' },
+			},
+			zh: {
+				railMarks: { none: '不写', single: '只写单字', initials: '都写首字母' },
+				caretStyle: { bar: '竖线', block: '方块', underscore: '下划线' },
+				viewRail: { head: '跟随 shell', left: '左侧竖轨', right: '右侧竖轨' },
+			},
+		}
+
+		/**
+		 * The form's own sentences: the two buttons, the status line's states, the
+		 * per-field marks, and the line that says an edit is already live.
+		 * @param language - the language the shell is reading.
+		 * @returns that language's copy.
+		 */
+		function formStrings(language) {
+			return language === 'zh'
+				? {
+					save: '保存',
+					defaults: '全部恢复默认',
+					waiting: '正在等待宿主配置…',
+					readOnly: '这里的配置是只读的',
+					saving: '正在保存…',
+					saved: '已写入 profile patch',
+					refused: '宿主拒绝了这次写入',
+					changed: '已改',
+					reset: '恢复',
+					resetTitle: (value) => `恢复出厂值 ${value}`,
+					live: '改动立即生效；保存只是把它写进 profile patch。',
+				}
+				: {
+					save: 'Save',
+					defaults: 'Use defaults',
+					waiting: 'Waiting for the host configuration…',
+					readOnly: 'This configuration is read-only here',
+					saving: 'Saving…',
+					saved: 'Saved to the profile patch',
+					refused: 'The host refused the write',
+					changed: 'Changed',
+					reset: 'Reset',
+					resetTitle: (value) => `Back to the shipped value ${value}`,
+					live: 'Every edit applies at once; Save is what writes it into the profile patch.',
+				}
+		}

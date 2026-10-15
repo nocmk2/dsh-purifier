@@ -16,52 +16,129 @@ html [data-composer-card]::after {
   border-radius: var(--dsw-radius-xl);
 }
 
-/* The composer's round action button: the send arrow, and — while a task is
-   running — the stop square that takes the same seat. Both ship in the info
-   fill, a saturated blue that is the only chromatic control left in an
-   otherwise neutral composer; both take the neutral pair instead.
+/* The composer's action button, drawn into the field instead of dropped beside
+   it. It ships as a 34px disc in the info fill — a saturated blue, and the only
+   chromatic control left on an otherwise neutral card — sitting in the controls
+   row next to 28px controls that it outgrew and outranked, which is what read
+   as a button from somewhere else pasted onto the card.
 
-   The button is reached in two steps, and it needs both. "primary" is a local
-   name five packages declare, and the composer card holds slots registered by
-   others, so the card's own data attribute alone would still catch their
-   controls; the controls row is what narrows it to these buttons, which are its
-   following siblings in the trailing group. */
+   It keeps its place in the tree — the slot order, the shell's own handler, the
+   label that names it and the focus it takes are all still the shell's — and
+   gives up its geometry: the button is lifted out of the row's flow and set
+   against the card's own corner, at the 28px the row's other controls take, with
+   no surface of its own until the pointer is on it.
+
+   The row then has to stop short of it, which is the 40px it takes on its right
+   — the button's 8px inset, its 28px box, and the 4px of clear ground left over
+   between them. Without it the model's label runs under the glyph.
+
+   The foot takes 6px rather than 8, and that is the row's own line rather than
+   the card's inset. The row is 36px tall around its 28px controls — 2px above
+   them and 6px below — so the line they keep is 2px below the centre of the row
+   box, and 2px below the centre of a button pinned 8px above the card's foot.
+   Six puts the button's centre on the controls' line instead, which is the 2px
+   the shipped button spent its own lift getting wrong the other way.
+
+   "primary" is a local name five packages declare, and the composer card holds
+   slots registered by others, so the card's own data attribute alone would
+   still catch their controls; the controls row that precedes this button in
+   the trailing group is what narrows the rules to it. */
+html [data-composer-card] [class*='_row'] {
+  padding-right: 40px;
+}
+
+/* The mark is printed on the card rather than set in a button. There is no
+   ring, no surface under the pointer, no change of size on any state: the corner
+   carries a small stroke of the card's own ink, at 15px inside the 28px the
+   shell still gives it, so the hit box is comfortably larger than the mark and
+   nothing about the mark says "control". What the pointer gets instead of a
+   surface is ink: the stroke warms to the label's primary, which is a change of
+   value rather than the appearance of a shape. An empty composer, which cannot
+   send, holds the caption grey and keeps its place.
+
+   The button is still the shell's: its slot order, its handler, its label and
+   its focus are untouched. Only its dress is. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'] {
-  background: var(--dsw-alias-button-contrast-fill, #f9fafb);
-  color: var(--dsw-alias-label-primary-foreground, #0f1115);
+  /* The mark this bundle draws in place of the shell's filled arrow: a stroked
+     arrow over a short line, in an SVG mask so it takes currentColor. The shell
+     already draws its own marks this way — the composer's chevron is the same
+     kind of data URI in its stylesheet. */
+  --dsh-purifier-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 9.4V3.6M5.5 6.1 8 3.6l2.5 2.5'/%3E%3Cpath d='M3.8 12.4h8.4'/%3E%3C/svg%3E");
+  position: absolute;
+  inset: auto 8px 6px auto;
+  margin: 0;
+  width: 28px;
+  height: 28px;
+  transform: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 68%, transparent);
+  transition: color 0.12s;
 }
 
-/* The contrast pair is the shell's own inverse button — near-white on ink in
-   the dark theme, a deep neutral on paper in the light one — and its hover is
-   the step that belongs to each. */
+/* The pointer's answer: the same mark in the label's own ink. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:hover:not(:disabled) {
-  background: var(--dsw-alias-button-primary-hover, #ebedf2);
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #f9fafb);
 }
 
-/* The stop state is told apart by weight as well as by glyph: a message is sent
-   in solid ink, a run is interrupted on a ghosted disc, which is the weight the
-   ghost-active pair already gives an engaged control. The hairline keeps the
-   disc from dissolving into the card, which is one step darker than it. */
-html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:has(> svg > rect) {
+/* An empty composer is not a control that has gone missing: the mark stands
+   down to the caption grey and keeps its place. */
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:disabled {
+  opacity: 1;
+  color: var(--dsw-alias-label-caption, #adb2b8);
+}
+
+/* The mark itself is redrawn, for the same reason the stop's square is: the
+   shell's arrow is one filled path — a stem and a chevron welded together at a
+   solid glyph's weight — and printed on the card in its own ink, that fill reads
+   heavier than everything beside it. The replacement is drawn rather than
+   restyled, in a 1.25px stroke with round caps, over a short line: the arrow
+   rises off it the way the completion ghost rises off the caret, and the line is
+   what makes the mark this bundle's. It takes currentColor through a mask, so
+   the state rules above are what colour it, and the shipped svg keeps its place
+   in the tree for the label that names it. */
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not(:has(> svg > rect)) > svg {
+  display: none;
+}
+
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not(:has(> svg > rect))::before {
+  content: '';
+  display: block;
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  -webkit-mask: var(--dsh-purifier-send-mark) center / 15px 15px no-repeat;
+  mask: var(--dsh-purifier-send-mark) center / 15px 15px no-repeat;
+}
+
+/* The stop is the one state allowed a surface. A printed mark would be the
+   wrong signal while a run is going: interrupting has to be findable, so the
+   disc comes back at the ghost-active weight the shell gives an engaged
+   control, with the square in the label's ink. The local name is carried twice
+   so that these rules outrank the pointer's own — :has() takes no specificity
+   from what it matches, so without it the hover rule above would win and the
+   disc would never appear. */
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect) {
   background: var(--dsw-alias-button-ghost-active-fill, #43454a);
   color: var(--dsw-alias-label-primary, #f9fafb);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l4, rgba(255, 255, 255, 0.2));
 }
 
-html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:has(> svg > rect):hover:not(:disabled) {
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect):hover:not(:disabled) {
   background: var(--dsw-alias-button-ghost-active-hover, #61666b);
 }
 
 /* The stop glyph is redrawn rather than restyled: the shipped rect fills 10 of
-   the glyph's 16 units and rounds its corners by 3, which at 34px reads as a
-   blob rather than as a square. The replacement is painted in currentColor, so
-   it follows the glyph colour set above, and the shipped svg keeps its place in
-   the tree for the label that names it. */
-html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:has(> svg > rect) > svg {
+   the glyph's 16 units and rounds its corners by 3, which reads as a blob
+   rather than as a square. The replacement is a 2.5px-radius square in
+   currentColor, so it follows the glyph colour set above, and the shipped svg
+   keeps its place in the tree for the label that names it. The square the
+   button draws is 9px: against the 28px button that lands where the shipped
+   10/16 landed against its 34px disc. */
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect) > svg {
   display: none;
 }
 
-html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:has(> svg > rect)::before {
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect)::before {
   content: '';
   display: block;
   width: 9px;
@@ -69,4 +146,3 @@ html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:has
   border-radius: 2.5px;
   background: currentColor;
 }
-

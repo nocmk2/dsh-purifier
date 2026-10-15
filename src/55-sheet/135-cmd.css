@@ -1,0 +1,206 @@
+/* The command line: a composer draft whose first character is an exclamation
+   mark is a shell
+   command, run in the Session's own workspace instead of being sent to the
+   model. The mode is the mark itself — nothing else arms it — so every rule
+   here keys on the one attribute the script writes on the card while the line
+   under the caret starts with it.
+
+   Two surfaces are dressed. The line in the field: the draft takes the shell's
+   code face, because a command is read as code and the change of face at the
+   first character is what says the mode has opened. And the console above the
+   card, which is a floating panel of this shell and therefore wears the same
+   material every other floating panel of it wears — the menu fill, the panel
+   elevation and the menu's own backdrop filter. */
+
+html [data-composer-card][data-dsh-purifier-cmd] [data-composer-input] {
+	font-family: var(--ds-font-family-code);
+}
+
+/* The hint that stands after the caret while the line holds the mark and
+   nothing else. It is placed by script — the mark is one character wide, so the
+   line left over is the field's own — and it carries no flow of its own, the
+   way the completion ghost does not: fixed position inside the card's floating
+   overlay, capped to the room the line has left, and never in the pointer's
+   way. */
+.dsh-purifier-cmd-hint {
+	position: absolute;
+	z-index: 1;
+	max-width: 100%;
+	white-space: pre;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	pointer-events: none;
+	user-select: none;
+	color: var(--dsw-alias-label-caption);
+	/* The caret keeps its own pixel: the hint starts in the next cell. */
+	padding-left: 1px;
+}
+
+/* The layer the seat draws in: the card's own floating overlay box, which is a
+   zero-height strip pinned to the card's top edge. It takes no pointer of its
+   own — the hint is not a control — and the console hands it back where it is
+   read. */
+.dsh-purifier-cmd-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* The console grows upward from the card's top edge, with a step of clear
+   ground between the two surfaces: the box is anchored by its foot, so a long
+   output grows into the conversation rather than pushing the card down. */
+.dsh-purifier-cmd-holder {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	margin-bottom: 8px;
+	pointer-events: auto;
+}
+
+/* The console itself. The cap is a share of the window rather than a fixed
+   height, so the panel and the conversation both stay readable on a short
+   screen; inside it, the output scrolls and the head and foot stand still. */
+.dsh-purifier-cmd {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	max-height: min(42vh, 360px);
+	overflow: hidden;
+	border-radius: var(--dsw-radius-lg);
+	background: var(--dsw-specific-menu);
+	backdrop-filter: var(--dsw-menu-backdrop-filter);
+	box-shadow: var(--dsw-elevation-panel);
+	color: var(--dsw-alias-label-primary);
+	font-family: var(--ds-font-family-code);
+	font-size: 12px;
+	line-height: 18px;
+}
+
+.dsh-purifier-cmd-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* The line as it was typed, mark and all: the console says what was asked
+   before it says what came back, and a command too long for the row is cut
+   rather than wrapped — the field above still holds the whole of it while it is
+   being written. */
+.dsh-purifier-cmd-line {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-weight: 500;
+}
+
+/* What the run is doing, or did. A run in flight and a run that failed take an
+   ink of their own, because the one thing a reader wants off this line is
+   whether the command is still going and whether it worked. */
+.dsh-purifier-cmd-state {
+	flex: none;
+	color: var(--dsw-alias-label-caption);
+	font-size: 11px;
+}
+
+.dsh-purifier-cmd[data-state='running'] .dsh-purifier-cmd-state {
+	color: var(--dsw-alias-state-business-primary);
+}
+
+.dsh-purifier-cmd[data-exit='fail'] .dsh-purifier-cmd-state {
+	color: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-purifier-cmd-close {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--dsw-radius-xs);
+	color: var(--dsw-alias-label-caption);
+	font-size: 13px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.dsh-purifier-cmd-close:hover {
+	background: var(--dsw-alias-interactive-bg-hover);
+	color: var(--dsw-alias-label-primary);
+}
+
+/* The output: the shell's own text, wrapped rather than clipped, in the code
+   face the panel already sets. It is the one part of the panel that scrolls. */
+.dsh-purifier-cmd-out,
+.dsh-purifier-cmd-err {
+	flex: 1 1 auto;
+	margin: 0;
+	padding: 8px 10px;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-family: inherit;
+	font-size: inherit;
+	line-height: inherit;
+}
+
+/* What a command wrote to stderr is kept apart from what it wrote to stdout —
+   the two are not one stream and the panel does not pretend they are — and
+   wears the error ink, which is how a warning or a refusal is found without
+   reading the whole output. */
+.dsh-purifier-cmd-err {
+	flex: none;
+	border-top: 0.5px solid var(--dsw-alias-border-l2);
+	color: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-purifier-cmd-label {
+	flex: none;
+	padding: 6px 10px 0;
+	color: var(--dsw-alias-label-caption);
+	font-size: 11px;
+}
+
+/* A refusal, a failure, or a silence: the panel's own sentence, where the
+   output would have been. */
+.dsh-purifier-cmd-note {
+	flex: none;
+	padding: 8px 10px;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-purifier-cmd-foot {
+	flex: none;
+	padding: 6px 10px;
+	border-top: 0.5px solid var(--dsw-alias-border-l2);
+	color: var(--dsw-alias-label-caption);
+	font-size: 11px;
+}
+
+/* The corner control, in a command line. It is the card's own action button —
+   the arrow that sends a prompt — and a command line is never a prompt, so the
+   mark is redrawn as the shell's prompt instead: a chevron with the cursor
+   under it, at the same 15px inside the 28px box the send mark takes. The
+   press is taken by script and runs the line; this is only what it looks
+   like. */
+html [data-composer-card][data-dsh-purifier-cmd] [class*='_standardControls'] ~ [class*='_primary'] {
+	--dsh-purifier-run-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.1 4.8 9.4 8l-3.3 3.2'/%3E%3Cpath d='M10.6 11.2h2.3'/%3E%3C/svg%3E");
+}
+
+html [data-composer-card][data-dsh-purifier-cmd] [class*='_standardControls'] ~ [class*='_primary']::before {
+	-webkit-mask: var(--dsh-purifier-run-mark) center / 15px 15px no-repeat;
+	mask: var(--dsh-purifier-run-mark) center / 15px 15px no-repeat;
+}
+
+/* A command line to run is something to run even when it is one character
+   long, so the corner keeps the reader's ink rather than standing down to the
+   caption grey the shell gives a composer with nothing to send. */
+html [data-composer-card][data-dsh-purifier-cmd] [class*='_standardControls'] ~ [class*='_primary']:disabled {
+	color: var(--dsw-alias-label-primary);
+}

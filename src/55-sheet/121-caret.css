@@ -1,0 +1,86 @@
+/* The caret this bundle draws, in the composer and in the two inputs it owns —
+   the box the form's sliders are typed into, on the Plugins page, and the
+   wordmark's own editor in the sidebar. It is decoration over a field the shell
+   owns: fixed, placed from a measured box rather than by layout, and out of the
+   pointer's path.
+
+   The field's own caret is taken down only while the overlay is up — the
+   attribute is written by the script, and removed the moment the overlay stands
+   down — so a caret that cannot be placed is the browser's rather than none. */
+html [data-composer-input][data-purifier-caret='on'],
+html .${CONFIG_CLASS}-input[data-purifier-caret='on'],
+html .dsh-purifier-wordmark-editing[data-purifier-caret='on'] {
+  caret-color: transparent;
+}
+
+.dsh-purifier-caret {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  border-radius: 1px;
+  background: var(--dsw-alias-label-primary, #1b1b1b);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The ink is the text's own rather than the accent the shell spends on its
+   caret: this is the composer's neutral card, and a caret belongs to the text it
+   stands in. */
+.dsh-purifier-caret[data-shown='1'] {
+  opacity: 1;
+}
+
+/* A caret that has just moved is solid — the script starts the animation over on
+   every move — and blinks only once it stands still. A steady caret is the same
+   rule with the knob at 0, which the script expresses by never asking for it. */
+.dsh-purifier-caret[data-shown='1'][data-blink='1'] {
+  animation: dsh-purifier-caret-blink ${caretBlink()}ms step-end infinite;
+}
+
+/* A block caret covers the glyph it stands in front of, and the character has to
+   stay readable under it. In the text's own ink a difference blend turns what it
+   covers into its opposite — dark on light, light on dark — the way a terminal's
+   block cursor does, instead of hiding it. */
+.dsh-purifier-caret[data-shape='block'] {
+  border-radius: 2px;
+  mix-blend-mode: difference;
+}
+
+/* The underscore is the bar again, at the foot of the line, where a rounded
+   corner would read as a smudge rather than as a line. The script places it and
+   the knob sets its thickness; all the sheet owes it is the corner. */
+.dsh-purifier-caret[data-shape='underscore'] {
+  border-radius: 0;
+}
+
+/* The mirror: a hidden copy of an input, kept in the body, that the caret inside
+   one is measured in. It never paints and never takes the pointer. */
+.dsh-purifier-caret-mirror {
+  position: fixed;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+  overflow: hidden;
+}
+
+@keyframes dsh-purifier-caret-blink {
+  0%,
+  49.9% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A viewer who asked for reduced motion gets a caret, not a blinking one. */
+@media (prefers-reduced-motion: reduce) {
+  .dsh-purifier-caret[data-shown='1'][data-blink='1'] {
+    animation: none;
+  }
+}

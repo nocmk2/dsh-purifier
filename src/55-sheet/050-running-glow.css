@@ -2,13 +2,17 @@
    dot, which is the only state that renders an svg rather than a dot span, so
    the data-state="ongoing" attribute names exactly the rows with live activity.
    The light rides a pseudo-element, so it takes neither layout space nor the
-   pointer. */
+   pointer, and the glowEnabled switch is read as that element's own existence:
+   with the switch off there is no box here to blur or to animate, and the dot
+   the shell draws is the row's whole answer. */
 html [class*='_sessionRow']:has([data-state='ongoing']) {
   position: relative;
   /* The light sweeps the accent toward white and back, so the gradient stays in
      the accent's own hue. It used to run into the success green, which the app
      reserves for a finished task, and which read as a green wash on a light
-     ground. */
+     ground. The rail's own running tile is lit in the shell's ink instead, and
+     says why: a row this wide has room for a colour, a column of characters
+     does not. */
   --dsh-purifier-glow: linear-gradient(
     100deg,
     var(--dsw-alias-state-business-primary, #4176e6),
@@ -21,15 +25,18 @@ html [class*='_sessionRow']:has([data-state='ongoing']) {
    than a line on it. The drag insert markers own both of the row's
    pseudo-elements, so a row wearing one stands the glow down. */
 html [class*='_sessionRow']:has([data-state='ongoing']):not([class*='_dropBefore']):not([class*='_dropAfter'])::before {
-  content: '';
+  content: ${glowLight()};
   position: absolute;
   inset: -2px;
   border-radius: inherit;
   background-image: var(--dsh-purifier-glow);
   background-size: 200% 100%;
   filter: blur(6px);
-  /* The still value: the breath's own midpoint, so a viewer who asked for
-     reduced motion sees the same light the animation spends its time near. */
+  /* The still value: just under the breath's own midpoint — the two ends are
+     0.14 and 0.34, which would put the middle at 0.24 — so a viewer who asked
+     for reduced motion sees the light the animation spends its time near, held
+     a touch below the middle. The group's halo and the rail's tile read the
+     same sentence: theirs is the exact midpoint of their own two ends. */
   opacity: 0.22;
   pointer-events: none;
 }

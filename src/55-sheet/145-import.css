@@ -1,0 +1,288 @@
+/* The import panel at the foot of this bundle's configuration page.
+ *
+ * It is the one part of the page that is not a knob, so it is drawn as the
+ * thing it is: a card holding a list. The card is the same settings card the
+ * knob fields above it are drawn on — the same half-pixel stroke, the same
+ * fill, the same radius — which is what keeps a list of other agents'
+ * conversations reading as part of the configuration page rather than as a
+ * second application embedded in it.
+ *
+ * Everything here borrows a shell token. An import panel is a table of remote
+ * history, and a palette of its own would be the only place in the bundle where
+ * a colour is invented rather than taken. */
+.${IMPORT_CLASS} {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 12px 14px 13px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-settings-card-fill);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* ----------------------------------------------------------------- the head */
+
+.${IMPORT_CLASS}-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.${IMPORT_CLASS}-title {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.${IMPORT_CLASS}-note {
+  margin: 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------- the sources */
+
+/* One button per agent that has something, and the scan at the far end. The
+   chosen one is the raised segment of a segmented control; the rest are the
+   quiet fill a hover state uses, so the row reads as one control even though
+   the number of agents is not known until the host answers. */
+.${IMPORT_CLASS}-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.${IMPORT_CLASS}-source,
+.${IMPORT_CLASS}-scan,
+.${IMPORT_CLASS}-go,
+.${IMPORT_CLASS}-open {
+  appearance: none;
+  border: 1px solid transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background 120ms var(--ds-ease-in-out, ease), color 120ms var(--ds-ease-in-out, ease);
+}
+
+.${IMPORT_CLASS}-source {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--dsw-radius-md);
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.${IMPORT_CLASS}-source:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+.${IMPORT_CLASS}-source[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+/* The count is the one number in the row, and it is quieter than the name: it
+   says how much of that agent's history is here, not which agent it is. */
+.${IMPORT_CLASS}-count {
+  font-size: 11px;
+  color: var(--dsw-alias-label-caption);
+}
+
+.${IMPORT_CLASS}-scan {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: var(--dsw-radius-sm);
+  font-size: 12px;
+  line-height: 1.6;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.${IMPORT_CLASS}-scan:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* ------------------------------------------------------------- the target */
+
+.${IMPORT_CLASS}-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.${IMPORT_CLASS}-targetLabel {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.${IMPORT_CLASS}-select {
+  appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-sm);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  cursor: pointer;
+}
+
+.${IMPORT_CLASS}-select:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+/* --------------------------------------------------------------- the list */
+
+.${IMPORT_CLASS}-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* One session: what it is called over how much of it there is, and the button
+   that brings it over. The row takes the pointer surface the panel rows above
+   take, so a list of twenty-five reads as a list rather than as twenty-five
+   cards. */
+.${IMPORT_CLASS}-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: var(--dsw-radius-sm);
+}
+
+.${IMPORT_CLASS}-row:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.${IMPORT_CLASS}-row > .${IMPORT_CLASS}-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+}
+
+.${IMPORT_CLASS}-rowTitle {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.${IMPORT_CLASS}-rowMeta {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.${IMPORT_CLASS}-go {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border-radius: var(--dsw-radius-sm);
+  font-size: 12px;
+  line-height: 1.7;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.${IMPORT_CLASS}-go:hover:not(:disabled),
+.${IMPORT_CLASS}-open:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.${IMPORT_CLASS}-go:disabled,
+.${IMPORT_CLASS}-open:disabled,
+.${IMPORT_CLASS}-source:disabled,
+.${IMPORT_CLASS}-scan:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ----------------------------------------------------------------- the foot */
+
+.${IMPORT_CLASS}-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.${IMPORT_CLASS}-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The two states a reader has to be able to tell apart at a glance: a note
+   that something did not happen, and a note that it did. */
+.${IMPORT_CLASS}-status[data-state='failed'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.${IMPORT_CLASS}-status[data-state='done'] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.${IMPORT_CLASS}-open {
+  flex: 0 0 auto;
+  padding: 3px 12px;
+  border-radius: var(--dsw-radius-md);
+  font-size: 12px;
+  line-height: 1.6;
+  background: transparent;
+  border-color: var(--dsw-alias-settings-card-stroke);
+  color: var(--dsw-alias-label-primary);
+}
+
+.${IMPORT_CLASS}-source:focus-visible,
+.${IMPORT_CLASS}-scan:focus-visible,
+.${IMPORT_CLASS}-go:focus-visible,
+.${IMPORT_CLASS}-open:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}

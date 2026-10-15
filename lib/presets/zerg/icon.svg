@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Zerg mode</title>
+  <desc id="desc">Three equal violet menu rows joined by nothing: independent workers, fanned out at once.</desc>
+
+  <rect width="256" height="256" rx="56" fill="#111516"/>
+  <!-- ink -->
+  <rect x="52" y="52" width="152" height="30" rx="15" fill="#A97DF0"/>
+  <rect x="52" y="113" width="152" height="30" rx="15" fill="#A97DF0"/>
+  <rect x="52" y="174" width="152" height="30" rx="15" fill="#A97DF0"/>
+</svg>

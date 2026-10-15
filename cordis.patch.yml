@@ -12,19 +12,84 @@
       name: dsh-purifier
       config:
         # Orb yaw rate in radians per second; one turn takes 2*pi / orbSpin seconds.
-        orbSpin: 2.2
+        orbSpin: 4.6
         # Particles on the orb sphere (12–200).
-        orbParticles: 48
+        orbParticles: 15
+        # The light drawn around running work, and the breath it takes; 0 draws
+        # no halo and breathes nowhere, and leaves only still marks.
+        glowEnabled: 1
         # Seconds per breath of the running row's glow.
-        glowBreath: 2.6
+        glowBreath: 4.6
         # Seconds for the glow gradient to travel its edge; 0 holds it still.
-        glowDrift: 7
+        glowDrift: 29.8
+        # Degrees the bot's gaze rests at before the pointer moves it (-60–60).
+        # 28.49 / 28.62 are the measured rest pose; 0 faces the eyes forward, so
+        # they swing the same either way around the pointer.
+        botRestYaw: 28.49
+        botRestPitch: 28.62
         # Degrees the bot's gaze turns toward the pointer.
-        botYaw: 16
-        botPitch: 13
+        botYaw: 26
+        botPitch: 32
+        # Width of the collapsed sidebar's icon rail (32–56). The row box and its
+        # glyph grow with it: 40 draws the 32px box, 48 the shipped rail's 36px.
+        railWidth: 40
+        # The character under each rail icon: 0 none, 1 one-character names
+        # (CJK) only, 2 initials for every label as well.
+        railMarks: 1
+        # The caret this bundle draws in the composer, in its Plugins-page box
+        # and in the wordmark editor; 0 leaves the browser's own caret alone.
+        caretEnabled: 1
+        # Caret shape: 0 a bar, 1 a block the width of the glyph it stands in
+        # front of, 2 an underscore at the foot of the line.
+        caretStyle: 0
+        # Thickness of the bar and the underscore in pixels (1–8).
+        caretWidth: 2
+        # Milliseconds per blink, half on and half off (0–3000); 0 holds it solid.
+        caretBlinkMs: 1060
         # Vim keys over the whole shell; 1 on, 0 off.
-        vimEnabled: 1
+        vimEnabled: 0
         # Typing mode when the shell focuses a text field other than the composer.
         vimAutoInsert: 1
         # Milliseconds a two-key command such as gg waits for its second key (200–3000).
         vimSequenceMs: 900
+        # Complete the composer draft with the model after a pause; 1 on, 0 off.
+        completeEnabled: 1
+        # Milliseconds the draft must stand still before the model is asked (200–5000).
+        completeDelayMs: 1000
+        # Shortest draft the completion asks about, in characters (1–40).
+        completeMinChars: 4
+        # Longest continuation the model may contribute, in characters (16–240).
+        completeMaxChars: 80
+        # Token ceiling for one completion call (8–256).
+        completeMaxTokens: 48
+        # Deadline for one completion call, in milliseconds (500–20000).
+        completeTimeoutMs: 5000
+        # The /side command: cut a side conversation from the one on screen,
+        # ask a question there under the host half's read-only guardrails, and
+        # press Escape to return and put it away; 0 takes the command away.
+        sideEnabled: 1
+        # The ! command line in the composer: a draft whose first character is
+        # ! runs in the Session's own workspace instead of being sent to the
+        # model. 0 leaves the mark as ordinary text.
+        cmdEnabled: 1
+        # Deadline for one ! command, in milliseconds (1000–120000); the
+        # command is stopped when it is reached.
+        cmdTimeoutMs: 20000
+        # Longest output one ! command may show, in characters per stream
+        # (500–60000); the console says when the knob cut it.
+        cmdMaxChars: 8000
+        # Where the session head's view switcher stands: 0 leaves it in the
+        # shell's own second row, 1 hangs it as a rail on the conversation
+        # column's leading edge, 2 the same rail on its trailing edge.
+        viewRail: 1
+        # The import panel at the foot of this bundle's configuration page:
+        # read a session another coding agent kept on this machine and open it
+        # here as a Session of this harness; 0 takes the panel away.
+        importEnabled: 1
+        # How many of the newest messages one import carries, oldest first
+        # (4-400). A long conversation is cut at its own tail.
+        importMaxMessages: 60
+        # The wordmark drawn beside the sidebar mark. It is typed in place on
+        # the sidebar — double-click the text — and stored here, at most 32
+        # characters; emptying it clears the wordmark.
+        logoText: PURIFIER

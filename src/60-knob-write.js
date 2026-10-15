@@ -73,7 +73,7 @@
 		function pendingPlan(snapshot) {
 			const ops = []
 			const value = snapshot?.value
-			for (const { key } of KNOBS) {
+			for (const { key } of FORM_FIELDS) {
 				const held = PENDING.get(key)
 				if (held === undefined) continue
 				const served = value === null || typeof value !== 'object' ? null : clampKnob(key, value[key])

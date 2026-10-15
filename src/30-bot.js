@@ -60,10 +60,10 @@
 				const paint = (t, nx, ny) => {
 					const life = reduced.matches ? STILL_LIFE : liveliness(t)
 					const gaze = {
-						yaw: REST_GAZE.yaw + nx * TUNING.botYaw + life.dYaw,
+						yaw: TUNING.botRestYaw + nx * TUNING.botYaw + life.dYaw,
 						// Screen y grows downward while a positive pitch looks up.
-						pitch: REST_GAZE.pitch - ny * TUNING.botPitch + life.dPitch,
-						roll: REST_GAZE.roll + life.dRoll,
+						pitch: TUNING.botRestPitch - ny * TUNING.botPitch + life.dPitch,
+						roll: REST_ROLL + life.dRoll,
 					}
 					const poses = eyePoses(gaze, BALL, EYE_SPLIT)
 					// A blink is a vertical squash on screen, so it scales the

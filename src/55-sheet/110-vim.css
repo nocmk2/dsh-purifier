@@ -14,7 +14,12 @@
   position: fixed;
   inset: 0;
   z-index: 2147483000;
-  color: var(--dsw-alias-state-business-primary, #4176e6);
+  /* The layer's ink, and the cursor box is its only reader: the box's border,
+     its fill and its halo are all currentColor. It is the label's grey-white
+     rather than the accent, so the box frames the row it is on instead of
+     standing beside the composer's accent as a second blue. The mode chip and
+     the command line name the accent themselves and keep theirs. */
+  color: var(--dsw-alias-label-secondary, #cfd3d6);
   font: 500 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -86,16 +91,32 @@
 
 /* The seat the shell's composer dock renders for the line. The row is the
    shell's, and the line is one of its items: same type as the turn stats, same
-   pill, no box of its own. */
+   pill, no box of its own.
+
+   The row is centred on its own content — the shell's own rule —
+   so the whole group is re-centred whenever one of its items changes width, and
+   this line's width used to follow its text: the detail reads N/57 and a stop name,
+   two moves are never the same length twice, and a single G moved the shell's
+   own stats and its context ring 51px sideways. The slot is therefore fixed:
+   the line ellipsizes inside it, and the width the row is centred on no longer
+   depends on what the line says. It is also exactly the shell's own dock line
+   box tall — one line, no vertical padding — so docking the line leaves the
+   composer stack where it was instead of growing the row by the 2px a pill's
+   padding used to add. */
 .dsh-purifier-vim-seat {
   display: flex;
   align-items: center;
+  flex: 0 1 auto;
+  width: var(--dsh-purifier-vim-slot, 34ch);
   min-width: 0;
 }
 
 .dsh-purifier-vim-seat .dsh-purifier-vim-status {
   position: static;
-  padding: 1px 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
   border-radius: 999px;
 }
 
@@ -116,7 +137,13 @@
   color: var(--dsw-alias-state-warn-primary, #f5a623);
 }
 
+/* min-width: 0 is what lets the detail ellipsize at all: a flex item's
+   automatic minimum is its content, so without it the text pushes the box wider
+   instead of being cut, and the fixed slot above would be a fixed slot in name
+   only. */
 .dsh-purifier-vim-detail {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -129,8 +156,8 @@
   color: var(--dsw-alias-separator-primary, currentColor);
 }
 
-/* The command and search line: the one place the layer is a text field, so it
-   reads like one. */
+/* The command line: the one place the layer is a text field, so it reads like
+   one. */
 .dsh-purifier-vim-line {
   position: absolute;
   left: 50%;

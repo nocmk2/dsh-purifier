@@ -1,0 +1,72 @@
+/* The collapse toggle's seat: the window's chrome rather than the sidebar.
+
+   The column narrows to the rail and widens again under this control, and a
+   control drawn *on* the column travels with every one of those moves: a reader
+   clicks a button, and the button is no longer under the pointer — it has gone
+   from the sidebar's right end to the rail's head, a couple of hundred pixels
+   away. So the toggle is taken off the column and given the one box in the
+   window that does not move: the spot the shell itself mounts its own sidebar
+   control on once the column is gone — beside the window's buttons, 88px in and
+   11px down, which is the shell's own leading seat, and 12px in on fullscreen,
+   where there are no buttons to clear. Every state keeps that box: expanded,
+   the sidebar's own toggle is drawn there; while the rail stands, the shell's
+   seat draws its own control on the same two numbers; with the column gone the
+   seat alone stands, and the sidebar's copy of the button steps out of the way
+   rather than doubling it. The pointer therefore never has to chase the
+   control: what it clicked is where it was.
+
+   The rule is scoped by the window strip, which the darwin shell renders — the
+   platform whose collapsed column has no rail of its own, and the platform
+   whose seat for a sidebar control sits beside the window's buttons, whether
+   that shell is the desktop window or the same platform in a browser. Every
+   other platform already has its toggle somewhere it does not travel: behind
+   the Windows caption the shell pins it at the window's left edge itself, and a
+   platform that renders no strip has no seat to stand in.
+
+   The rail's head keeps the mark and gives up the control. That cell is the
+   bot's — the brand identity does not travel with the column either — and the
+   button the reader clicked is the one standing in the chrome, so the head's
+   own cell is inert: the pointer passes through it, the script takes it out of
+   the tab order, and the bubble the shell mounts beside it stays hidden, which
+   the rail's own sheet already asks for on the same grounds. */
+html [class*='_sidebarCol'] [class*='_topStrip'] [class*='_toggle'] {
+  position: fixed;
+  top: 11px;
+  left: 88px;
+  z-index: 30;
+  -webkit-app-region: no-drag;
+}
+
+html[data-fullscreen] [class*='_sidebarCol'] [class*='_topStrip'] [class*='_toggle'] {
+  left: 12px;
+}
+
+/* The rail's head is the mark's cell, not the control's: back into the strip's
+   own flow, where the rail's box, its centring and its seam are already
+   measured for it — and back into the strip's own drag region, which the fixed
+   copy had to leave to be clickable. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_topStrip'] [class*='_toggle'] {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  pointer-events: none;
+  -webkit-app-region: initial;
+}
+
+/* The column is gone and the shell's seat carries the control — the same box
+   three lines up — so this copy stands down rather than doubling it. The
+   keyboard is not left without one: the shell's own shortcut reaches the
+   patched toggle whether or not a button is on screen. */
+html[data-purifier-rail='hidden'] [class*='_sidebarCol'] [class*='_topStrip'] [class*='_toggle'] {
+  display: none;
+}
+
+/* And the seat's own bubble is the shell's copy for a column it believes is
+   gone: from the rail the control takes the collapse's second stop, so the
+   words it would show — the ones an expanded column opens with — are not what
+   the click does. The head's bubble is hidden for the same reason, in the
+   rail's own sheet. */
+html[data-purifier-rail='mini'] [data-shell-leading] [role='tooltip'] {
+  display: none;
+}

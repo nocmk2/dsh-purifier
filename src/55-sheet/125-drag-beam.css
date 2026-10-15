@@ -1,0 +1,88 @@
+/* The light a drag pulls out of the sidebar's edge. The edge is a continuous
+   control — the rail's own handle while the column is collapsed, the shell's own
+   while it is not — and nothing on screen says so while the pointer is down: the
+   column follows, and the only thing that moves under the hand is the seam. So
+   the seam lights. A ray stands on the width the drag is writing, brightest
+   where the pointer took hold of it and gone by the time the window runs out
+   above and below, and it is drawn out of the grip rather than switched on.
+
+   The node is the script's (src/25-rail.js). It carries the two numbers the
+   drawing is placed by and nothing else — the grip, the line the pointer took
+   hold of it on, and the edge the drag is writing — because where the edge *is*
+   is a fact about the drag, not about the sheet. */
+.dsh-purifier-drag-beam {
+  position: fixed;
+  left: 0;
+  top: 0;
+  /* The box is a window above and below the grip rather than the height of the
+     screen: the falloff needs room to die out whatever the window's height is,
+     and half the box is exactly the grip, which is what the ray is centred on.
+     It is wide for the same reason it is tall — a mask is clipped to the box it
+     stands on, so a one-pixel box would take the light's own halo away with the
+     falloff. Nothing of the box paints: the ray inside it does. */
+  margin-top: -100vh;
+  margin-left: -36px;
+  width: 72px;
+  height: 200vh;
+  z-index: 14;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  opacity: 0;
+  transition: opacity 170ms var(--ds-ease-in-out, ease);
+  /* The falloff: full at the grip and gone half a window away, across the whole
+     of the box so the halo leaves with the line rather than being cut off with
+     it. */
+  -webkit-mask-image: radial-gradient(300px 55vh at 50% 50%, #000 0%, #000 7%, transparent 100%);
+  mask-image: radial-gradient(300px 55vh at 50% 50%, #000 0%, #000 7%, transparent 100%);
+  /* The lamp is the shell's own accent: it is the one ink this app lights
+     anything in, and the one that reads as light on both themes. */
+  --dsh-purifier-beam-ink: var(--dsw-alias-state-business-primary, #4176e6);
+}
+
+/* The ray itself: a line down the middle of the box, haloing into the columns on
+   either side of the seam it stands on. It is drawn out of the grip when the
+   drag starts, and the draw rides the pseudo-element and never the box: the
+   box's own transform is the edge, and an animation there would overwrite it. */
+.dsh-purifier-drag-beam::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Straddling the seam rather than standing beside it: the seam is the column's
+     own half-pixel border on every platform but macOS, where the centre column
+     draws it a half pixel the other way. */
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  border-radius: 1px;
+  background: var(--dsh-purifier-beam-ink);
+  box-shadow:
+    0 0 3px color-mix(in srgb, var(--dsh-purifier-beam-ink) 65%, transparent),
+    0 0 12px color-mix(in srgb, var(--dsh-purifier-beam-ink) 50%, transparent),
+    0 0 30px color-mix(in srgb, var(--dsh-purifier-beam-ink) 30%, transparent);
+  transform-origin: 50% 50%;
+}
+
+/* A drag the rail owns is in flight — the same stamp that holds the track still
+   — and that is the whole of the light's state: the press lights it and the
+   release takes it away wherever the pointer let go. Nothing here moves it. */
+html:has([class*='_frame'][data-purifier-dragging]) .dsh-purifier-drag-beam {
+  opacity: 1;
+  /* Lit at once: the draw below is the entrance, and a fade under it would only
+     soften the first frame of a light that is already being pulled out. The
+     fade is the exit, and it is the base rule's. */
+  transition: none;
+}
+
+/* The light leaves the grip and arrives along the edge behind it. The ray is the
+   only thing that scales, so the falloff travels with it and the seam it stands
+   on never moves. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has([class*='_frame'][data-purifier-dragging]) .dsh-purifier-drag-beam::before {
+    animation: dsh-purifier-beam-draw 220ms var(--ds-ease-in-out, ease) both;
+  }
+}
+
+@keyframes dsh-purifier-beam-draw {
+  from { transform: scaleY(0); }
+}

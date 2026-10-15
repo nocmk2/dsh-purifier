@@ -1,0 +1,153 @@
+/* The wordmark: the custom text that stands in the brand row's name cell, to the
+   right of the mark. Two things are pinned here and neither is a knob.
+
+   The first is the face. Avenir Next carries the geometric skeleton the sidebar
+   is drawn in; the fallbacks are the ones every macOS and every other desktop
+   has, so the wordmark degrades to a grotesque rather than to a serif. The
+   metrics are the shell's own name cell's — 18px on a 24px line — so the text
+   keeps the row's rhythm, and the tracking is opened a little past it (.06em
+   against the cell's .04em) because a tracked mark reads as a mark.
+
+   The second is the carbon weave, and it is a FILL rather than an overlay. The
+   glyphs are painted with an ink gradient; over it run two opposing 45-degree
+   hairlines on a 3px period, which is what a fine weave looks like at text
+   size. Both layers are the text's own background, clipped to the glyphs
+   (background-clip set to text), so the sidebar's ground never sees them: an
+   overlay would wash the column's fill out and would sit on top of whatever
+   the shell paints behind the row. The dark theme takes its own ink — near-white
+   with a darker mid-band, and hairline shadows instead of hairline lights —
+   because a weave of white lines on white ink is invisible.
+
+   Nothing here paints a box, a shadow or a border on the row: the occupant is
+   text in the cell the shipped wordmark used to fill, and the row keeps its own
+   shape.
+
+   The cell itself is lifted first. This bundle's own brand-title fragment hides
+   the name cell — that is the rule which took the shipped product wordmark down —
+   and it takes this occupant down with it, because the occupant is a child of the
+   cell being hidden. No priority gets around a display none on the parent, so
+   the cell is shown again here, with the shell's own declaration for it: an
+   inline flex box of the identity row, 24px tall, beside the mark at the row's
+   8px gap. This file sits after the brand-title fragment in the sheet, so an
+   equal specificity would already win; the html element in front makes it win outright,
+   the way every other rule in this sheet outranks what it cannot name. */
+html [class*='_brandName'] {
+  display: inline-flex;
+}
+
+/* The row hands the pointer to what it holds. The shell marks the brand row
+   'data-window-drag', and on the desktop that marker is the window's caption:
+   a drag region keeps the mouse for the window itself, so the hover inside it is
+   never taken and a click never lands — which is the whole of what a wordmark
+   edited in place needs, since its only door is a double-click. Nothing declared
+   this before, because nothing in the row was interactive: the shipped wordmark
+   is a picture, and the mark beside it takes no pointer.
+
+   The band that has to keep the drag is the strip above this row, the window
+   chrome the traffic lights stand in, and the shell marks that one on its own:
+   this rule is written against the row, so the strip is left exactly as it was.
+   The marker is in the selector rather than assumed, so a shell that stops
+   marking the row leaves the geometry alone instead of silently carving a
+   non-draggable band out of the window, and the row is named by its own class
+   rather than through the column around it — the column is the layout's shape,
+   and the row is the thing holding the pointer. */
+html[data-platform='darwin'] [class*='_logoRow'][data-window-drag] {
+  -webkit-app-region: no-drag;
+}
+
+.dsh-purifier-wordmark {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 24px;
+  max-width: 100%;
+  /* The floor under the hit target, and the one thing an empty wordmark needs.
+     An inline-flex box with no text collapses to zero width, and the paint is
+     the text's own fill, so there is nothing left to aim at: a cleared wordmark
+     could be emptied but never reopened, since the cell is inside the shell's
+     aria-hidden identity box and offers no keyboard route either. One em of
+     advance holds a target the width of a character, which the double-click
+     hint below makes visible on hover. */
+  min-width: 1em;
+  font-family: 'Avenir Next', Avenir, 'Helvetica Neue', Helvetica, sans-serif;
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: text;
+  user-select: none;
+  -webkit-user-drag: none;
+  /* And the occupant takes itself out of the window's caption as well, in both
+     of its states: the row's own rule above is the shell's marker answered, and
+     this is the wordmark answered, so a shell that ever put the marker on
+     another box around this cell still leaves the text clickable. */
+  -webkit-app-region: no-drag;
+  color: transparent;
+  background-image:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.62) 52%, rgba(0, 0, 0, 0.92)),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.5) 0 0.6px, rgba(0, 0, 0, 0.42) 0.6px 1.2px, rgba(255, 255, 255, 0) 1.2px 3px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.34) 0 0.6px, rgba(0, 0, 0, 0.3) 0.6px 1.2px, rgba(255, 255, 255, 0) 1.2px 3px);
+  background-repeat: no-repeat, repeat, repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* The dark theme. The shell marks it on the BODY element, not on the document
+   element — the sidebar fragment earlier in this sheet keys its own dark rule the
+   same way — so a rule written against the html element never matches, and a dark
+   sidebar is left showing the light ink: a near-black word on a near-black
+   ground.
+
+   The theme's attribute decides it rather than the surface's colour, because
+   this bundle cannot read the surface it lands on: on macOS the sidebar is the
+   window's vibrancy material with the column cleared, and elsewhere the fill
+   token paints it, so there is no one element whose background could be
+   measured. The attribute is the shell's own statement about which ink belongs
+   there, and the ink is the whole of what this rule chooses.
+
+   Both steps carry the choice: the darwin-qualified one outranks the shipped
+   rules that paint over the vibrancy material, and the plain body step is what
+   reaches a platform that is not macOS. */
+html body[data-ds-dark-theme] .dsh-purifier-wordmark,
+html[data-platform='darwin'] body[data-ds-dark-theme] .dsh-purifier-wordmark {
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.66) 52%, rgba(255, 255, 255, 0.95)),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.5) 0 0.6px, rgba(255, 255, 255, 0.3) 0.6px 1.2px, rgba(0, 0, 0, 0) 1.2px 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.34) 0 0.6px, rgba(255, 255, 255, 0.2) 0.6px 1.2px, rgba(0, 0, 0, 0) 1.2px 3px);
+}
+
+/* What says the text can be changed. A dotted rule under the glyphs is drawn as
+   a border on the occupant, which is inline-flex and border-box 24px tall, so
+   the rule sits inside the box the text already had and hovering moves nothing.
+   Its colour is the row's own label ink rather than currentColor, which is
+   transparent here — the glyphs are painted by the weave, not by the colour.
+   It is drawn on hover only: a wordmark that always wore an underline would
+   read as a link. */
+.dsh-purifier-wordmark:hover {
+  border-bottom: 1px dotted var(--dsw-alias-label-primary);
+}
+
+/* The editor takes the box the text had: the same face, the same metrics, the
+   same weave, and no padding of its own, so opening an edit is a change of
+   state rather than a change of layout. The field carries the occupant's own
+   class, so its exit from the row's drag region is already declared above; what
+   it adds here is what a field needs and a span did not — a caret, a selection,
+   and an outline that stays inside the box. */
+.dsh-purifier-wordmark-editing {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dotted var(--dsw-alias-label-primary);
+  outline: none;
+  background-color: transparent;
+  cursor: text;
+  user-select: text;
+}
+
+/* The focus ring, drawn inside the box for the same reason: an outline with a
+   negative offset costs no pixel of the row's height. */
+.dsh-purifier-wordmark-editing:focus {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -1px;
+}

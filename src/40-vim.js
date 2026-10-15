@@ -33,7 +33,6 @@
 			visual: 'VISUAL',
 			hint: 'HINT',
 			command: 'COMMAND',
-			search: 'SEARCH',
 			help: 'HELP',
 		}
 		/**
@@ -65,6 +64,23 @@
 		const VIM_COMPOSER = '[data-composer-input]'
 		/** Where the shell renders a conversation's live turn. `:stop` targets it. */
 		const VIM_CONVERSATION = '[data-conversation-region]'
+		/**
+		 * The conversation's own region, which is the one hook that says "this is
+		 * the output". `data-conversation-region` is also written on the composer's
+		 * seat inside that region, so the chat value is named rather than the
+		 * attribute: reading it as a whole would make the composer's own controls
+		 * feel like part of the answer.
+		 */
+		const VIM_CHAT = '[data-conversation-region="chat"]'
+		/**
+		 * One rendered block of that output: the flow items the shell's reader
+		 * measures itself with — a prompt, an answer, a run of tool calls. These
+		 * carry no tabindex, so they are not stops the browser would hand a pointer
+		 * to; they are stops because the output is what the layer is for. The rule
+		 * is deliberately the published hook rather than "any text in the column",
+		 * so a message's own buttons stay controls and never become message stops.
+		 */
+		const VIM_CONTENT = '[data-chat-flow-key]'
 		/** An editable that is not the composer: focusing one means typing in it. */
 		const VIM_EDITABLE = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]'
 		/** The shell's own modal marker, the pair its shortcut adapter arbitrates by. */
@@ -75,7 +91,7 @@
 		const VIM_HINT_ROW = 14
 		/** The most stops one page may offer. Past this the shell is not a UI. */
 		const VIM_MAX_STOPS = 1200
-		/** How much of a stop's text a name, a search or a yank carries. */
+		/** How much of a stop's text a name or a yank carries. */
 		const VIM_NAME = 120
 		const VIM_YANK = 20000
 		/** How long a status-line note stays up, in milliseconds. */
@@ -119,7 +135,6 @@
 		const VIM_OWN_COMMANDS = [
 			{ names: ['help', 'h'], about: 'This help', own: 'help' },
 			{ names: ['hint'], about: 'Hint every stop', own: 'hint' },
-			{ names: ['noh', 'nohlsearch'], about: 'Clear the search', own: 'noh' },
 			{ names: ['vim'], about: 'Vim: on, off, or toggle', own: 'vim' },
 			{ names: ['q', 'quit'], about: 'Dismiss the open menu or dialog', own: 'q' },
 			{ names: ['yank', 'copy'], about: 'Yank the conversation', own: 'yank' },
@@ -190,7 +205,7 @@
 		function installVim(ctx) {
 			if (typeof document === 'undefined' || typeof window === 'undefined') return () => {}
 			const host = document.body
-			if (host === null || host === undefined || typeof host.appendChild !== 'function') return () => {}
+			if (host === null || host === undefined || typeof host.insertBefore !== 'function') return () => {}
 
 			/* ------------------------------------------------------- the overlay */
 
@@ -226,7 +241,16 @@
 			layer.appendChild(statusBox)
 			layer.appendChild(lineBox)
 			layer.appendChild(helpBox)
-			host.appendChild(layer)
+			// Ahead of the app root rather than at the end of the body. The desktop
+			// shell gives `#root` the window's draggable regions and marks every
+			// other child of the body `no-drag`, and Chromium composites those
+			// rectangles in document order — the last one over a point decides
+			// whether it drags. Appended, this layer covers the whole window and is
+			// the last word over every one of them, so the window stops moving from
+			// its own title bar; ahead of the root, each region the shell draws
+			// after it wins the overlap. Nothing moves on screen: the layer is
+			// fixed with its own z-index, so where it paints is not where it stands.
+			host.insertBefore(layer, host.firstChild ?? null)
 			// The status line moves into the shell's dock the moment a seat
 			// exists, and back into the overlay when that row goes away.
 			let seat = layer
@@ -298,6 +322,14 @@
 			let stops = []
 			/** Where the cursor is in `stops`. */
 			let index = 0
+			/**
+			 * What the cursor walks: `'content'` is the conversation's own output,
+			 * `'control'` is every stop the shell answers a pointer with. Content is
+			 * the default — the layer exists to read the answer without the pointer —
+			 * and a page holding no output at all falls back to the controls rather
+			 * than leaving the keyboard with nowhere to go.
+			 */
+			let focus = 'content'
 			/** Set by any DOM change; the next move re-reads the page. */
 			let stale = true
 			/** The count prefix being typed, as a string. */
@@ -305,14 +337,11 @@
 			/** The open prefix (`g` or `z`), or ''. */
 			let pending = ''
 			let pendingTimer = 0
-			/** What a hint, command or search line has been given so far. */
+			/** What a hint or command line has been given so far. */
 			let typed = ''
 			/** The hint session's stops, each with its label, and what a pick does. */
 			let hintTargets = []
 			let hintDescend = false
-			/** The stops a search matched, in walk order, and where it has walked to. */
-			let found = []
-			let foundAt = -1
 			/** Command history, oldest first, and where the line editor is in it. */
 			const history = []
 			let historyAt = 0
@@ -322,6 +351,13 @@
 			let noteTimer = 0
 			/** Visual mode's anchor, as an index into `stops`. */
 			let anchor = 0
+			/**
+			 * Whether NORMAL has been opened on the output yet. The reading list is
+			 * entered once, when the layer first reads the page; after that a jump or
+			 * a column move is the user's own decision and is never undone by the
+			 * next rebuild.
+			 */
+			let seeded = false
 			const jumps = []
 			let jumpAt = -1
 
@@ -359,8 +395,10 @@
 			}
 
 			/**
-			 * The stop's box and column, read once and kept: a move re-reads the
-			 * page only after the document changed, so a run of `j` measures it once.
+			 * The stop's box, column and kind, read once and kept: a move re-reads
+			 * the page only after the document changed, so a run of `j` measures it
+			 * once. `content` is what separates the conversation's output from every
+			 * control the shell wraps it in, which is the split `j` walks.
 			 * @param el - the element a stop is for.
 			 * @returns the stop record.
 			 */
@@ -371,7 +409,8 @@
 						if (el.closest(VIM_PANES[i]) !== null) { pane = i; break }
 					}
 				}
-				return { el, rect: el.getBoundingClientRect(), pane, name: null }
+				const content = el.matches?.(VIM_CONTENT) === true && el.closest(VIM_CHAT) !== null
+				return { el, rect: el.getBoundingClientRect(), pane, content, name: null }
 			}
 
 			/**
@@ -419,15 +458,31 @@
 			 * have no other candidate between them and it. That containment rule is
 			 * what makes a session row one stop and its buttons the next level,
 			 * rather than four stops in a row.
+			 *
+			 * The output anchors are read apart from the focusable controls and the
+			 * two runs are merged into document order. They are not one query
+			 * because they are not one budget: the controls come first in the shell's
+			 * markup, and a long conversation would spend the whole stop allowance
+			 * before the first message anchor was ever looked at.
 			 * @returns the stops, in document order.
 			 */
 			const readStops = () => {
 				const root = scope ?? document.body
 				if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') return []
-				const all = root.querySelectorAll(VIM_STOPS)
-				const known = new Set(all)
+				const controls = root.querySelectorAll(VIM_STOPS)
+				const content = root.querySelectorAll(VIM_CONTENT)
+				const known = new Set(controls)
+				for (const el of content) known.add(el)
+				const merged = new Set([...controls, ...content])
+				const ordered = [...merged].sort((one, other) => {
+					if (one === other) return 0
+					const order = one.compareDocumentPosition(other)
+					if ((order & 4) !== 0) return -1
+					if ((order & 2) !== 0) return 1
+					return 0
+				})
 				const out = []
-				for (const el of all) {
+				for (const el of ordered) {
 					if (out.length >= VIM_MAX_STOPS) break
 					if (!reachable(el)) continue
 					let parent = el.parentElement
@@ -456,6 +511,14 @@
 				const again = was === undefined ? -1 : stops.findIndex((stop) => stop.el === was)
 				index = stops.length === 0 ? 0 : again >= 0 ? again : Math.min(index, stops.length - 1)
 				if (mode === 'visual') anchor = Math.min(anchor, Math.max(0, stops.length - 1))
+				// The reading list is where NORMAL opens — the first time and only the
+				// first time. Settling on every rebuild would undo the jump the reader
+				// just made: `[` lands in the sidebar, and the next rebuild would put
+				// the cursor back on the first message.
+				if (!seeded) {
+					seeded = true
+					settle()
+				}
 			}
 
 			/** Any DOM change invalidates the level; so does a resize, which moves
@@ -469,33 +532,100 @@
 
 			/* ------------------------------------------------------- the movement */
 
+			/** Whether this level holds any of the conversation's output at all. */
+			const hasContent = () => stops.some((stop) => stop.content === true)
+
+			/**
+			 * What the cursor is actually reading. Content mode is the split the
+			 * layer is for: `j` walks messages, and a message's buttons, the
+			 * composer, the sidebar and the right pane are not messages. Wanted only
+			 * while there is output to walk, so a blank session, a file list or a
+			 * settings page keeps the ordinary stop list instead of an empty one.
+			 * @returns 'content' or 'control'.
+			 */
+			const kind = () => (focus === 'content' && hasContent()) ? 'content' : 'control'
+
+			/**
+			 * The stops the cursor may stand on, in document order. Indices are
+			 * indices into `stops` either way, so a jump, a mark and the jump list
+			 * keep their meaning when the list changes underneath them.
+			 * @returns the walkable stops.
+			 */
+			const list = () => {
+				if (kind() === 'control') return stops.map((_, at) => at)
+				const out = []
+				for (let i = 0; i < stops.length; i++) if (stops[i].content === true) out.push(i)
+				return out
+			}
+
+			/**
+			 * Put the cursor on the stop nearest where it already was, once the list
+			 * it walks has changed. A change of kind leaves the cursor on the message
+			 * it was reading — or on the control it was pressing — rather than at the
+			 * top of the other list.
+			 */
+			const settle = () => {
+				const at = list()
+				if (at.length === 0) return
+				if (at.includes(index)) return
+				let best = at[0]
+				for (const candidate of at) {
+					if (Math.abs(candidate - index) < Math.abs(best - index)) best = candidate
+				}
+				index = best
+			}
+
+			/** Choose what the cursor walks, and bring the cursor with it. */
+			const setFocus = (next) => {
+				focus = next
+				settle()
+				reveal()
+			}
+
 			/** Where the cursor is, or undefined on an empty level. */
 			const here = () => stops[index]
 
 			/**
-			 * Walk `delta` stops, staying inside the pane the cursor is in while
-			 * that pane still has somewhere to go. A sidebar of forty sessions
-			 * should not hand the cursor to the conversation halfway down it.
+			 * Walk `delta` stops of the kind the cursor is reading, staying inside
+			 * the pane the cursor is in while that pane still has somewhere to go. A
+			 * sidebar of forty sessions should not hand the cursor to the
+			 * conversation halfway down it, and an answer should not hand it to the
+			 * composer's buttons.
 			 * @param delta - how many stops to move, signed.
+			 * @param want - the kind to walk, when the key names one.
 			 */
-			const moveStops = (delta) => {
+			const moveStops = (delta, want) => {
+				if (want !== undefined && want !== kind()) setFocus(want)
 				refresh()
-				if (stops.length === 0) { flash('nothing to move over'); return }
+				// The column the cursor is already standing in comes first, and before
+				// the settle below: a cursor in the sidebar is in the sidebar, and `j`
+				// there means the next control, not the next message next door.
+				const column = here()?.pane ?? -1
+				let at = list()
+				let seat = at.indexOf(index)
+				if (seat < 0 && column >= 0) {
+					at = stops.map((stop, slot) => (stop.pane === column ? slot : -1)).filter((slot) => slot >= 0)
+					seat = at.indexOf(index)
+				}
+				if (seat < 0) { settle(); seat = at.indexOf(index) }
+				if (seat < 0) seat = 0
+				if (at.length === 0) { flash('nothing to move over'); return }
 				const step = delta < 0 ? -1 : 1
 				for (let n = 0; n < Math.abs(delta); n++) {
-					const pane = here().pane
-					let next = index + step
+					const pane = stops[at[seat]].pane
+					let next = seat + step
 					if (pane >= 0) {
-						while (next >= 0 && next < stops.length && stops[next].pane !== pane) next += step
+						while (next >= 0 && next < at.length && stops[at[next]].pane !== pane) next += step
 					}
-					if (next < 0 || next >= stops.length) {
+					if (next < 0 || next >= at.length) {
 						// The pane ran out: carry on into the next one rather than
 						// refusing to move, which is what document order gives.
-						next = index + step
-						if (next < 0 || next >= stops.length) break
+						next = seat + step
+						if (next < 0 || next >= at.length) break
 					}
-					index = next
+					seat = next
 				}
+				index = at[seat]
 				reveal()
 			}
 
@@ -507,36 +637,98 @@
 			 */
 			const goTo = (at, remember = false) => {
 				refresh()
-				if (stops.length === 0) { flash('nothing to move over'); return }
-				const next = Math.max(0, Math.min(stops.length - 1, at))
+				const walk = list()
+				if (walk.length === 0) { flash('nothing to move over'); return }
+				const next = Math.max(walk[0], Math.min(walk[walk.length - 1], at))
 				if (remember && next !== index) pushJump()
 				index = next
 				reveal()
 			}
 
-			/**
-			 * The same, for a stop that is already known: search hits and hints
-			 * point at elements rather than at positions.
-			 * @param el - the element to land on.
-			 * @param remember - whether to push the jump list.
-			 * @returns whether the element is a stop at this level.
-			 */
-			const goToElement = (el, remember = false) => {
+			/** The first or last stop of the kind the cursor is reading. */
+			const goToEnd = (where) => {
 				refresh()
-				const at = stops.findIndex((stop) => stop.el === el)
-				if (at < 0) return false
-				if (remember) pushJump()
-				index = at
-				reveal()
-				return true
+				const walk = list()
+				if (walk.length === 0) { flash('nothing to move over'); return }
+				goTo(where === 'first' ? walk[0] : walk[walk.length - 1], true)
+			}
+
+			/**
+			 * Where the cursor stands in the list it walks, one-based, and how long
+			 * that list is. Asking for another stop gives its place in the same list —
+			 * the pane-local commands read that — and a stop the list does not hold,
+			 * a column the reading list never covered, counts against every stop the
+			 * column has instead.
+			 * @param at - the stop to place; the cursor's own by default.
+			 * @returns the place, and the length it is a place in.
+			 */
+			const seatOf = (at = index) => {
+				const walk = list()
+				const seat = walk.indexOf(at)
+				if (seat >= 0) return { at: seat + 1, of: walk.length }
+				const pane = stops[at]?.pane ?? -1
+				if (pane < 0) return { at: 1, of: walk.length }
+				const column = stops.filter((stop) => stop.pane === pane)
+				return { at: column.findIndex((stop) => stop === stops[at]) + 1, of: column.length }
+			}
+
+			/**
+			 * Bring a stop into view, and keep the page still while doing it.
+			 *
+			 * The vertical move — and the inline move for a stop that fits — is the
+			 * engine's. What the engine is not allowed to do is walk a port sideways
+			 * for a stop it cannot show: Chromium's `inline: 'nearest'` on a message
+			 * wider than the transcript (a wide table, a run of long code lines)
+			 * scrolls the transcript to that stop's own start edge, and the whole
+			 * column reads as having jumped left and stayed there. When the stop is
+			 * wider than the port *and* its start edge was in view already there is
+			 * no edge left to chase, so the port's inline position is put back. A
+			 * stop that does fit keeps the engine's own answer, which is what brings
+			 * a control inside a scrolled strip into view.
+			 * @param el - the stop to reveal.
+			 * @param block - the vertical alignment: 'nearest' for a step, 'center' for `zz`.
+			 */
+			const revealInto = (el, block) => {
+				if (typeof el.scrollIntoView !== 'function') return
+				const rect = el.getBoundingClientRect()
+				const ports = []
+				for (let node = el.parentElement; node !== null && node !== undefined; node = node.parentElement) {
+					if (node.scrollWidth > node.clientWidth) {
+						const box = node.getBoundingClientRect()
+						ports.push({ node, left: node.scrollLeft, start: rect.left >= box.left })
+					}
+					if (node === document.scrollingElement || node === document.documentElement || node === document.body) break
+				}
+				el.scrollIntoView({ block, inline: 'nearest' })
+				for (const port of ports) {
+					if (!port.start || port.node.scrollLeft === port.left) continue
+					if (rect.width <= port.node.clientWidth) continue
+					port.node.scrollLeft = port.left
+				}
+			}
+
+			/** Read every stop's box again: a port that scrolled moves all of them. */
+			const remeasureStops = () => {
+				for (const stop of stops) stop.rect = stop.el.getBoundingClientRect()
 			}
 
 			/** Bring the cursor's stop into view, then repaint. */
 			const reveal = () => {
 				const stop = here()
-				if (stop !== undefined && typeof stop.el.scrollIntoView === 'function') {
-					stop.el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-				}
+				if (stop === undefined) { paint(); return }
+				const before = stop.el.getBoundingClientRect()
+				revealInto(stop.el, 'nearest')
+				const after = stop.el.getBoundingClientRect()
+				// The boxes were measured when the level was read, and the reveal has just
+				// moved the port the stop stands in. Painted from the old boxes, the cursor
+				// and the marks of a visual selection stand on whatever rows now occupy
+				// those places: walking a list that scrolls under it — the rail's Session
+				// directory, a strip one row tall — draws the cursor one control away from
+				// the one the status line names, and it only lands again once the list
+				// stops moving. So a reveal that moved anything has the boxes read again,
+				// while the usual reveal — already in view — costs two reads and no loop.
+				if (after.top !== before.top || after.left !== before.left) remeasureStops()
+				else stop.rect = after
 				paint()
 			}
 
@@ -577,30 +769,39 @@
 			/**
 			 * The stops the window is actually showing. `H`, `M` and `L` read this, so
 			 * "the screen" means what the eye can see rather than what the level holds.
-			 * @returns the first and last visible index, or null when none is.
+			 * The indices are listed rather than only bracketed, because the span
+			 * between the first and the last is not the screen: the stops a column has
+			 * scrolled past lie between them, and they are the ones nobody can see.
+			 * @returns the visible indices and their ends, or null when none is.
 			 */
 			const visibleRange = () => {
 				refresh()
 				const bottom = window.innerHeight
-				let from = -1
-				let to = -1
+				const shown = []
 				for (let i = 0; i < stops.length; i++) {
 					const rect = stops[i].rect
 					if (rect.top > bottom || rect.top + rect.height < 0) continue
-					if (from < 0) from = i
-					to = i
+					shown.push(i)
 				}
-				return from < 0 ? null : { from, to }
+				return shown.length === 0 ? null : { from: shown[0], to: shown[shown.length - 1], shown }
 			}
 
 			/**
 			 * Land on one edge of the screen, or its middle.
+			 *
+			 * The middle is the middle of what is *on* the screen, not of the span
+			 * between its ends: a conversation scrolled a hundred messages past, with
+			 * the session list still at the top, has a span whose middle index is a
+			 * message that went by long ago — `M` would scroll the reader back to a
+			 * stop they could not see and call it the middle of the screen.
 			 * @param where - 'first', 'middle' or 'last'.
 			 */
 			const goToVisible = (where) => {
 				const range = visibleRange()
 				if (range === null) { flash('nothing on screen'); return }
-				const at = where === 'first' ? range.from : where === 'last' ? range.to : Math.floor((range.from + range.to) / 2)
+				const at = where === 'first' ? range.from
+					: where === 'last' ? range.to
+						: range.shown[Math.floor(range.shown.length / 2)]
 				goTo(at, true)
 			}
 
@@ -608,8 +809,8 @@
 			const centreStop = () => {
 				refresh()
 				const stop = here()
-				if (stop === undefined || typeof stop.el.scrollIntoView !== 'function') return
-				stop.el.scrollIntoView({ block: 'center', inline: 'nearest' })
+				if (stop === undefined) return
+				revealInto(stop.el, 'center')
 				paint()
 			}
 
@@ -648,27 +849,86 @@
 				refresh(true)
 				const at = out === undefined ? -1 : stops.findIndex((candidate) => candidate.el === out.el)
 				if (at >= 0) index = at
+				settle()
 				reveal()
+			}
+
+			/**
+			 * Walk to one stop without crossing a column on the way, which is what a
+			 * column jump means: the cursor lands on the first stop of that column the
+			 * walk can reach, not on it while stepping over the controls in between.
+			 * @param at - the stop to land on, as a slot in `stops`.
+			 * @param remember - whether the jump belongs in the jump list.
+			 */
+			const walkTo = (at, remember) => {
+				refresh()
+				if (at < 0 || at >= stops.length) { flash('nothing to move over'); return }
+				const pane = stops[at].pane
+				let next = at
+				if (pane >= 0) {
+					// The first stop of that column the walk can reach at or after it.
+					// A column the reading list does not cover — the sidebar holds
+					// sessions, not answers — has no such seat, and the column the
+					// caller named is the fallback: the jump is what reaches it.
+					next = -1
+					const walk = list()
+					for (const seat of walk) {
+						if (stops[seat].pane !== pane) continue
+						if (seat >= at) { next = seat; break }
+					}
+					if (next < 0) next = at
+				}
+				if (remember && next !== index) pushJump()
+				index = next
+				reveal()
+			}
+
+			/**
+			 * The nearest stop of a column the cursor may walk to, and the one the
+			 * column commands take. Reading finds the column's own output — `gm` lands
+			 * on the first message, which is what a reader who says "the conversation"
+			 * means, and `0` on the first message of the one they are in — while a
+			 * column with no output at all is still somewhere to go: the sidebar is the
+			 * sidebar, messages or no messages, and the walk there is its own controls.
+			 * @param pane - the column's index in VIM_PANES.
+			 * @param fromEnd - whether to land on the column's last stop instead.
+			 * @returns an index into `stops`, or -1.
+			 */
+			const paneSeat = (pane, fromEnd = false) => {
+				const walk = list()
+				for (let n = fromEnd ? walk.length - 1 : 0; fromEnd ? n >= 0 : n < walk.length; n += fromEnd ? -1 : 1) {
+					if (stops[walk[n]].pane === pane) return walk[n]
+				}
+				for (let n = fromEnd ? stops.length - 1 : 0; fromEnd ? n >= 0 : n < stops.length; n += fromEnd ? -1 : 1) {
+					if (stops[n].pane === pane) return n
+				}
+				return -1
 			}
 
 			/** Land on the first stop of one of the frame's columns. */
 			const goToPane = (pane) => {
 				refresh()
-				const at = stops.findIndex((stop) => stop.pane === pane)
+				const at = paneSeat(pane)
 				if (at < 0) { flash(`nothing in pane ${pane + 1}`); return }
-				goTo(at, true)
+				walkTo(at, true)
 			}
 
-			/** Land on the last stop of the cursor's own column, as `$` does. */
+			/** `0`: the first stop the cursor's own column offers to the walk. */
+			const goToPaneStart = () => {
+				refresh()
+				const pane = here()?.pane ?? 0
+				const at = paneSeat(pane)
+				if (at < 0) { flash('nothing here'); return }
+				walkTo(at, true)
+			}
+
+			/** `$`: and the last. */
 			const goToPaneEnd = () => {
 				refresh()
-				const pane = here()?.pane ?? -1
-				let at = -1
-				for (let i = stops.length - 1; i >= 0; i--) {
-					if (stops[i].pane === pane) { at = i; break }
-				}
+				const pane = here()?.pane ?? 0
+				const at = paneSeat(pane, true)
 				if (at < 0) { flash('nothing here'); return }
-				goTo(at, true)
+				walkTo(at, true)
 			}
 
 			/**
@@ -681,8 +941,8 @@
 				refresh()
 				const current = here()?.pane ?? -1
 				for (let pane = current + direction; pane >= 0 && pane < VIM_PANES.length; pane += direction) {
-					const at = stops.findIndex((stop) => stop.pane === pane)
-					if (at >= 0) { goTo(at, true); return }
+					const at = paneSeat(pane)
+					if (at >= 0) { walkTo(at, true); return }
 				}
 				flash(direction < 0 ? 'first pane' : 'last pane')
 			}
@@ -701,7 +961,7 @@
 				const el = stop.el
 				if (el.matches?.(VIM_COMPOSER) === true) { insertAtComposer(); return }
 				if (el.matches?.(VIM_EDITABLE) === true) {
-					if (typeof el.focus === 'function') el.focus()
+					focusWithoutScroll(el)
 					setMode('insert')
 					return
 				}
@@ -712,14 +972,43 @@
 					paint()
 					return
 				}
-				if (typeof el.focus === 'function') el.focus()
+				focusWithoutScroll(el)
+			}
+
+			/**
+			 * Put the caret in a field without letting the browser move the page
+			 * to it. Revealing is `reveal()`'s job — it knows the ports and the
+			 * inline axis, and it only runs when the cursor moves — while a focus
+			 * the engine scrolls is a second, unasked-for move: the layer would
+			 * draw its cursor on a stop that is on screen and scroll the column
+			 * under it at the same time.
+			 * @param el - the element to focus.
+			 */
+			const focusWithoutScroll = (el) => {
+				if (typeof el.focus !== 'function') return
+				try { el.focus({ preventScroll: true }) } catch { el.focus() }
+			}
+
+			/**
+			 * Whether the composer is holding a command line — a draft whose first
+			 * character is the `!` mark. The line belongs to the shell, and so does the
+			 * key that runs it: the completion feature already stands aside for it, and
+			 * Enter has to as well. A reader who types `!ls`, leaves INSERT to read the
+			 * line back and presses the key the hint above it names would otherwise
+			 * activate whatever stop the cursor happens to be on.
+			 * @returns whether a command line is waiting in the composer.
+			 */
+			const commandLineWaiting = () => {
+				const composer = pick([VIM_COMPOSER])
+				const draft = composer === null ? '' : String(composer.textContent ?? '')
+				return draft.trimStart().startsWith('!')
 			}
 
 			/** `i` and `a`: the composer, and the mode that types into it. */
 			const insertAtComposer = () => {
 				const composer = pick([VIM_COMPOSER])
 				if (composer === null) { setMode('insert'); flash('no composer on screen'); return }
-				if (typeof composer.focus === 'function') composer.focus()
+				focusWithoutScroll(composer)
 				setMode('insert')
 				// The caret belongs at the end of what is already written, which is
 				// what a contenteditable does not do on focus.
@@ -791,20 +1080,32 @@
 
 			/** Remember where the cursor was, for `ctrl-o`. */
 			const pushJump = () => {
-				jumps.length = jumpAt + 1
+				jumps.length = jumpAt < 0 ? 0 : Math.min(jumpAt, jumps.length)
 				jumps.push({ scope, index })
 				if (jumps.length > 100) jumps.shift()
-				jumpAt = jumps.length - 1
+				// The reader is about to land on a stop the list does not hold yet, so
+				// the list's cursor stands one past its end until they leave it again.
+				jumpAt = jumps.length
 			}
 
 			/**
 			 * Walk the jump list. Stepping back lands where the list says; stepping
 			 * forward returns from there, so both directions read the same record
 			 * from opposite sides.
+			 *
+			 * A stop a jump landed on was never a record — the list holds the stop the
+			 * reader left, not the one they arrived at — so leaving it is what puts it
+			 * on the list. Without that, the first `ctrl-o` after a jump has nothing
+			 * behind it to land on and only says "oldest jump", while the stop the
+			 * reader actually came from stands one entry further along.
 			 * @param direction - which way through the list.
 			 */
 			const stepJump = (direction) => {
 				if (jumps.length === 0) { flash('no jumps yet'); return }
+				if (direction < 0 && jumpAt >= jumps.length) {
+					jumps.push({ scope, index })
+					jumpAt = jumps.length - 1
+				}
 				const target = jumpAt + direction
 				if (target < 0 || target >= jumps.length) { flash(direction < 0 ? 'oldest jump' : 'newest jump'); return }
 				jumpAt = target
@@ -813,6 +1114,7 @@
 				stale = true
 				refresh(true)
 				index = Math.max(0, Math.min(stops.length - 1, mark.index))
+				settle()
 				reveal()
 			}
 
@@ -859,24 +1161,42 @@
 					return rowA === rowB ? a.rect.left - b.rect.left : rowA - rowB
 				})
 				const labels = hintLabels(order.length)
-				hintTargets = order.map((stop, at) => ({ stop, label: labels[at] }))
+				hintTargets = order.map((stop, at) => ({ stop, el: stop.el, label: labels[at] }))
 				hintDescend = descendInto
 				typed = ''
 				setMode('hint')
 				paintHints()
 			}
 
-			/** Draw the labels that still match what has been typed. */
-			const paintHints = () => {
+			/**
+			 * Draw the labels that still match what has been typed, and say which they
+			 * are. The drawing is its own move because a repaint has to be able to make
+			 * it: the boxes the labels stand on are re-read by a scroll, and a label
+			 * left at the old box names one control while standing over another — which
+			 * is worse than no label, because the reader presses it.
+			 * @returns the hints still on offer.
+			 */
+			const drawHints = () => {
 				const left = hintTargets.filter((hint) => hint.label.startsWith(typed))
+				// The labels were made from the level as it stood when the hints opened,
+				// and a scroll since has read that level again — so the box a label stands
+				// on is looked up by the element it names rather than read off the record
+				// the label was made with. One map per draw, not one search per label.
+				const boxes = new Map(stops.map((stop) => [stop.el, stop.rect]))
 				for (let i = 0; i < left.length; i++) {
 					const badge = poolAt(badges, badgePool, i, `${VIM_CLASS}-hint`)
-					const rect = left[i].stop.rect
+					const rect = boxes.get(left[i].el) ?? left[i].stop.rect
 					badge.textContent = left[i].label
 					badge.style.display = ''
 					badge.style.transform = `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`
 				}
 				trimPool(badgePool, left.length)
+				return left
+			}
+
+			/** Draw the labels, and act on the one key they leave. */
+			const paintHints = () => {
+				const left = drawHints()
 				// With one label left there is nothing to disambiguate — the rest of
 				// its own label, if any, is already decided — so the hint fires
 				// without waiting for another key.
@@ -900,31 +1220,33 @@
 				refresh(true)
 				const at = stops.findIndex((candidate) => candidate.el === el)
 				if (at >= 0) index = at
+				settle()
 				pushJump()
 				if (descendInto) descend()
 				else activate()
 				paint()
 			}
 
-			/* -------------------------------------------------------- the search */
+			// There is deliberately no `/` search here. A stop is reached by name
+			// through the hint labels (`f`), which lands on what is on screen in
+			// one keystroke, where a query answers with a list of matches to walk
+			// — and the layer wants one way to a stop, not two that disagree
+			// about what "the next one" means.
 
-			/** Open the `:` or `/` line. */
-			const openLine = (kind) => {
+			/* ------------------------------------------------------- the command */
+
+			/** Open the `:` line. */
+			const openLine = () => {
 				typed = ''
 				historyAt = history.length
-				setMode(kind)
+				setMode('command')
 				paint()
 			}
 
-			/** Run what the `:` line holds, or commit what the `/` line found. */
+			/** Run what the `:` line holds and put the line away. */
 			const commitLine = () => {
 				const line = typed
 				typed = ''
-				if (mode === 'search') {
-					setMode('normal')
-					runSearch(line)
-					return
-				}
 				setMode('normal')
 				if (line.trim() === '') return
 				history.push(line)
@@ -932,42 +1254,6 @@
 				historyAt = history.length
 				runCommand(line.trim())
 			}
-
-			/**
-			 * Mark every stop the query appears in and land on the first one.
-			 * @param query - the search text.
-			 */
-			const runSearch = (query) => {
-				found = []
-				foundAt = -1
-				trimPool(markPool, 0)
-				if (query === '') { stale = true; paint(); flash('search cleared'); return }
-				refresh(true)
-				const needle = query.toLowerCase()
-				found = stops.filter((stop) => nameOf(stop).toLowerCase().includes(needle))
-				if (found.length === 0) { paint(); flash(`no match for ${query}`); return }
-				for (let i = 0; i < found.length; i++) {
-					const mark = poolAt(marks, markPool, i, `${VIM_CLASS}-mark`)
-					mark.style.display = ''
-					place(mark, found[i].rect)
-				}
-				trimPool(markPool, found.length)
-				foundAt = 0
-				index = Math.max(0, stops.findIndex((stop) => stop.el === found[0].el))
-				reveal()
-				flash(`${found.length} match${found.length === 1 ? '' : 'es'} for ${query}`)
-			}
-
-			/** Walk the matches `n` and `N` found. */
-			const stepMatch = (direction) => {
-				if (found.length === 0) { flash('no search yet'); return }
-				foundAt = (foundAt + direction + found.length) % found.length
-				const mark = found[foundAt]
-				if (mark === undefined || !goToElement(mark.el)) { flash('the page moved on'); return }
-				flash(`${foundAt + 1}/${found.length}`)
-			}
-
-			/* ------------------------------------------------------- the command */
 
 			/**
 			 * Every `:` name, the layer's own first and the shell's after, which is
@@ -996,24 +1282,32 @@
 			const runOwn = (own, argument) => {
 				if (own === 'help') { openHelp(); return }
 				if (own === 'hint') { openHints(false); return }
-				if (own === 'noh') { runSearch(''); return }
-				if (own === 'top') { goTo(0, true); return }
-				if (own === 'bottom') { goTo(stops.length - 1, true); return }
+				if (own === 'top') { goToEnd('first'); return }
+				if (own === 'bottom') { goToEnd('last'); return }
 				if (own === 'yank') { yankConversation(); return }
 				if (own === 'q') { dismiss(); return }
 				if (own === 'stop') { stopTurn(); return }
 				if (own === 'vim') {
 					const wanted = argument.toLowerCase()
-					live = wanted === 'on' ? true : wanted === 'off' ? false : !live
+					const next = wanted === 'on' ? true : wanted === 'off' ? false : !live
+					// Off is said before the layer stands down, not after: the note is
+					// drawn by the same overlay the switch takes away, and `paint` hides
+					// every box the moment `live` is false — so the message this command
+					// was written to leave was one nobody could see. Said first, the line
+					// stands for the note's own moment and the next repaint takes it,
+					// which is how the layer says goodbye.
+					if (!next) flash('vim off — the knob or a reload brings it back')
+					live = next
 					if (!live) {
 						clearSequence()
 						trimPool(badgePool, 0)
 						trimPool(markPool, 0)
 						helpBox.style.display = 'none'
 						mode = 'normal'
+						return
 					}
 					paint()
-					flash(live ? 'vim on' : 'vim off — the knob or a reload brings it back')
+					flash('vim on')
 					return
 				}
 				if (own === 'theme') {
@@ -1131,7 +1425,7 @@
 				flash('stopping')
 			}
 
-			/** Dismiss what is on top: a menu, a dialog, or the search marks. */
+			/** Dismiss what is on top: a menu or a dialog. */
 			const dismiss = () => {
 				const open = [...document.querySelectorAll(VIM_MODAL)].filter(reachable)
 				const top = open[open.length - 1]
@@ -1141,7 +1435,6 @@
 					}, 0)
 					return
 				}
-				if (found.length > 0) { runSearch(''); return }
 				flash('nothing to dismiss')
 			}
 
@@ -1189,11 +1482,29 @@
 				return true
 			}
 
+			/**
+			 * Hand the keyboard back to the layer. INSERT is the only mode that
+			 * types, and the field it typed into is the shell's, not this layer's:
+			 * left focused, it keeps every key that arrives next — a control key is
+			 * dropped by the browser, a character paints — while the cursor is drawn
+			 * over the conversation, so the eye and the keyboard are in two places
+			 * at once. The text stays; the selection it held does not, which is what
+			 * vim does to a visual selection when it returns to NORMAL.
+			 */
+			const releaseField = () => {
+				const active = document.activeElement
+				if (active === null || active === undefined) return
+				if (typeof active.closest !== 'function') return
+				if (active.closest(VIM_EDITABLE) === null) return
+				if (typeof active.blur === 'function') active.blur()
+			}
+
 			/** Take a mode, and undo whatever the last one had put on screen. */
 			const setMode = (next) => {
 				if (mode === next) return
 				const previous = mode
 				mode = next
+				if (previous === 'insert') releaseField()
 				if (previous === 'hint') { hintTargets = []; trimPool(badgePool, 0) }
 				if (previous === 'visual' && next !== 'visual') trimPool(markPool, 0)
 				if (previous === 'help' && next !== 'help') helpBox.style.display = 'none'
@@ -1206,17 +1517,43 @@
 				paint()
 			}
 
-			/** Mark the stops visual mode has selected. */
+			/**
+			 * With the controls in hand, what the status line adds to say so. The
+			 * reading list is the default, so it goes unsaid; this is the one state
+			 * the reader has to be told about, because `j` behaves differently in it
+			 * and the shape it is walking looks the same on screen.
+			 */
+			const kindNote = () => (focus === 'control' && hasContent() ? ' · controls' : '')
+
+			/**
+			 * The stops in the reading list between two of them, controls included:
+			 * what the marks cover and what a visual yank copies. It is the run the
+			 * reader sees between the two ends rather than the two ends alone, so the
+			 * buttons standing among the messages stay part of the selection.
+			 * @param from - the earlier end, as a slot in `stops`.
+			 * @param to - the later end.
+			 * @returns the stops, in document order.
+			 */
+			const runBetween = (from, to) => {
+				const walk = list()
+				if (walk.length === 0) return []
+				const first = walk[0]
+				return stops.slice(first, walk[walk.length - 1] + 1)
+					.filter((stop, at) => at + first >= from && at + first <= to)
+			}
+
+			/**
+			 * Mark what visual mode has selected. One box per stop in the run, which
+			 * is what the cursor and the status line were already counting.
+			 */
 			const paintMarks = () => {
-				const from = Math.min(anchor, index)
-				const to = Math.max(anchor, index)
-				const picked = stops.slice(from, to + 1)
-				for (let i = 0; i < picked.length; i++) {
+				const cover = runBetween(Math.min(anchor, index), Math.max(anchor, index))
+				for (let i = 0; i < cover.length; i++) {
 					const mark = poolAt(marks, markPool, i, `${VIM_CLASS}-mark`)
 					mark.style.display = ''
-					place(mark, picked[i].rect)
+					place(mark, cover[i].rect)
 				}
-				trimPool(markPool, picked.length)
+				trimPool(markPool, cover.length)
 			}
 
 			/** What the status line's second half says for the current mode. */
@@ -1225,10 +1562,11 @@
 				if (mode === 'help') return 'j / k scroll · esc closes'
 				if (mode === 'hint') return `${hintTargets.filter((hint) => hint.label.startsWith(typed)).length} stops`
 				if (mode === 'command') return 'enter runs · tab completes'
-				if (mode === 'search') return 'enter commits · n / N walk the matches'
 				if (mode === 'insert') return 'esc returns to normal'
 				const stop = here()
-				return stop === undefined ? '' : `${index + 1}/${stops.length} · ${nameOf(stop).slice(0, 60)}`
+				if (stop === undefined) return ''
+				const seat = seatOf()
+				return `${seat.at}/${seat.of} · ${nameOf(stop).slice(0, 60)}${kindNote()}`
 			}
 
 			/** Repaint the cursor, the status line and the line editor. */
@@ -1251,9 +1589,9 @@
 				if (visible) place(cursor, stop.rect)
 				cursor.style.opacity = visible ? '1' : '0'
 				cursor.dataset.mode = mode
-				if (mode === 'command' || mode === 'search') {
+				if (mode === 'command') {
 					lineBox.style.display = ''
-					lineBox.textContent = `${mode === 'command' ? ':' : '/'}${typed}`
+					lineBox.textContent = `:${typed}`
 				} else if (mode === 'hint') {
 					lineBox.style.display = ''
 					lineBox.textContent = typed
@@ -1263,6 +1601,14 @@
 				if (pending !== '' || count !== '') {
 					detail.textContent = `${statusText()} · ${count}${pending === '' ? '' : keycap(pending)}`
 				}
+				// A selection is drawn rather than remembered: every repaint puts the marks
+				// on the stops the range holds now, which is what makes `j` extend what the
+				// reader sees and not only what the status line counts.
+				if (mode === 'visual') paintMarks()
+				// The labels are drawn from the same boxes the cursor is, and a scroll
+				// re-reads them: a hint that did not come along would stand on the control
+				// that moved into its place.
+				if (mode === 'hint') drawHints()
 			}
 
 			/* ------------------------------------------------------ the keyboard */
@@ -1282,15 +1628,15 @@
 			 * `key` is a two-key opener (`g`, `z`); the rest fire on their own.
 			 */
 			const VIM_BINDINGS = [
-				{ key: 'KeyJ', alt: 'ArrowDown', help: 'j', about: 'Next stop', run: (n) => moveStops(n) },
-				{ key: 'KeyK', alt: 'ArrowUp', help: 'k', about: 'Previous stop', run: (n) => moveStops(-n) },
+				{ key: 'KeyJ', alt: 'ArrowDown', help: 'j', about: 'Next message', run: (n) => moveStops(n, 'content') },
+				{ key: 'KeyK', alt: 'ArrowUp', help: 'k', about: 'Previous message', run: (n) => moveStops(-n, 'content') },
 				{ key: 'KeyH', help: 'h', about: 'Out one level', run: () => ascend() },
 				{ key: 'KeyL', help: 'l', about: 'Into the stop', run: () => descend() },
-				{ key: 'KeyG', shift: true, help: 'G', about: 'Last stop', run: () => goTo(stops.length - 1, true) },
+				{ key: 'KeyG', shift: true, help: 'G', about: 'Last stop of what is being read', run: () => goToEnd('last') },
 				{ key: 'KeyH', shift: true, help: 'H', about: 'First stop on screen', run: () => goToVisible('first') },
 				{ key: 'KeyM', help: 'M', about: 'Middle stop on screen', run: () => goToVisible('middle') },
 				{ key: 'KeyL', shift: true, help: 'L', about: 'Last stop on screen', run: () => goToVisible('last') },
-				{ key: 'Digit0', help: '0', about: 'First stop in the pane', run: () => goToPane(here()?.pane ?? 0) },
+				{ key: 'Digit0', help: '0', about: 'First stop in the pane', run: () => goToPaneStart() },
 				{ key: 'Digit4', shift: true, help: '$', about: 'Last stop in the pane', run: () => goToPaneEnd() },
 				{ key: 'KeyD', help: 'd', about: 'Half a screen on', run: (n) => scrollHalf(n) },
 				{ key: 'KeyU', help: 'u', about: 'Half a screen back', run: (n) => scrollHalf(-n) },
@@ -1301,10 +1647,7 @@
 				{ key: 'Space', help: 'space', about: 'A screen on', run: (n) => scrollPage(n) },
 				{ key: 'PageDown', help: 'page-down', about: 'A screen on', run: (n) => scrollPage(n) },
 				{ key: 'PageUp', help: 'page-up', about: 'A screen back', run: (n) => scrollPage(-n) },
-				{ key: 'KeyN', help: 'n', about: 'Next match', run: (n) => stepMatch(n) },
-				{ key: 'KeyN', shift: true, help: 'N', about: 'Previous match', run: (n) => stepMatch(-n) },
-				{ key: 'Slash', help: '/', about: 'Search the stops', run: () => openLine('search') },
-				{ key: 'Semicolon', shift: true, help: ':', about: 'Run a command', run: () => openLine('command') },
+				{ key: 'Semicolon', shift: true, help: ':', about: 'Run a command', run: () => openLine() },
 				{ key: 'KeyF', help: 'f', about: 'Hint: activate', run: () => openHints(false) },
 				{ key: 'KeyF', shift: true, help: 'F', about: 'Hint: go into', run: () => openHints(true) },
 				{ key: 'Slash', shift: true, help: '?', about: 'This help', run: () => openHelp() },
@@ -1320,18 +1663,20 @@
 				{ key: 'KeyR', help: 'r', about: 'Re-read the page', run: () => { stale = true; refresh(true); paint(); flash('re-read') } },
 				{ key: 'BracketLeft', help: '[', about: 'Previous pane', run: () => stepPane(-1) },
 				{ key: 'BracketRight', help: ']', about: 'Next pane', run: () => stepPane(1) },
-				{ key: 'Tab', help: 'tab', about: 'Next stop', run: (n) => moveStops(n) },
-				{ key: 'Tab', shift: true, help: 'shift-tab', about: 'Previous stop', run: (n) => moveStops(-n) },
+				{ key: 'Tab', help: 'tab', about: 'Next stop with a control on it', run: (n) => moveStops(n, 'control') },
+				{ key: 'Tab', shift: true, help: 'shift-tab', about: 'Previous stop with a control on it', run: (n) => moveStops(-n, 'control') },
 				{ key: 'KeyO', control: true, help: 'ctrl-o', about: 'Back in the jump list', run: () => stepJump(-1) },
 				{ key: 'KeyI', control: true, help: 'ctrl-i', about: 'Forward in the jump list', run: () => stepJump(1) },
 				{ prefix: 'KeyG', help: 'g', about: 'Go to…' },
-				{ prefix: 'KeyG', key: 'KeyG', help: 'gg', about: 'First stop', run: () => goTo(0, true) },
+				{ prefix: 'KeyG', key: 'KeyG', help: 'gg', about: 'First stop of what is being read', run: () => goToEnd('first') },
+				{ prefix: 'KeyG', key: 'KeyC', help: 'gc', about: 'Read the messages', run: () => { setFocus('content'); flash('the messages') } },
+				{ prefix: 'KeyG', key: 'KeyV', help: 'gv', about: 'Read the shell\'s controls', run: () => { setFocus('control'); flash('the controls') } },
 				{ prefix: 'KeyG', key: 'KeyI', help: 'gi', about: 'Insert at the composer', run: () => insertAtComposer() },
 				{ prefix: 'KeyG', key: 'KeyN', help: 'gn', about: 'New session', run: () => runShell('session.new', VIM_NEW_SESSION) },
 				{ prefix: 'KeyG', key: 'KeyS', help: 'gs', about: 'Settings', run: () => runShell('settings.open', VIM_SETTINGS) },
 				{ prefix: 'KeyG', key: 'KeyB', help: 'gb', about: 'Toggle the sidebar', run: () => runShell('sidebar.left.toggle') },
 				{ prefix: 'KeyG', key: 'KeyR', shift: true, help: 'gR', about: 'Toggle the right pane', run: () => runShell('sidebar.right.toggle') },
-				{ prefix: 'KeyG', key: 'KeyD', help: 'gd', about: 'The session list', run: () => goToPane(0) },
+				{ prefix: 'KeyG', key: 'KeyD', help: 'gd', about: 'The sidebar', run: () => goToPane(0) },
 				{ prefix: 'KeyG', key: 'KeyM', help: 'gm', about: 'The conversation', run: () => goToPane(1) },
 				{ prefix: 'KeyG', key: 'KeyR', help: 'gr', about: 'The right pane', run: () => goToPane(2) },
 				{ prefix: 'KeyG', key: 'KeyY', help: 'gy', about: 'Yank the conversation', run: () => yankConversation() },
@@ -1411,17 +1756,26 @@
 				if (event.code === 'Escape' && !event.ctrlKey) { setMode('normal'); return true }
 				if (event.code === 'KeyV' && !event.ctrlKey && !event.shiftKey) { setMode('normal'); return true }
 				if (event.code === 'KeyY' && !event.ctrlKey && !event.shiftKey) {
-					const from = Math.min(anchor, index)
-					const to = Math.max(anchor, index)
-					writeClipboard(stops.slice(from, to + 1).map((stop) => textOf(stop.el, VIM_YANK)).join('\n\n'), 'selection')
+					// A stop with nothing to say adds nothing — not even the blank line
+					// between two others, which is what a stop whose text is empty would
+					// otherwise leave in the middle of what was copied.
+					const parts = runBetween(Math.min(anchor, index), Math.max(anchor, index))
+						.map((stop) => textOf(stop.el, VIM_YANK))
+						.filter((text) => text !== '')
+					writeClipboard(parts.join('\n\n'), 'selection')
+					// The yank is what the selection was for: the mode ends with it, the
+					// marks go, and the next key moves again rather than extending a
+					// selection that has already been copied. The cursor stays where it is,
+					// which is where vim leaves it.
+					setMode('normal')
 					return true
 				}
-				if (event.code === 'KeyG' && event.shiftKey) { goTo(stops.length - 1); paintMarks(); return true }
+				if (event.code === 'KeyG' && event.shiftKey) { goToEnd('last'); paintMarks(); return true }
 				return false
 			}
 
 			/**
-			 * One key while a line is open: HINT takes a label, `:` and `/` take
+			 * One key while a line is open: HINT takes a label and `:` takes
 			 * text, and the editing keys work in both.
 			 * @param event - the keydown.
 			 * @returns whether the layer took the key.
@@ -1446,7 +1800,6 @@
 						return true
 					}
 				}
-				if (mode === 'search' && event.code === 'Enter') { commitLine(); return true }
 				const char = printable(event)
 				if (char === null) return false
 				typed += char
@@ -1489,6 +1842,21 @@
 			}
 
 			/**
+			 * The codes of a modifier pressed on its own. A modifier carries no
+			 * action and no row in the table, and a hand reaches for one between the
+			 * two keys of every sequence that needs it — so it is dropped ahead of
+			 * the dispatcher rather than handed to it. Handed over, it matched no
+			 * row and took the pending prefix with it, which is why `gR` — the
+			 * table's only two-key binding that needs Shift, and a row the help panel
+			 * prints — could never fire: `g`, then Shift, then `R` is the one order
+			 * in which the sequence was cleared before the second key arrived.
+			 */
+			const VIM_MODIFIERS = new Set([
+				'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight',
+				'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
+			])
+
+			/**
 			 * The one listener. It runs in the capture phase, ahead of the shell's
 			 * own adapter and ahead of the app's handlers, and it only consumes a key
 			 * when the mode says the layer owns the keyboard.
@@ -1498,6 +1866,9 @@
 				if (!live) return
 				if (event.isTrusted === false) return
 				if (event.defaultPrevented) return
+				// A modifier's own keydown is not a key: it is read off the keys that
+				// carry it, and the ones that arrive alone are the glue between them.
+				if (VIM_MODIFIERS.has(event.code)) return
 				if (event.metaKey) return
 				const target = event.composedPath?.()[0] ?? event.target
 				const element = target instanceof Element ? target : null
@@ -1512,10 +1883,14 @@
 				// A chord aimed at a field the shell focused is the field's, not the
 				// layer's: normal mode owns bare keys, not the editing chords.
 				if (event.ctrlKey && element !== null && element.closest?.(VIM_EDITABLE) !== null) return
+				// A command line waiting in the composer keeps the key that runs it. The
+				// layer hands Enter back rather than consuming it, which is the only way
+				// the shell's own listener gets to see the key at all.
+				if (event.code === 'Enter' && commandLineWaiting()) return
 				// A note belongs to the key that raised it; the next one retires it,
 				// so the line falls back to saying where the cursor is.
 				const noted = clearNote()
-				const consumed = mode === 'command' || mode === 'search' || mode === 'hint'
+				const consumed = mode === 'command' || mode === 'hint'
 					? keyText(event)
 					: mode === 'help' ? keyHelp(event) : keyCommand(event)
 				if (consumed) {

@@ -16,8 +16,15 @@
 		const EYE_SPLIT = 15.46
 		const EYE_W = 0.186
 		const EYE_H = 0.412
-		/** Rest orientation; the pointer aims the head around it. */
-		const REST_GAZE = { yaw: 28.49, pitch: 28.62, roll: -13 }
+		/**
+		 * The rest pose's tilt. bloub's rest pose is yaw 28.49°, pitch 28.62°,
+		 * roll −13°; its two angles are the `botRestYaw`/`botRestPitch` knobs,
+		 * whose defaults are that same measurement — so a reader can leave the
+		 * eyes where the reference has them, or pull them to 0 and let the
+		 * pointer swing them evenly either way around the mark's own centre.
+		 * The tilt has no second value in the reference, so it stays a constant.
+		 */
+		const REST_ROLL = -13
 
 		/** Ball radius in user units, and the half canvas that keeps a margin. */
 		const BALL = 100

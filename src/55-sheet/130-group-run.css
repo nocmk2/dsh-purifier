@@ -1,0 +1,82 @@
+/* A Workspace group with live work inside: the glyph on its own row goes lit
+   and breathes, which is the one place that state can stand — a folded group
+   renders none of its Session rows, so the running glow, the orb and the dot
+   are all unmounted with them.
+
+   The mark is written by the group-run script (src/35-group-run.js), which is
+   the only thing that can know: it reads the shell's own Session list rather
+   than this document, because a folded group has no rows left to read. Every
+   rule below is scoped to that mark, so a group without live work is untouched
+   and the row keeps the shell's own glyph, chevron and hover behaviour.
+
+   The light is the running glow's, one level up and smaller: the same accent,
+   the same breath, a soft halo behind the glyph. It rides the slot's ::before,
+   which is generated before the glyph, so the halo sits under the icon instead
+   of washing over it. The _folder local name is declared by three packages, so
+   it is only ever named behind the row that owns it here.
+
+   The glowEnabled switch takes the halo and the swing, and keeps the colour:
+   a running group is still a glyph in the activity accent, which says the state
+   on its own, where the halo was only ever how it moved. */
+
+html [class*='_projectRow'][data-purifier-running] :is(
+  [class*='_folder'],
+  [class*='_chevron']
+) {
+  position: relative;
+  /* The lit value, and the one a viewer who asked for reduced motion keeps: a
+     glyph in the activity accent, which still says "running" on its own. */
+  color: var(--dsw-alias-state-business-primary, #4176e6);
+}
+
+html [class*='_projectRow'][data-purifier-running] :is(
+  [class*='_folder'],
+  [class*='_chevron']
+)::before {
+  content: ${glowLight()};
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  /* A circle inscribed in the box, dying out before its edge: the light is
+     round around a glyph the slot centres, and a stop at the edge would read as
+     a soft square behind it. */
+  background: radial-gradient(
+    circle closest-side,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 80%, transparent),
+    transparent 74%
+  );
+  filter: blur(4px);
+  /* The still value is the row glow's own resting value — 0.22, which that sheet
+     holds just under its midpoint of 0.24 — so the two lights read as the same
+     light at their resting opacity. This halo's own ends are 0.14 and 0.34, so
+     0.22 is its midpoint too, and the number is written out rather than mixed so
+     the three lights can be read against each other at a glance. */
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+/* The halo borrows the running row's keyframes outright — one light, drawn at
+   two sizes — while the glyph itself only leans with them: a 16px icon that
+   swings as far as a whole row does reads as a flicker, not as a pulse. */
+@media (prefers-reduced-motion: no-preference) {
+  html [class*='_projectRow'][data-purifier-running] :is(
+    [class*='_folder'],
+    [class*='_chevron']
+  ) {
+    animation: dsh-purifier-group-breathe ${TUNING.glowBreath}s ease-in-out ${glowCycles()};
+  }
+
+  html [class*='_projectRow'][data-purifier-running] :is(
+    [class*='_folder'],
+    [class*='_chevron']
+  )::before {
+    animation: dsh-purifier-breathe ${TUNING.glowBreath}s ease-in-out infinite;
+  }
+}
+
+/* The glyph's own swing, narrow on purpose: the halo carries the pulse, and the
+   icon is what the eye lands on — it stays legible at every point of the cycle. */
+@keyframes dsh-purifier-group-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}

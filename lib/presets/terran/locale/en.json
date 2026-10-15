@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Purifier core · Terran",
+    "description": "The graph core: contract-aware nodes joined by explicit dependency edges."
+  }
+}

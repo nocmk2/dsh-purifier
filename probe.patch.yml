@@ -1,0 +1,15 @@
+# The core probe, as an overlay rather than a shipped row.
+#
+# `lib/core.js` mounts here and only here: the probe is a question ("can this
+# checkout register a real tool in a booted host?"), and a question does not
+# belong in every profile that installs the bundle. A probe run applies this
+# file with `--patch`:
+#
+#   dsh purifier-probe --patch ./probe.patch.yml "call core_probe"
+#
+# The specifier is a subpath of this package, so it resolves wherever the
+# bundle is linked — no second package, no second `link:` entry.
+- insert:
+    - id: purifier-core-probe
+      name: dsh-purifier/probe
+      config: {}

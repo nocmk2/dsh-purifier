@@ -1,0 +1,621 @@
+/* The mini rail: the collapsed sidebar narrowed to the brand mark's own box,
+   with one character under each glyph where the shell unmounts the label.
+
+   Everything here is scoped by the data-purifier-rail stage attribute the rail's
+   own script writes (src/25-rail.js) and only while the column is collapsed:
+   mini is the state these rules dress, and the shell's other two — the expanded
+   sidebar, the fully hidden column — never carry it, so every rule below is
+   inert outside the rail. The width is the knob, and the row box stays the
+   brand mark's own 24px at the default and grows with the knob up to the 36px
+   the shell's own rail draws, so the column keeps its icons centred and its
+   glyphs stepping with the box.
+
+   The character is the shell's own accessible name, shortened by that same
+   script and written onto the control as the data-purifier-mark attribute;
+   attr() draws it, and the attribute is also what scopes the rule, so a control
+   the shell gives no name to carries no empty caption box. */
+
+/* The rail's own box. The shipped rail spends 10px a side around 36px controls;
+   this one spends what the knob leaves around the mark's 24px, which is 4px a
+   side at the default. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_root'][class*='_collapsed'] {
+  padding: 18px calc((${railWidth()}px - ${railBox()}px) / 2) 6px;
+}
+
+/* Brand row: the mark is the widest control the rail keeps, so it is what the
+   row is measured by, and the row no longer needs the shipped 36px. Its own
+   8px a side belong to a 60px row that no longer exists: left in place they
+   would clip the toggle's box and hand it a hit area half a row tall. Off
+   macOS this row is the rail's first: it is where the shell puts the toggle. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_logoRow'] {
+  height: ${railRow()}px;
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_logoRow'] button {
+  width: ${railBox()}px;
+  height: ${railBox()}px;
+  border-radius: var(--dsw-radius-sm);
+}
+
+/* macOS keeps that toggle in the window strip instead, and the strip is measured
+   for the 56px rail: it cancels the column's inline padding with its own
+   negative margins, keeps a 12px inset and holds a 36px box, which in a 32px
+   column lands the brand mark on the window's own buttons — the traffic lights
+   sit at (16, 18). So the strip becomes the rail's first row here, centred on
+   the row grid like every other control, and the column starts below the
+   window-chrome band. The 58px is exactly where the expanded brand mark sits
+   (52px strip − 12px tuck + 8px row padding, the 24px identity centred in the
+   60px row), so collapsing never shifts the mark vertically. The empty logo row
+   that follows gives up the row it keeps for the expanded brand. */
+html[data-platform='darwin'][data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_root'][class*='_collapsed'] {
+  padding-top: 58px;
+}
+
+html[data-platform='darwin'][data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_topStrip'] {
+  height: ${railBox()}px;
+  margin: 0 0 12px;
+  padding: 0;
+  position: relative;
+  justify-content: center;
+}
+
+html[data-platform='darwin'][data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_topStrip'] button {
+  width: ${railBox()}px;
+  height: ${railBox()}px;
+  border-radius: var(--dsw-radius-sm);
+}
+
+html[data-platform='darwin'][data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_logoRow'] {
+  height: 0;
+  margin: 0;
+}
+
+/* The window buttons macOS keeps in that band are wider than the rail: they sit
+   at (16, 18), 20px apart and 12px across, so the third one ends at 68px, which
+   the rail reaches only past its widest setting. The panel's ground — the edge
+   the column's transparent band gives up — therefore runs between them: the red
+   and the yellow light on the material, the green entirely on the panel, with
+   the seam the window's own buttons sit across. So the head of the rail wears
+   that ground itself: the same bg-base token the centre column paints, on the
+   column's own background, from the frame's corner down over the row the
+   window's controls stand in — the lights' 12px circles open at 18px and the
+   seat the frame mounts them beside is 28px from 11px down, so 40px is that
+   row — and then handed back to the material over the 18px under it, so the
+   ground is whole again on the line the rail's head opens at. Nothing else is
+   under it: the panel to its right paints the same token from its own edge, so
+   what the buttons stand on is one surface across the seam, and the ground
+   below the buttons is drawn rather than cut — a band that simply stopped on
+   that line is what this replaces, and a rail sawn off at the top is what it
+   looked like. */
+html[data-platform='darwin'][data-purifier-rail='mini'] body [class*='_sidebarCol'],
+html[data-platform='darwin'][data-purifier-rail='mini'] body[data-ds-dark-theme] [class*='_sidebarCol'] {
+  background: linear-gradient(to bottom, var(--dsw-alias-bg-base) 0, var(--dsw-alias-bg-base) 40px, transparent 58px);
+}
+
+/* The rail's head is the bot's box, and the rows under it are the shell's
+   chrome: a column of glyphs running from the mark down reads as one list, and
+   the mark is not one of its entries. So the two are parted here the way the
+   directory is parted from the rows above it — a hairline standing in the air
+   between them — and that air is the head's own bottom margin, half of it above
+   the line and half below, so the icons open on a gap the head writes and no
+   row under it has to move for one. The head is the window strip on macOS,
+   which is where that platform keeps the collapse toggle, and the logo row
+   everywhere else, where the toggle is a row of its own; the empty brand row
+   macOS leaves under the strip is measured to nothing by the rule above, so one
+   margin carries the seam either way. The shell's own rail leaves its empty
+   brand row standing here — 36px and a 12px margin, all of it between the strip
+   and the first control — and the rules above take that away; this is the part
+   of it worth keeping. */
+html:not([data-platform='darwin']):not([data-windows-titlebar])[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_logoRow'] {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+html[data-platform='darwin'][data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_topStrip']::before,
+html:not([data-platform='darwin']):not([data-windows-titlebar])[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_logoRow']::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 12px;
+  height: 1px;
+  border-radius: 1px;
+  background: var(--dsw-alias-border-l3);
+  transform: translate(-50%, 50%);
+}
+
+/* The head is the mark, and hovering it does not turn it into a button. The
+   shipped rail swaps the mark for the panel glyph on hover and hands the cell
+   the icon button's own hover face, which in a 32px column is a button drawn on
+   the bot's face; the tooltip the same toggle carries comes with it, and its
+   label is written for a column the shell believes is gone. The cell is the
+   mark's here and nothing else — the button a reader clicks stands in the
+   window's chrome, on the seat the frame mounts once the column is gone, which
+   is the same box the expanded toggle is drawn in (the seat's own sheet) — so
+   hover takes neither the glyph, nor the face, nor the bubble that would stand
+   beside them. The cell takes no pointer at all while the rail stands, and the
+   script takes it out of the tab order with the same reasoning; the shell's
+   accessible name and focus ring are left where they are. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_toggle']:hover {
+  background: 0 0;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_toggle']:hover [class*='_panelIcon'] {
+  display: none;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_toggle']:hover [class*='_railMark'] {
+  display: inline-flex;
+}
+
+/* The bubble is the tooltip's, and it mounts beside its anchor rather than
+   inside it — the shell's Tooltip clones the control and renders the bubble as
+   the next node — so it is reached as the head's own sibling, by the role it
+   publishes, which is the one name of it that is not a CSS module hash. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_toggle'] ~ [role='tooltip'] {
+  display: none;
+}
+
+/* Every other row is the same stack: the shell's glyph over one character.
+   Nothing here holds a label any more, so the box is a caption's height rather
+   than a button's. Margins stay out of this rule on purpose: it names five
+   different rows, so anything written here would outrank the rhythm each one
+   writes for itself. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] :is(
+  button[class*='_panelRow'],
+  button[class*='_newSession'],
+  [class*='_regionArea'] button,
+  [class*='_triggerRow'] button,
+  [class*='_footArea'] button
+) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: ${railBox()}px;
+  height: ${railRow()}px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--dsw-radius-sm);
+}
+
+/* The glyphs keep the shell's own 16px step — the size every wide row draws —
+   so the character under them is the only thing the rail adds. A panel row
+   nests its glyph in its own span (the slot's cell), so the span's child is
+   named too: the shell sizes that svg 18 for the rail, and 16 is what the row
+   box above it is measured for. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] :is(
+  button[class*='_panelRow'],
+  button[class*='_newSession'],
+  [class*='_regionArea'] button,
+  [class*='_triggerRow'] button,
+  [class*='_footArea'] button
+) > svg,
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] :is(
+  button[class*='_panelRow'],
+  [class*='_regionArea'] button,
+  [class*='_triggerRow'] button,
+  [class*='_footArea'] button
+) > span > svg,
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_newSessionContent'] > svg {
+  width: ${railGlyph()}px;
+  height: ${railGlyph()}px;
+}
+
+/* Panel rows: the shipped rail keeps 12px between them, which a box one caption
+   tall does not need. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_panelList'] {
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+/* New Session: the bar's own content column, on the stack's rhythm. The mask
+   the glyph rides is a flex item that grows in the row's direction — in a
+   column that is a zero height — so it is pinned to its content here. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] button[class*='_newSession'] {
+  margin: 0 0 6px;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_newSessionContent'] {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: ${railBox()}px;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_newSessionLabelMask'] {
+  flex: none;
+  width: ${railBox()}px;
+}
+
+/* The browsing region's two rail rows: the add control and the search control,
+   inside rows the shell measured for its own 36px rail. The header gives up its
+   inset so the row is centred on the same column as the rows above it. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_regionArea'] [class*='_sectionHeader'] {
+  height: ${railRow()}px;
+  padding-left: 0;
+  margin-bottom: 4px;
+  justify-content: center;
+  gap: 0;
+  overflow: visible;
+}
+
+/* The rail's own search row is a 36px box with a 12px tail in the shipped
+   rail; here it is the same row as everything above it, and the region's own
+   rhythm is the only space under it. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_regionArea'] [class*='_search']:has(> [class*='_searchButton']) {
+  width: ${railBox()}px;
+  height: ${railRow()}px;
+  margin: 0 0 6px;
+  overflow: visible;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_regionArea'] [class*='_headerActions'] {
+  max-width: none;
+  overflow: visible;
+}
+
+/* The foot: whatever has been seated there, stacked. The shell seats the account
+   alone, but the footer-action slot is where they sit and every seat is a control the
+   column has to hold: seats have been written that pin the row's direction and
+   the action wrappers to contents with an important weight, which spreads them across
+   one line and leaves the outermost hanging off the column's edge. A 32px column
+   has room for one control per line, so the direction is asserted at the same
+   weight and each seat is measured like every other row. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_footArea'] {
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 2px !important;
+  overflow: visible;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_footerActions'],
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_settingsArea'] {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_footArea'] button {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: ${railBox()}px !important;
+  height: ${railRow()}px !important;
+  min-height: 0 !important;
+  overflow: visible;
+  /* A rail row is not a button: a seat that brings no chrome of its own would
+     otherwise draw the platform's, which is a filled, bordered box the width of
+     a rail row. The seat's own mark keeps its own fill — only the control does
+     not — and the hover below is the rail's, so every seat answers the pointer
+     the way every other row does. */
+  background: 0 0 !important;
+  border: 0 !important;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_footArea'] button:hover {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+}
+
+/* A seat's own glyph, wherever it nests it — the shell's 18px rail step, the
+   inline size a seat gives its own mark, and the box that mark rides. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_footArea'] button svg {
+  width: ${railGlyph()}px !important;
+  height: ${railGlyph()}px !important;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_footArea'] button [class*='mark'] {
+  width: ${railGlyph()}px !important;
+  height: ${railGlyph()}px !important;
+}
+
+/* And whatever boxes that mark rides. A seat draws its mark in a circle of its
+   own — 36px, which is the size of a row the rail does not have — and a wrapper
+   taller than its row pushes the character below the mark out of the stack. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_footArea'] button :is(span, div):has(svg) {
+  width: ${railGlyph()}px !important;
+  height: ${railGlyph()}px !important;
+}
+
+/* The foot's own account seat keeps the row box, and its avatar comes down from
+   the 24px the wide row draws to the step every other glyph uses. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_triggerRow'] {
+  width: ${railBox()}px;
+  margin: 0;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_triggerRow'] button > span,
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_triggerRow'] button > svg {
+  width: ${railGlyph()}px;
+  height: ${railGlyph()}px;
+}
+
+/* The character itself: the shell's own ink for a caption, under a glyph that
+   rides the primary one. Every control the mark pass named is here, a footer
+   seat included whatever it names itself with — an aria-label is a name too, and
+   requiring a title as well is how a seat that carries one but not the other
+   keeps its glyph and loses its word. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] :is(
+  button[class*='_panelRow'],
+  button[class*='_newSession'],
+  [class*='_regionArea'] button,
+  [class*='_triggerRow'] button,
+  [class*='_footArea'] button
+)[data-purifier-mark]::after {
+  content: attr(data-purifier-mark);
+  flex: none;
+  font-size: ${railCaption()}px;
+  font-weight: 500;
+  line-height: ${railLine()}px;
+  letter-spacing: 0;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The track the rail and the hidden column share moves between two widths, and
+   so does the shell's own collapse — but the shell stamps its animating
+   attribute for its own toggles only, and the second stop is not one of them.
+   This is that stamp: the same curve, for the length of the move. The frame is
+   reached through the column it carries, because its own local name is declared
+   by seven other packages too. */
+html[data-purifier-rail] [class*='_frame']:has(> [class*='_sidebarCol'])[data-purifier-easing]:not([data-dragging]) {
+  transition: grid-template-columns var(--ds-transition-duration-slow, 200ms) var(--ds-ease-in-out, ease-in-out);
+}
+
+/* The shipped rail entry slides in from the frozen wide content's right edge —
+   49px, most of which is outside a 32px column. The same fade, from the rail's
+   own edge. */
+@keyframes purifier-rail-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_railIn'] :is(
+  [class*='_iconButton'],
+  button[class*='_newSession'],
+  [class*='_panelList'],
+  [class*='_regionArea']
+) {
+  animation-name: purifier-rail-in;
+}
+
+/* The rail's own directory: the Session list the shell keeps out of the rail.
+    Rail state renders the browsing region's two controls and nothing else, so
+    the column collapses to a column of glyphs over a hole the height of the
+    window. The list belongs in that hole — it is what a reader collapses the
+    sidebar *to* reach — and it is drawn here rather than composed into the
+    region because the region's children are React's.
+
+    A tile is one Session: the character its title starts with, in the box the
+    rail's own rows use — the open one filled, and the one with live work lit
+    from within (below). The list is placed over the region's own list
+    area and scrolls inside it (src/25-rail.js), so the placement is a translate
+    and never a reflow of the shell's own column. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-list {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-list::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-tile {
+  position: relative;
+  /* A tile is a stacking context of its own, so the light a running one is lit
+     by can take a layer under the character and over the tile's own fills: the
+     pointer's, the open Session's. Without this a negative layer would fall
+     behind whatever the sidebar is drawn on — and the sidebar's ground is the
+     window. */
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: ${railBox()}px;
+  height: ${railBox()}px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: 0 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: inherit;
+  font-size: ${railTile()}px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-tile:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The seam the directory opens on. The rows above it are the shell's own
+   chrome and these are Sessions: without a hairline between them a column of
+   characters reads as one list, and the reader cannot tell where the controls
+   stop. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-list::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 1px;
+  margin: 4px 0 2px;
+  border-radius: 1px;
+  background: var(--dsw-alias-border-l3);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[aria-current] {
+  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover));
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+/* A running Session is a tile that is lit, and it is lit in the shell's own ink
+   rather than in the accent. The accent is what a *row* says running in, and a
+   row has a title, a folder and a width to say it across; the rail is a column
+   of characters in one ink, and a hue arriving in the middle of it reads as a
+   second colour in a list that has only one. So the light here is
+   label-primary — the ink the character beside it is drawn in — filled under
+   the glyph at a low alpha and brightest along the tile's top edge, the way a
+   lit key is. It is light without being a colour.
+
+   What it replaces was a ring measured off the glyph: at a Han character's own
+   width the two nearly met, so the mark read as a letter hemmed in by a circle
+   rather than as a state, and a circle turning in a column of still characters
+   is the loudest thing in the rail — the one spinner this bundle had left, in
+   the panel whose whole point is that nothing here is a control panel. A fill
+   has no edge to collide with, and the tile is the one box in the rail that is
+   carrying nothing else.
+
+   The light takes the layer the tile's isolation opens for it, so it settles
+   over the tile's fills and under the character, and it takes neither layout
+   space nor the pointer. The character stays in the shell's primary ink, which
+   is what the light is made of: the tile says the Session is working, and the
+   ink says the same thing at full strength. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running] {
+  color: var(--dsw-alias-label-primary);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-image: linear-gradient(
+    180deg,
+    var(--dsw-alias-label-primary),
+    color-mix(in srgb, var(--dsw-alias-label-primary) 64%, transparent)
+  );
+  /* The still value: the breath's own midpoint, so a viewer who asked for
+     reduced motion sees the same light the animation spends its time near. */
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+/* The tile breathes on the running glow's own cycle, but not across its whole
+   swing. A fill that opened down to the glow's 0.14 would pass through the very
+   light the *open* Session wears — interactive-bg-active is 0.14 of white on
+   the dark ground and 0.10 of ink on the light one — so the tile would read as
+   the wrong state for a third of every breath. The light holds one stop higher,
+   0.22 to 0.34, and the two states never meet.
+
+   The glowEnabled switch is read as the breath's own count, so what it takes
+   from this tile is the movement and not the light: with the switch off the fill
+   holds at the still value above — the state a collapsed rail can say in no
+   other way. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running]::after {
+    animation: dsh-purifier-rail-breathe ${TUNING.glowBreath}s ease-in-out ${glowCycles()};
+  }
+}
+
+@keyframes dsh-purifier-rail-breathe {
+  0%, 100% { opacity: 0.22; }
+  50% { opacity: 0.34; }
+}
+
+/* The card a tile shows when the pointer rests on it: everything one character
+   cannot say — the whole title, whether the Session is running, how long ago it
+   last moved and the folder it lives in. It stands beside the rail rather than
+   over it, and it never takes the pointer: the card is shown while the pointer
+   is on the tile, so a card the pointer could enter would take that hover off
+   the tile that raised it. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 13;
+  box-sizing: border-box;
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  width: max-content;
+  max-width: 264px;
+  padding: 7px 10px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-base));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  pointer-events: none;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card > p {
+  margin: 0;
+}
+
+/* The title is the one line that can be long, so it wraps to three and then
+   stops rather than growing a card the height of the window. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card-meta,
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card-where {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The state dot is the shell's own running cue, the one the expanded list hangs
+   off a running row — so a card that carries it says what the ring around the
+   character says, in words and in colour both. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card[data-purifier-state='running'] .dsh-purifier-rail-card-meta::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-state-business-primary);
+  vertical-align: 1px;
+}
+
+/* The rail's right edge is its own handle: the shell hides the sidebar's while
+   the column is collapsed, and the width a reader drags out to is the knob. The
+   column carries the cursor and its controls keep theirs. */
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] {
+  cursor: col-resize;
+}
+
+html[data-purifier-rail='mini'] [class*='_sidebarCol'] button {
+  cursor: pointer;
+}
+
+/* While the rail owns a drag the track follows the pointer with no transition
+   at all: the easing stamp is for the moves *between* stops. */
+html[data-purifier-rail] [class*='_frame']:has(> [class*='_sidebarCol'])[data-purifier-dragging] {
+  transition: none;
+}

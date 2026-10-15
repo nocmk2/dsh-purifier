@@ -1,0 +1,69 @@
+/* The side conversation's line: where /side says that this Session is a side
+   conversation and how to leave it, and where a /side that did not happen says
+   why. It is not a bubble: it wears the shell's own quiet type, and the only
+   surface it ever has is the row it stands in — the composer dock, beside the
+   turn stats, exactly like the vim layer's status line. A blank Session renders
+   no dock, and there the line parks in the frame's bottom-right corner as the
+   same quiet text. */
+.dsh-purifier-side,
+.dsh-purifier-side * {
+  box-sizing: border-box;
+}
+
+/* The seat the shell's composer dock renders: one item of that row, and nothing
+   of its own. It is a gesture while it is the side conversation's own line, and
+   a sentence while it is a refusal. */
+.dsh-purifier-side {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(64vw, 720px);
+  color: var(--dsw-alias-label-tertiary, #8a8a8a);
+  font-family: var(--dsw-font-family, inherit);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  cursor: default;
+}
+
+/* Leaving is a gesture, so it reads as one — and only the line that has
+   somewhere to go does. */
+.dsh-purifier-side[data-return='true'] {
+  cursor: pointer;
+}
+
+.dsh-purifier-side[data-return='true']:hover {
+  color: var(--dsw-alias-label-secondary, #cfd3d6);
+}
+
+/* A refusal is said, read, and gone: it is the one thing here that is ever
+   wider than the row, so it clips rather than pushing the stats aside. */
+.dsh-purifier-side-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The line's home until the shell renders a dock to hold it. This bundle's own
+   element, ahead of the shell's root like the other overlays, taking no pointer
+   events and painting nothing when it has nothing to say. */
+.dsh-purifier-side-fallback {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  z-index: 2147482000;
+  max-width: min(62vw, 760px);
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary, #8a8a8a);
+  font-family: var(--dsw-font-family, inherit);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dsh-purifier-side-fallback:empty {
+  display: none;
+}

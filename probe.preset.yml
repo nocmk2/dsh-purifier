@@ -1,0 +1,51 @@
+# The preset half of the core probe.
+#
+# The shipped presets live in the web-app layer, which an exploratory headless
+# profile does not carry, so this overlay supplies the registry and one preset
+# of its own — then mounts the same `dsh-purifier/core` row inside that preset's
+# tree, which is the shape the core engine will ship in:
+#
+#   dsh purifier-probe --patch ./probe.patch.yml --patch ./probe.preset.yml "..."
+#
+# Two questions are answered by the two report files the rows write:
+# `-core-probe-row.json` proves a preset's child row can name a subpath of a
+# linked bundle, provide a service into the preset's own realm, and reach the
+# host-plane services an engine drives; the preset's own activation audit
+# proves the composition holds together without a leaked service.
+#
+# The engine's worker path needs no rows here: a base profile already mounts the
+# subagent service, its in-process driver, and the `spawn` provider in the host
+# plane — the first cut of this file declared them and the boot refused the
+# duplicates. A preset consumes that plane; it does not provide it.
+- insert:
+    - id: probe-agent-preset-registry
+      name: '@deepseek-ai/dsh-agent-preset-registry'
+      config:
+        default: core-probe
+
+    - id: preset-core-probe
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: core-probe
+        name: Core probe mode
+        description: A probe preset that mounts the purifier core row inside an isolated group.
+        order: 9
+        plugins:
+          - id: engine
+            name: cordis:group
+            group: true
+            # A service a preset provides must live in its own realm: the
+            # registry's activation audit rejects a mount that leaks one into
+            # the host realm. The key must be the service name — `purifierCore`
+            # is what `lib/core.js` provides. This is the group shape the engine
+            # will use.
+            isolate:
+              purifierCore: true
+            config:
+              - id: core-probe-row
+                name: dsh-purifier/probe
+              - id: probe-subagent-tool
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent

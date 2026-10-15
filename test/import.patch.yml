@@ -1,0 +1,52 @@
+# The import probe's composition.
+#
+# Two things have to be true before an import can be asked about anywhere but
+# in the profile it would really write to: the Sessions it creates must land in
+# a scratch root rather than the one this profile uses, and the workspace
+# registry that files them must keep its own storage beside it. Both roots come
+# from the environment, so a test run points the whole composition at a
+# temporary directory and the machine's own history is never touched.
+#
+# The preset registry is here for the same reason the core probe supplies one:
+# the three modes this bundle declares are composed by the web-app layer, which
+# a headless profile does not carry, so without a registry of its own the boot
+# ends with three entries waiting for a service that never arrives. The preset
+# below is the composition an imported session resolves to: an imported session
+# records no preset of its own, which is what makes it run under the profile's
+# default.
+#
+#   node import.probe.mjs
+- id: session-persistence-jsonl
+  name: '@deepseek-ai/dsh-session-persistence-jsonl'
+  config:
+    root: !!js process.env.DSH_PURIFIER_IMPORT_SESSIONS
+
+- id: storage-json
+  name: '@deepseek-ai/dsh-storage-json'
+  config:
+    root: !!js process.env.DSH_PURIFIER_IMPORT_STORAGES
+
+- insert:
+    # The registry the import files a written session under. The web bundle
+    # mounts it in a full profile; a headless one has to say so.
+    - id: import-probe-workspace
+      name: '@deepseek-ai/dsh-workspace'
+
+    - id: import-probe-preset-registry
+      name: '@deepseek-ai/dsh-agent-preset-registry'
+      config:
+        default: import-probe
+
+    - id: preset-import-probe
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: import-probe
+        name: Import probe mode
+        description: The preset an imported session resolves to in this probe profile.
+        order: 9
+        plugins:
+          - id: import-probe-tool
+            name: '@deepseek-ai/dsh-tool-todo'
+
+    - id: import-probe-row
+      name: dsh-purifier/import-probe

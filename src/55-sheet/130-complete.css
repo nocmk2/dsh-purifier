@@ -1,0 +1,53 @@
+/* The completion ghost: the model's continuation of the draft, drawn after the
+   caret in the shell's own caption token, with the key that takes it after that.
+   The occupant places it by script — the line the caret ends on, or the start of
+   the line below when that line has no room — so the box carries no flow of its
+   own and never takes a line of the card's layout. */
+
+.dsh-purifier-complete {
+	position: absolute;
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	/* Above the editable, which is static and paints its own text first, and
+	   below the shell's menus, which claim z-index 100 inside this same slot. */
+	z-index: 1;
+	max-width: 100%;
+	white-space: pre;
+	/* A ghost is a promise, not a selection: it takes no pointer and no drag. */
+	pointer-events: none;
+	user-select: none;
+	color: var(--dsw-alias-label-caption);
+}
+
+/* One line, clipped by the room the caret's line has left. The ellipsis is the
+   browser's: the script sets the cap, and a flex item with its own overflow is
+   what lets the key stay at the end of what is drawn rather than of what was
+   sent. */
+.dsh-purifier-complete-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: pre;
+	/* The caret keeps its own pixel: the ghost starts in the next cell. */
+	padding-left: 1px;
+}
+
+/* The key that takes the continuation, in the composer's own small-chip dress. */
+.dsh-purifier-complete-key {
+	flex: none;
+	padding: 0 4px;
+	border-radius: var(--dsw-radius-xs);
+	background: var(--dsw-alias-interactive-bg-hover);
+	color: var(--dsw-alias-label-secondary);
+	font-family: var(--dsw-font-family);
+	font-size: 11px;
+	line-height: 16px;
+	cursor: pointer;
+	/* The one part of the ghost the pointer may reach. */
+	pointer-events: auto;
+}
+
+.dsh-purifier-complete-key:hover {
+	background: var(--dsw-alias-interactive-bg-active);
+}

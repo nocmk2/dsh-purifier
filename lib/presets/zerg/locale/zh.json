@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "净化核心 · Zerg",
+    "description": "集群核心：独立分片同时开跑，每片一个全新的 worker 上下文。"
+  }
+}

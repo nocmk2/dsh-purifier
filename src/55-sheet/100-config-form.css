@@ -1,46 +1,204 @@
-/* The bundle's own configuration form on the Plugins page. It borrows the
-   shell's tokens rather than a palette of its own, so the fields read as part
-   of the page in either theme; the class names are this bundle's, not the
-   shell's, because every element here is ours. */
+/* The bundle's own configuration form on the Plugins page.
+ *
+ * It borrows the shell's tokens rather than a palette of its own, so the form
+ * reads as part of the page in either theme, and it borrows the shell's own
+ * settings idiom for the parts a reader compares against Settings: a card per
+ * group of fields, a label over its control, one quiet sentence under it, and
+ * the same switch, the same segmented track and the same hairline focus ring
+ * the shipped controls draw. Every class name here is this bundle's, because
+ * every element here is ours.
+ *
+ * The form is one column of sections; inside a section the fields flow into as
+ * many columns as the page has room for, which is what keeps twenty-one knobs
+ * readable on a wide page without turning into three hundred pixels of scroll
+ * on a narrow one. */
 .${CONFIG_CLASS} {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-width: 640px;
+  gap: 18px;
+  max-width: 880px;
+  font-family: var(--dsw-font-family);
+  color: var(--dsw-alias-label-primary);
 }
 
-.${CONFIG_CLASS}-grid {
+/* ------------------------------------------------------------- a section */
+
+.${CONFIG_CLASS}-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.${CONFIG_CLASS}-groupHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.${CONFIG_CLASS}-groupTitle {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.${CONFIG_CLASS}-groupNote {
+  margin: 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.${CONFIG_CLASS}-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(248px, 1fr));
+  gap: 10px;
 }
 
+/* --------------------------------------------------------------- a field */
+
+/* One knob: what it is called, the control it is set with, and what moving it
+   does. The card is the shell's own settings card, down to the half-pixel
+   stroke, so a field sits on the page the way a Settings card does. */
 .${CONFIG_CLASS}-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 10px 12px 11px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.${CONFIG_CLASS}-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
 .${CONFIG_CLASS}-label {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.${CONFIG_CLASS}-row {
+/* What the value is counted in, beside the name: "弧度/秒" is shorter than the
+   sentence it saves, and it is read at the same glance as the label. */
+.${CONFIG_CLASS}-unit {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-interactive-bg-hover);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The right-hand marks: the value has left the shipped default, and the one
+   control that puts it back. Nothing is drawn while the value is the shipped
+   one, so the row is quiet until it has something to say. */
+.${CONFIG_CLASS}-marks {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.${CONFIG_CLASS}-changed {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.${CONFIG_CLASS}-changed::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 4px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: currentColor;
+  vertical-align: 1px;
+}
+
+.${CONFIG_CLASS}-reset {
+  appearance: none;
+  border: 0;
+  padding: 0 2px;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.${CONFIG_CLASS}-reset:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  text-decoration: underline;
+}
+
+.${CONFIG_CLASS}-reset:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.${CONFIG_CLASS}-reset:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+  border-radius: var(--dsw-radius-xs);
+}
+
+/* The sentence: one line about the screen, never about the schema. It clamps
+   to two lines so twenty-one of them stay a form rather than an essay. */
+.${CONFIG_CLASS}-hint {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* -------------------------------------------------------------- a slider */
+
+.${CONFIG_CLASS}-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 /* The slider is where the value is felt, the box beside it is where the same
-   value is typed. The filled part of the track is painted from the value itself:
-   the percentage arrives as a custom property, so nothing here knows a range. */
+   value is typed. The filled part of the track is painted from the value
+   itself: the percentage arrives as a custom property, so nothing here knows a
+   range. */
 .${CONFIG_CLASS}-range {
   flex: 1 1 auto;
   min-width: 0;
-  height: 32px;
+  height: 20px;
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
@@ -49,8 +207,8 @@
 }
 
 .${CONFIG_CLASS}-range::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 3px;
+  height: 4px;
+  border-radius: 2px;
   background: linear-gradient(
     to right,
     var(--dsw-alias-state-business-primary) var(--dsh-purifier-fill, 0%),
@@ -64,14 +222,20 @@
   box-sizing: border-box;
   width: 14px;
   height: 14px;
-  margin-top: -4px;
+  margin-top: -5px;
   border: 0;
   border-radius: 50%;
+  corner-shape: round;
   /* The handle takes the accent and keeps a ring of the surface it sits on, so
      it reads as a handle in either theme: against the filled part of the track,
      against the unfilled part, and on a page that is light or dark. */
   background: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1, #ffffff), 0 1px 2px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--dsw-alias-settings-card-fill, #ffffff), 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 120ms var(--ds-ease-in-out, ease);
+}
+
+.${CONFIG_CLASS}-range:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.12);
 }
 
 .${CONFIG_CLASS}-range:focus-visible {
@@ -80,7 +244,7 @@
 
 .${CONFIG_CLASS}-range:focus-visible::-webkit-slider-thumb {
   box-shadow:
-    0 0 0 2px var(--dsw-alias-bg-layer-1, #ffffff),
+    0 0 0 2px var(--dsw-alias-settings-card-fill, #ffffff),
     0 0 0 5px color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, transparent);
 }
 
@@ -89,18 +253,27 @@
   cursor: default;
 }
 
+/* The value box and the unit it is counted in, as one object: a box with a
+   suffix reads as a measurement, a box alone reads as a number. */
+.${CONFIG_CLASS}-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
 .${CONFIG_CLASS}-input {
   box-sizing: border-box;
-  flex: 0 0 78px;
-  width: 78px;
-  height: 32px;
-  padding: 0 10px;
+  width: 58px;
+  height: 26px;
+  padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-3);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
@@ -113,3 +286,232 @@
   opacity: 0.55;
 }
 
+.${CONFIG_CLASS}-suffix {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- a switch */
+
+/* The shell's own switch, to the pixel: a 36x20 capsule, a 16px thumb that
+   slides, and the state read off the checked attribute so the shape and the
+   state assistive technology hears can never disagree. */
+.${CONFIG_CLASS}-switch {
+  box-sizing: border-box;
+  position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-border-l3);
+  cursor: pointer;
+  transition: background 120ms var(--ds-ease-in-out, ease);
+}
+
+.${CONFIG_CLASS}-switch[aria-checked='true'] {
+  background: var(--dsw-alias-brand-primary);
+}
+
+.${CONFIG_CLASS}-switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.${CONFIG_CLASS}-switch:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.${CONFIG_CLASS}-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-switch-thumb);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 120ms var(--ds-ease-in-out, ease);
+}
+
+.${CONFIG_CLASS}-switch[aria-checked='true'] .${CONFIG_CLASS}-thumb {
+  transform: translateX(16px);
+}
+
+/* ------------------------------------------------------------ a segmented */
+
+/* A value with named stops. The track is the same translucent fill a hover
+   state uses, and the one raised part is the glider under the chosen segment:
+   it is placed arithmetically from the segment count and index, so nothing here
+   measures the DOM. */
+.${CONFIG_CLASS}-segments {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.${CONFIG_CLASS}-glider {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc((100% - 6px - 2px * (var(--dsh-purifier-segments) - 1)) / var(--dsh-purifier-segments));
+  height: calc(100% - 6px);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+  transform: translateX(calc(var(--dsh-purifier-segment) * (100% + 2px)));
+  transition: transform 160ms var(--ds-ease-in-out, ease);
+  pointer-events: none;
+}
+
+.${CONFIG_CLASS}-segment {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: color 120ms var(--ds-ease-in-out, ease);
+}
+
+.${CONFIG_CLASS}-segment:hover:not(:disabled),
+.${CONFIG_CLASS}-segment[aria-checked='true'] {
+  color: var(--dsw-alias-label-primary);
+}
+
+.${CONFIG_CLASS}-segment:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.${CONFIG_CLASS}-segment:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+/* The option drawn rather than described: the bar, the block and the
+   underscore are the three shapes the knob picks between, at the size the knob
+   itself sets. */
+.${CONFIG_CLASS}-glyph {
+  flex: 0 0 auto;
+  display: block;
+  width: 7px;
+  height: 14px;
+  background: var(--dsw-alias-label-primary);
+}
+
+.${CONFIG_CLASS}-glyph[data-shape='bar'] {
+  width: 2px;
+  border-radius: 1px;
+}
+
+.${CONFIG_CLASS}-glyph[data-shape='block'] {
+  width: 7px;
+  border-radius: 1px;
+  opacity: 0.85;
+}
+
+.${CONFIG_CLASS}-glyph[data-shape='underscore'] {
+  height: 2px;
+  margin-top: 10px;
+  border-radius: 1px;
+}
+
+/* --------------------------------------------------------------- actions */
+
+.${CONFIG_CLASS}-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.${CONFIG_CLASS}-button {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-md);
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  transition: background 120ms var(--ds-ease-in-out, ease);
+}
+
+.${CONFIG_CLASS}-button:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.${CONFIG_CLASS}-save {
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-layer-3);
+}
+
+.${CONFIG_CLASS}-save:hover:not(:disabled) {
+  background: var(--dsw-alias-label-primary);
+  opacity: 0.88;
+}
+
+.${CONFIG_CLASS}-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.${CONFIG_CLASS}-button:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+.${CONFIG_CLASS}-note {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The one sentence about the form itself: every edit is already on screen, and
+   Save writes rather than applies. It is the question the button raises. */
+.${CONFIG_CLASS}-live {
+  margin: -8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .${CONFIG_CLASS}-range::-webkit-slider-thumb,
+  .${CONFIG_CLASS}-switch,
+  .${CONFIG_CLASS}-thumb,
+  .${CONFIG_CLASS}-glider,
+  .${CONFIG_CLASS}-segment,
+  .${CONFIG_CLASS}-button {
+    transition: none;
+  }
+}
