@@ -35,6 +35,7 @@
 			cmdTimeoutMs: 20000,
 			cmdMaxChars: 8000,
 			viewRail: 1,
+			notifyEnabled: 1,
 			importEnabled: 1,
 			importMaxMessages: 60,
 		}
@@ -83,6 +84,7 @@
 			cmdTimeoutMs: [1000, 120000],
 			cmdMaxChars: [500, 60000],
 			viewRail: [0, 2],
+			notifyEnabled: [0, 1],
 			importEnabled: [0, 1],
 			importMaxMessages: [4, 400],
 		}
@@ -138,6 +140,7 @@
 			cmdTimeoutMs: 'Deadline for one ! command, in milliseconds; the command is stopped when it is reached, and the console says so',
 			cmdMaxChars: 'Longest output one ! command may show, in characters per stream; the console says when the knob cut it',
 			viewRail: 'Where the session head’s view switcher stands: 0 leaves it in the shell’s own second row, 1 hangs it as a rail on the conversation column’s leading edge, 2 the same rail on its trailing edge',
+			notifyEnabled: 'System notifications while this window is not in front: a Session that finished, or one waiting on an approval or a question; click one to open its Session; 1 on, 0 off',
 			importEnabled: 'The import panel at the foot of this bundle’s configuration page: read a session another coding agent kept on this machine and open it here as a Session of this harness; 1 shows the panel, 0 takes it away',
 			importMaxMessages: 'How many of the newest messages one import carries, oldest first; a long conversation is cut at its own tail rather than refused',
 		}

@@ -72,6 +72,11 @@
 				zh: { title: '会话头部', note: '会话顶部这一行，以及它带的视图切换。' },
 			},
 			{
+				id: 'notify',
+				en: { title: 'Notifications', note: 'A Session that finishes, or stops to wait for you, while this window is not in front.' },
+				zh: { title: '系统通知', note: '窗口不在前台时，会话跑完了、或者停下来等你，就发一条系统通知。' },
+			},
+			{
 				id: 'import',
 				en: { title: 'Import', note: 'Other coding agents on this machine, and how much of a conversation an import carries over.' },
 				zh: { title: '导入', note: '本机其他编程 agent 的会话，以及一次导入带过来多少内容。' },
@@ -117,6 +122,7 @@
 			{ key: 'cmdTimeoutMs', group: 'command', control: 'slider', step: 1000 },
 			{ key: 'cmdMaxChars', group: 'command', control: 'slider', step: 500 },
 			{ key: 'viewRail', group: 'head', control: 'segments', options: ['head', 'left', 'right'] },
+			{ key: 'notifyEnabled', group: 'notify', control: 'switch' },
 			{ key: 'importEnabled', group: 'import', control: 'switch' },
 			{ key: 'importMaxMessages', group: 'import', control: 'slider', step: 1 },
 		]
@@ -161,6 +167,7 @@
 				cmdTimeoutMs: { label: 'Deadline', unit: 'ms', hint: 'How long a command may run before it is stopped; a build wants more.' },
 				cmdMaxChars: { label: 'Output kept', unit: 'chars', hint: 'How much of each stream the console keeps; past this it is cut.' },
 				viewRail: { label: 'View switcher', unit: '', hint: 'Where the two view tabs stand: in the head’s own second row, or on their end at either edge of the conversation column.' },
+				notifyEnabled: { label: 'Notify when away', unit: '', hint: 'On: with this window behind another, a finished task, an approval or a question raises a system notification; click it to go back. Off: nothing is raised.' },
 				importEnabled: { label: 'Show the import panel', unit: '', hint: 'On: the panel lists what the other coding agents here kept, and opens one of their sessions as a Session of this harness. Off: no panel.' },
 				importMaxMessages: { label: 'Messages carried', unit: 'msg', hint: 'How much of a conversation an import brings over, counted back from its newest message.' },
 			},
@@ -194,6 +201,7 @@
 				cmdTimeoutMs: { label: '超时', unit: '毫秒', hint: '一条命令最多跑多久，超时就被停掉。跑构建或测试要调大；超时了控制台会说明。' },
 				cmdMaxChars: { label: '输出上限', unit: '字', hint: '每一路输出最多留多少字，超出的部分会被截掉，控制台底部会写明。' },
 				viewRail: { label: '视图切换', unit: '', hint: '两个视图标签站在哪里：留在 head 自己的第二行，或者竖排到会话列的左缘／右缘。' },
+				notifyEnabled: { label: '离开时通知', unit: '', hint: '开：窗口不在前台时，任务完成、等待审批或提问都会弹一条系统通知，点一下回到那个会话。关：什么都不弹。' },
 				importEnabled: { label: '显示导入面板', unit: '', hint: '开：面板列出本机其他 agent 留下的会话，点一下就在这里打开。关：不显示面板。' },
 				importMaxMessages: { label: '带入消息条数', unit: '条', hint: '一次导入带过来多少条消息，从最新的一条往回数。带得多上下文更完整，第一轮回答也更贵。' },
 			},

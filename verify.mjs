@@ -784,6 +784,22 @@ async function checkBrowserHalf() {
 		subscribe: (listener) => { subscribers.push(listener); return () => { subscribers.splice(subscribers.indexOf(listener), 1) } },
 		mutate: (ops, revision) => { writes.push({ ops, revision }); return Promise.resolve(true) },
 	}
+	/** The shell's Session status — `uiSession.sessionStatus`, the map its
+	 * sidebar draws the running dot and the pending badge from — as a store the
+	 * notice checks move: replace the map, then call every listener. */
+	const status = { snapshot: new Map(), listeners: [] }
+	const uiSessionFace = {
+		sessionStatus: {
+			getSnapshot: () => status.snapshot,
+			subscribe: (listener) => {
+				status.listeners.push(listener)
+				return () => {
+					const at = status.listeners.indexOf(listener)
+					if (at >= 0) status.listeners.splice(at, 1)
+				}
+			},
+		},
+	}
 	/** The shell's locale face: the overlay waits for it and follows its snapshot. */
 	const localeListeners = []
 	const localeFace = {
@@ -821,7 +837,8 @@ async function checkBrowserHalf() {
 					: name === 'uiWorkspace' ? workspaceFace
 						: name === 'commandUi' ? commandUi
 							: name === 'inputTriggers' ? inputTriggers
-								: name === 'locale' ? localeFace : undefined),
+								: name === 'uiSession' ? uiSessionFace
+									: name === 'locale' ? localeFace : undefined),
 		slots: {
 			inject: (key, callback) => { claimed.push({ key, registration: callback() }); return () => { released.push(key) } },
 			register: (options, occupant) => ({ options, occupant }),
@@ -843,7 +860,7 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the vim layer, the caret, the side conversation, the command line, the mode marks and the orb painter', installed.length === 11, installed.map(e => e.label).join(', '))
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the side conversation, the command line, the mode marks and the orb painter', installed.length === 12, installed.map(e => e.label).join(', '))
 	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats and the composer overlays',
 		claimed.length === 6 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.composer.dock,conversation.input.overlay',
 		claimed.map(claim => claim.key).join(', '))
@@ -930,6 +947,7 @@ async function checkBrowserHalf() {
 	checkRail(runtime, run, installed.find(entry => entry.label === 'purifier: sidebar rail'),
 		{ projected, subscribers, serve, tasks: sources.sessions, registry: sources.workspaces, workspace: { selection, opened } }, installed, layout)
 	checkGroupRun(runtime, run, installed.find(entry => entry.label === 'purifier: running groups'), installed, serve, sources)
+	checkNotices(runtime, { run, serve, installed, status, sources, opened, projected, subscribers, locale: localeFace })
 	await checkCompletion(runtime, claimed[3].registration.occupant, { projected, subscribers })
 	await checkCommand(runtime, run, installed, commandSeat?.registration?.occupant, { projected, subscribers })
 	await checkSide(runtime, installed.find(entry => entry.label === 'purifier: side conversation').callback, sideSeat.registration.occupant,
@@ -1765,6 +1783,140 @@ function checkGroupRun(runtime, run, effect, installed, serve, sources) {
  * at runtime compares it with the declaration it translates.
  * @returns one entry per mode: the id, the English pair and the Chinese pair.
  */
+/**
+ * Assert the notices: a top-level Session that stops running, or starts
+ * waiting on the reader, raises one system notification while the window is
+ * not in front, and a click on it opens that Session through the shell's own
+ * navigation.
+ *
+ * The state is the shell's — the Session status map its sidebar reads — so the
+ * checks move that map the way the shell does and read back what the platform
+ * was asked to show. What is pinned beside the two transitions is everything
+ * that must stay quiet: the first snapshot, a reader who is looking, a
+ * subagent finishing, an interaction already announced, and the switch.
+ * @param runtime - the stubbed page.
+ * @param deps - the effect runner, the services' stores and the knob projection.
+ */
+function checkNotices(runtime, deps) {
+	const { run, serve, installed, status, sources, opened, projected, subscribers, locale } = deps
+	const effect = installed.find(entry => entry.label === 'purifier: notices')
+	check('the notices install as an effect of their own', effect !== undefined, installed.map(entry => entry.label).join(', '))
+	if (effect === undefined) return
+	const window = runtime.window
+	const document = runtime.document
+	/** What the platform was asked to show, and what became of each. */
+	const raised = []
+	let permission = 'granted'
+	const asked = []
+	class StubNotice {
+		constructor(title, options) {
+			this.title = title
+			this.options = options
+			this.closed = false
+			raised.push(this)
+		}
+		close() { this.closed = true; this.onclose?.() }
+		static get permission() { return permission }
+		static requestPermission() { asked.push(permission); return Promise.resolve('granted') }
+	}
+	window.Notification = StubNotice
+	let focused = true
+	document.hasFocus = () => focused
+	const focuses = []
+	window.focus = () => { focuses.push('focus') }
+
+	const list = (rows, ids = Object.keys(rows).filter(id => rows[id].origin !== 'subagent')) => {
+		sources.sessions.snapshot = { ids, byId: rows, projectionsBySession: {} }
+	}
+	const move = (entries) => {
+		status.snapshot = new Map(entries)
+		for (const listener of [...status.listeners]) listener()
+	}
+	list({
+		s1: { id: 's1', displayTitle: 'Refactor the parser', running: true },
+		s2: { id: 's2', displayTitle: 'Fix the flaky test', running: false },
+		c1: { id: 'c1', displayTitle: 'worker', running: true, origin: 'subagent', parentId: 's1' },
+	})
+	const before = status.listeners.length
+	const dispose = run(effect)
+	serve()
+	check('the notices follow the shell\'s Session status once it is served', status.listeners.length === before + 1, `${before} -> ${status.listeners.length}`)
+
+	const approval = { kind: 'approval', toolName: 'bash', key: 'approval:1' }
+	move([['s1', { running: true }], ['s2', { running: false }], ['c1', { running: true }]])
+	check('the first snapshot is a baseline, not news', raised.length === 0, `${raised.length} raised`)
+
+	move([['s1', { running: false }], ['s2', { running: false }], ['c1', { running: true }]])
+	check('a reader who is looking is not interrupted', raised.length === 0, `${raised.length} raised`)
+
+	focused = false
+	move([['s1', { running: true }], ['s2', { running: false }], ['c1', { running: true }]])
+	move([['s1', { running: false }], ['s2', { running: false }], ['c1', { running: true }]])
+	check('a Session that stops running while the window is behind raises one notice, titled with its name',
+		raised.length === 1 && raised[0].title === 'Refactor the parser' && raised[0].options.body === 'Finished — your turn',
+		JSON.stringify(raised.map(notice => [notice.title, notice.options.body])))
+	check('each Session\'s notice carries its own tag, so a newer one replaces the last', raised[0]?.options.tag === 'dsh-purifier:s1', String(raised[0]?.options.tag))
+
+	move([['s1', { running: false }], ['s2', { running: true, pendingInteraction: approval }], ['c1', { running: false }]])
+	check('a Session that starts waiting on an approval says so, and names the tool',
+		raised.length === 2 && raised[1].title === 'Fix the flaky test' && raised[1].options.body === 'Waiting for you to approve bash',
+		JSON.stringify(raised.map(notice => [notice.title, notice.options.body])))
+	check('a subagent finishing is a step of the task, not news', raised.every(notice => notice.title !== 'worker'), raised.map(notice => notice.title).join(', '))
+
+	move([['s1', { running: false }], ['s2', { running: true, pendingInteraction: approval }], ['c1', { running: false }]])
+	check('an interaction already announced is not announced again', raised.length === 2, `${raised.length} raised`)
+	move([['s1', { running: false }], ['s2', { running: false, pendingInteraction: approval }], ['c1', { running: false }]])
+	check('a Session that stops because it is waiting is the wait, not a finish', raised.length === 2, `${raised.length} raised`)
+
+	move([['s1', { running: false }], ['s2', { running: true, pendingInteraction: { kind: 'question', key: 'q:1' } }], ['c1', { running: false }]])
+	check('the next interaction in the same Session is news again, in its own words',
+		raised.length === 3 && raised[2].options.body === 'Has a question for you', String(raised[2]?.options.body))
+
+	const clicked = raised[1]
+	const openedBefore = opened.length
+	clicked.onclick?.()
+	check('a click brings the window forward and opens the Session through the shell\'s navigation',
+		focuses.length === 1 && opened.length === openedBefore + 1 && opened.at(-1) === 's2' && clicked.closed === true,
+		`${focuses.length} focus / ${JSON.stringify(opened.slice(openedBefore))} / closed ${clicked.closed}`)
+
+	window.emit('focus', {})
+	check('the window coming back takes every notice it raised down', raised.every(notice => notice.closed), raised.map(notice => notice.closed).join(', '))
+
+	locale.set('zh')
+	move([['s1', { running: true }], ['s2', { running: false }], ['c1', { running: false }]])
+	move([['s1', { running: false }], ['s2', { running: false }], ['c1', { running: false }]])
+	check('a notice is said in the shell\'s language', raised.at(-1)?.options.body === '已完成，轮到你了', String(raised.at(-1)?.options.body))
+	locale.set('en')
+
+	const project = (values) => {
+		projected.value = { ...(projected.value ?? {}), ...values }
+		for (const listener of [...subscribers]) listener()
+	}
+	project({ notifyEnabled: 0 })
+	const offAt = raised.length
+	move([['s1', { running: true }], ['s2', { running: false }], ['c1', { running: false }]])
+	move([['s1', { running: false }], ['s2', { running: false }], ['c1', { running: false }]])
+	check('the switch off raises nothing', raised.length === offAt, `${raised.length - offAt} raised`)
+	project({ notifyEnabled: 1 })
+
+	permission = 'default'
+	move([['s1', { running: true }], ['s2', { running: false }], ['c1', { running: false }]])
+	move([['s1', { running: false }], ['s2', { running: false }], ['c1', { running: false }]])
+	check('an undecided permission is asked for once, at the moment a notice is due', asked.length === 1, `${asked.length} ask(s)`)
+	permission = 'denied'
+	const deniedAt = raised.length
+	move([['s1', { running: true }], ['s2', { running: false }], ['c1', { running: false }]])
+	move([['s1', { running: false }], ['s2', { running: false }], ['c1', { running: false }]])
+	check('a refused permission is final: nothing is shown and nothing is asked again', raised.length === deniedAt && asked.length === 1, `${raised.length - deniedAt} raised / ${asked.length} ask(s)`)
+	permission = 'granted'
+
+	dispose()
+	check('unmounting drops the window watch', (runtime.windowListeners().focus ?? 0) === 0, JSON.stringify(runtime.windowListeners()))
+	focused = true
+	delete window.Notification
+	delete document.hasFocus
+}
+
 function readModeCopy() {
 	const source = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
 	const table = /const MODE_COPY = \[([\s\S]*?)\n\t\t\]/.exec(source)

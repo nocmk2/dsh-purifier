@@ -332,7 +332,7 @@ const projectedFields = await view.$$eval('.dsh-purifier-config-field', (nodes) 
 check('every knob the drive projects is a field the form drew',
 	Object.keys(PROJECTION).every((key) => projectedFields.includes(key)),
 	`${Object.keys(PROJECTION).length} projected, missing: ${Object.keys(PROJECTION).filter((key) => !projectedFields.includes(key)).join(', ')}`)
-check('the form drew one field per knob', await count('.dsh-purifier-config-field') === 31, String(await count('.dsh-purifier-config-field')))
+check('the form drew one field per knob', await count('.dsh-purifier-config-field') === 32, String(await count('.dsh-purifier-config-field')))
 check('the fields are cards with the shell\'s own settings surface',
 	await view.$eval('.dsh-purifier-config-field', (node) => {
 		const style = getComputedStyle(node)
@@ -344,7 +344,7 @@ check('the fields are cards with the shell\'s own settings surface',
 		return `${style.borderTopWidth} ${style.borderTopStyle} / ${style.borderTopLeftRadius} / ${style.backgroundColor}`
 	}))
 check('the sections are drawn with their own copy',
-	await view.$$eval('.dsh-purifier-config-groupTitle', nodes => nodes.map(node => node.textContent).join(' / ')) === '光球与光晕 / 机器人视线 / 侧边栏图标栏 / 输入光标 / Vim 键位 / 输入补全 / 侧会话 / 命令行 / 会话头部 / 导入',
+	await view.$$eval('.dsh-purifier-config-groupTitle', nodes => nodes.map(node => node.textContent).join(' / ')) === '光球与光晕 / 机器人视线 / 侧边栏图标栏 / 输入光标 / Vim 键位 / 输入补全 / 侧会话 / 命令行 / 会话头部 / 系统通知 / 导入',
 	String(await view.$$eval('.dsh-purifier-config-groupTitle', nodes => nodes.map(node => node.textContent).join(' / '))))
 check('the switch is the shell\'s own capsule',
 	await view.$eval('.dsh-purifier-config-switch', (node) => {

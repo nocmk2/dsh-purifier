@@ -82,6 +82,10 @@
         # shell's own second row, 1 hangs it as a rail on the conversation
         # column's leading edge, 2 the same rail on its trailing edge.
         viewRail: 1
+        # System notifications while this window is not in front: a Session
+        # that finished, or one waiting on an approval or a question. A click
+        # opens the Session; 0 raises nothing.
+        notifyEnabled: 1
         # The import panel at the foot of this bundle's configuration page:
         # read a session another coding agent kept on this machine and open it
         # here as a Session of this harness; 0 takes the panel away.

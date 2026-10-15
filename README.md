@@ -61,6 +61,12 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   what stays, so its leading glyph takes the accent and breathes on the same
   cycle — read from the shell's Session list rather than from the page, which no
   longer holds the answer. See [The group above it](#the-group-above-it).
+- **A notice when you are away.** A task handed to the agent is a task its
+  reader walked away from, and everything above is drawn on a page nobody is
+  looking at. While the window is not in front, a Session that finishes, or one
+  that stops to wait on an approval or a question, raises one system
+  notification titled with its name; a click brings the window back to that
+  Session. See [The notices](#the-notices).
 - **An activity orb instead of a spinner.** The ring that marks that row is
   replaced by a turning sphere of particles, drawn on a canvas over it.
 - **A phone glyph instead of the mobile-device row.** `dsh-plugin-mobile-gateway`
@@ -249,6 +255,59 @@ by other packages too (a conversation's folder chip, every disclosure chevron in
 the shell), so both are named only inside the marked row; and the chevron is
 dressed beside the folder because hover swaps one for the other — the light
 should not leave with the glyph it was drawn on.
+
+## The notices
+
+Everything this bundle draws about running work — the row's light, the group's
+glyph, the rail's tile — is drawn on the page, and a page is only read while it
+is in front. The moment that matters most is the one where it is not: a task
+handed to the agent is a task its reader walked away from, and an agent that
+stops on an approval or a question is waiting on someone who is not looking.
+
+**What raises one.** Two transitions, and only while the reader is somewhere
+else — the page hidden, or the window holding it not the one with the focus:
+
+- a Session that **stops running** says `Finished — your turn`;
+- a Session that **starts waiting on the reader** says what for: an approval
+  (`Waiting for you to approve bash` when the request names its tool), a
+  question, or a plan put up for review — the three pending-interaction domains
+  the shell itself registers, plus a sentence for any domain this build does not
+  know.
+
+A wait outranks a finish, because it is what the reader has to act on: a Session
+that stops running *because* it is waiting on an approval is a Session waiting on
+an approval. An interaction is news once, and the next one is a new object and
+news again, which is what a run of approvals is. The notice is titled with the
+Session's own name in the list — the label the reader will look for when the
+window comes back — and tagged per Session, so a newer one replaces the last
+rather than stacking. Its sentence is in the shell's language.
+
+**Where the state comes from.** `uiSession.sessionStatus` — the map the
+sidebar draws the running dot, the pending badge and the unread mark from — so
+nothing here decides what "running" or "waiting" means. Only top-level Sessions
+speak, the ids the Session list names: a subagent or one of the core engine's
+workers finishing is a step of the task, not its end, and a run that fans out to
+eight workers is one notice rather than nine. The first snapshot is a baseline,
+not news: a page that opens onto a Session already waiting has its reader
+looking at it.
+
+**What a click does.** It brings the window forward and opens the Session
+through the shell's own navigation — the call a session row makes — and takes
+the notice down. The window coming back takes down every notice the page raised:
+they were for a reader who was away. A reader looking at another Session in the
+same window is not away, and gets nothing — the shell's own unread mark is on
+the row beside them.
+
+**Permission.** In the desktop app a notice is shown at once. A page whose
+permission is still undecided asks the moment the first notice is due, once; a
+refusal is final, and nothing here asks again or falls back to anything louder.
+`notifyEnabled` is the switch.
+
+`verify.mjs` moves the status map the way the shell does and reads back what the
+platform was asked to show: the baseline, the finish and the wait, the tool
+named, the subagent kept quiet, the interaction not announced twice, the click
+and its navigation, the window coming back, the language, the switch, and the
+permission asked once and taken as final.
 
 ## The running loader
 
@@ -1613,7 +1672,7 @@ what `src/` assembles to, and `src/` is what gets edited.
   - `28-view-rail.js` — the view switcher's stage: the one attribute the
     `viewRail` knob writes, which is what tells the stylesheet which of its three
     heads to draw.
-- `30-bot.js`, `35-group-run.js`, `40-vim.js`, `45-caret.js`,
+- `30-bot.js`, `35-group-run.js`, `36-notify.js`, `40-vim.js`, `45-caret.js`,
     `45-complete.js`, `47-side.js`, `48-cmd.js`, `65-mode-copy.js`,
     `66-mode-mark.js`, `70-config-form.js`, `71-import-panel.js`,
     `80-loader-orb.js` — one feature each.
@@ -2272,7 +2331,7 @@ the working directory afterwards holds whatever the workers claim to have done.
 
 ## Knobs
 
-Thirty-one values are configurable, plus the wordmark; nothing else needs
+Thirty-two values are configurable, plus the wordmark; nothing else needs
 editing. They live in the host half's `Config` and reach the browser through the
 settings projection, so the same fields are editable three ways, in this order
 of precedence:
@@ -2327,6 +2386,7 @@ trip, and its own three declarations are compared instead.
 | `cmdTimeoutMs` | 20000 | 1000–120000 | Deadline for one `!` command; the command is stopped when it passes, and the console says so |
 | `cmdMaxChars` | 8000 | 500–60000 | How much of each stream the console keeps, in characters; past this it is cut and the console says so |
 | `viewRail` | 1 | 0–2 | Where the session's view switcher stands: 0 in the head's own second row, 1 a rail on the conversation column's leading edge, 2 the same rail on its trailing edge |
+| `notifyEnabled` | 1 | 0–1 | System notifications while the window is not in front: a Session that finished, or one waiting on an approval or a question. A click opens the Session; 0 raises nothing |
 | `importEnabled` | 1 | 0–1 | The import panel at the foot of the configuration page: 1 lists what the other coding agents on this machine kept, 0 takes the panel away |
 | `importMaxMessages` | 60 | 4–400 | How many of the newest messages one import carries, oldest first; a long conversation is cut at its own tail rather than refused |
 | `logoText` | `PURIFIER` | 32 characters | The wordmark beside the sidebar's mark — the one string field, edited in place on the sidebar rather than in this form |
@@ -2340,9 +2400,9 @@ gaze in the same frame, with nothing waiting on the host.
 
 ![The configuration form, in the light reading](docs/form-light.png)
 
-The page is ten sections — the orb and its glow, the bot's gaze, the sidebar
+The page is eleven sections — the orb and its glow, the bot's gaze, the sidebar
 rail, the caret, Vim, the completion, the side conversation, the command line,
-the session head and the import — in the order the host half declares its fields,
+the session head, the notifications and the import — in the order the host half declares its fields,
 so grouping never reorders a knob. Each section carries a one-line note
 saying what its knobs are about, and each knob is a card: its name, what its
 value is counted in, the control, and one sentence about what moving it does to
@@ -2352,7 +2412,7 @@ The control is chosen from the range the host declares rather than from taste:
 
 | Range | Control | Knobs |
 |---|---|---|
-| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `importEnabled` |
+| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `notifyEnabled`, `importEnabled` |
 | a few named stops | a segmented control, each stop named and — for the caret — drawn | `railMarks`, `caretStyle`, `viewRail` |
 | anything else | a slider, with a box beside it for a typed value | the other twenty |
 
@@ -2364,7 +2424,7 @@ step the slider takes and held at the bound the field declares.
 
 A knob that has left the value this bundle ships says `已改` beside its name and
 offers `恢复`: one knob back to its shipped value, without touching the other
-thirty. Thirty-one knobs is a form where "which of these did I move?" is a
+thirty-one. Thirty-two knobs is a form where "which of these did I move?" is a
 question worth answering without a reload.
 
 `logoText` is not in this form: the form is the numeric knobs' editor, and the
