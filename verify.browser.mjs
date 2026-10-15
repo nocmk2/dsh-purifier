@@ -1904,8 +1904,26 @@ try {
 	// The fixture plays the shell — it renders the occupant the overlay slot
 	// would, answers the fetch itself — and reads the ghost, the chip and the
 	// insertion back.
-	await tab.evaluate(() => document.querySelector('[data-composer-input]').focus())
-	await tab.keyboard.press('End')
+	//
+	// The line is written here rather than assumed: the sections above leave
+	// their own text in the field — a typed word, and the paragraph the vim
+	// layer's selection was made in — and End only reaches the end of the line
+	// the caret is on. A caret with a paragraph after it is not at the end of
+	// the draft, which is a gate the completion keeps, so it would never ask.
+	await tab.evaluate(() => {
+		const composer = document.querySelector('[data-composer-input]')
+		composer.blur()
+		composer.innerHTML = '<p>hello there</p>'
+		composer.focus()
+		const text = composer.querySelector('p').firstChild
+		const range = document.createRange()
+		range.setStart(text, text.length)
+		range.collapse(true)
+		const selection = window.getSelection()
+		selection.removeAllRanges()
+		selection.addRange(range)
+		document.dispatchEvent(new Event('selectionchange'))
+	})
 	await project({ completeDelayMs: 150 })
 	const ghost = await tab.evaluate(async () => {
 		const claim = window.__claims.find(entry => entry.key === 'conversation.input.overlay')
