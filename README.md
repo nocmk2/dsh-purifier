@@ -138,10 +138,12 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
 - **A command line of your own.** A draft whose first character is `!` is not a
   message: it runs in the Session's own workspace — through the composition's own
   shell executor, on the same trust fence as the rest of this bundle's routes —
-  and its output is drawn in a console above the composer, with the exit code,
-  the working directory and both streams. The model never sees it. `↑`/`↓` walk
-  what has been run, Escape leaves the line, and the corner's send button runs it
-  rather than sending it, so a marked line can never reach the model by accident.
+  and its output is drawn in a console above the composer as the command writes
+  it, with the exit code, the working directory and both streams. The model never
+  sees it unless the reader hands a settled run over: one control puts it into
+  the draft, fenced, for the reader to ask about and send. `↑`/`↓` walk what has
+  been run, Escape leaves the line, and the corner's send button runs it rather
+  than sending it, so a marked line can never reach the model by accident.
   See [The command line](#the-command-line).
 - **A conversation imported from another agent.** The foot of this bundle's
   configuration page carries a panel that reads what the *other* coding agents on
@@ -1093,7 +1095,7 @@ it is not text in the editor, for the reason the completion ghost is not: the
 composer is a Lexical `contenteditable`, and a bundle that wrote into that DOM
 would be writing into a reconciler's projection.
 
-**The console.** A run is answered above the composer, in the composer card's own
+**The console.** A run is answered above the composer, as it runs, in the composer card's own
 floating overlay — the slot the shell declares for entries that belong to the
 card without being part of its flow — anchored by its foot so a long output grows
 into the conversation instead of pushing the card down, and capped to a share of
@@ -1132,24 +1134,56 @@ line a press on it runs the line instead of sending it, so a pointer cannot hand
 the model a `!` line by accident. One command runs at a time: while one is out,
 the console says so and Enter leaves the next line alone.
 
-**What it deliberately does not do.** It does not stream: a command that runs for
-a minute shows nothing until it settles, which is what the terminal pane is for.
-It does not feed stdin, so anything interactive waits for the deadline and is
-stopped by it. It is not the model's shell and never becomes part of the session
-log — a private shell is the whole of the idea — and it is not a second way to
-send a message: a marked line has no path to the model left.
+**The stream.** The run is asked for as a stream, and the host half answers one
+JSON value per line: the output as the command writes it, then — as the last
+line — the same answer an unstreamed run would have sent. The output is read off
+the executor's own non-consuming readers, the `observed` pair every execution
+handle carries beside its `result()`, so following the run takes nothing away
+from the answer at the end; it is read every 120ms, from where the last read
+stopped, and only what is new is sent. Each stream stops being sent at the knob's
+ceiling, and the final answer is still the one that says the output was cut. The
+console draws each update into the run on screen, and keeps the output's foot in
+view if that is where the reader was — a reader who scrolled up to read something
+is left there. A line the network delivers in two pieces is read as one, a line
+that does not parse is skipped, and a stream that ends without its answer says
+the host half did not answer. A host half that predates the stream answers the
+whole run as JSON, and the console reads that the old way.
+
+**Handing a run over.** Once a run has settled, its head offers `to draft`:
+the run goes into the composer as text — what was run, how it ended and where,
+and each stream fenced apart under a fence longer than any run of backticks the
+output carries — after whatever the reader was already writing, and the console
+makes way. Nothing is sent: the model is told only what the reader then sends,
+which is what keeps the command line's promise. The commonest next step after a
+private run is "this failed — why?", and that is a question now one press away
+rather than a copy and a paste. A refusal never ran and an answer that never
+arrived has nothing true to say, so neither offers it; a command line still being
+written gives way to the block, and is kept in the history the arrows walk.
+
+**What it deliberately does not do.** It does not feed stdin, so anything
+interactive waits for the deadline and is stopped by it; a session you want to
+drive belongs in the terminal pane. It is not the model's shell and never
+becomes part of the session log on its own — a private shell is the whole of the
+idea — and it is not a second way to send a message: a marked line has no path
+to the model, and a settled run reaches it only as words the reader chose to
+send.
 
 `verify.mjs` drives the browser half against the stub page: the mark arming the
 card, the hint and where it is placed, Enter's request and the key it takes, the
-cleared draft, the console in each state, the refusal of a bare mark, the history
+cleared draft, the console in each state, the stream drawn while the run runs —
+a line split across two chunks, a line that does not parse, a stream that ends
+without its answer — the hand-over and the block it writes, the refusal of a bare mark, the history
 both ways, Escape handed back to the shell, the action button, the Session the
 console belongs to, and the knob taking the whole mode away. `verify.browser.mjs`
-measures the two boxes no stub can: that the hint opens on the caret's own cell
-and the console stands 8px above the card's top edge, spanning it inset for
-inset, with a real Enter typed through the real listener. `command.test.mjs`
+measures the boxes no stub can: that the hint opens on the caret's own cell,
+the console stands 8px above the card's top edge, spanning it inset for inset,
+and the hand-over sits on the head's own line between the state and the close,
+with a real Enter typed through the real listener. `command.test.mjs`
 drives the host half without a host: the route and its fence, the workspace it
 runs in, the deadline and the signal it carries, the two streams and their
-clipping, a deadline and a sandbox denial as results rather than refusals, every
+clipping, the stream — its head before any output, each update carrying only
+what is new, the flush before the answer, the ceiling, and the readers left
+alone once the command settles — a deadline and a sandbox denial as results rather than refusals, every
 refusal, and a registry that cannot answer.
 
 ## The import

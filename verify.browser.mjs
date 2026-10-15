@@ -2481,6 +2481,17 @@ try {
 			out: text('.dsh-purifier-cmd-out'),
 			foot: text('.dsh-purifier-cmd-foot'),
 			line: text('.dsh-purifier-cmd-line'),
+			// The head's controls as laid out: the hand-over and the close, each
+			// read as a box, and the head they stand in.
+			head: (() => {
+				const at = (selector) => {
+					const node = layer.querySelector(selector)
+					if (node === null) return null
+					const rect = node.getBoundingClientRect()
+					return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, text: node.textContent, cursor: getComputedStyle(node).cursor }
+				}
+				return { hand: at('.dsh-purifier-cmd-hand'), close: at('.dsh-purifier-cmd-close'), head: at('.dsh-purifier-cmd-head'), state: at('.dsh-purifier-cmd-state') }
+			})(),
 			gap: Math.round(cardBox.top - box.bottom),
 			left: Math.round(box.left - cardBox.left),
 			width: Math.round(box.width),
@@ -2489,12 +2500,20 @@ try {
 	})
 	check('a real Enter asks the host half for the command and clears the field',
 		ran.asked.length === 1 && ran.asked[0].url === '/purifier/exec'
-			&& ran.asked[0].body === JSON.stringify({ sessionId: 'session-1', command: 'git status' })
+			&& ran.asked[0].body === JSON.stringify({ sessionId: 'session-1', command: 'git status', stream: true })
 			&& ran.written.at(-1) === '',
 		JSON.stringify(ran.asked) + ' / ' + JSON.stringify(ran.written))
 	check('the console says what ran, what came back and how it ended',
 		ran.line === '!git status' && ran.state === 'exit 0' && ran.out === 'one\ntwo\n' && ran.foot.includes('/tmp/ws'),
 		`${ran.line} / ${ran.state} / ${JSON.stringify(ran.out)} / ${ran.foot}`)
+	// The hand-over sits in the head's own row, after what the run did and before
+	// the close: a pointer control on one line with them, inside the head.
+	const consoleHead = ran.head
+	check('the settled console offers the hand-over between the state and the close, on the head\'s own line',
+		consoleHead.hand !== null && consoleHead.close !== null && consoleHead.hand.text === 'to draft' && consoleHead.hand.cursor === 'pointer'
+			&& consoleHead.hand.left >= consoleHead.state.right && consoleHead.hand.right <= consoleHead.close.left
+			&& consoleHead.hand.top >= consoleHead.head.top && consoleHead.hand.bottom <= consoleHead.head.bottom && consoleHead.close.right <= consoleHead.head.right,
+		JSON.stringify(consoleHead))
 	// The host that cannot run it. The console is where a reader looks for what
 	// happened, so a failure has to be a word there — not a line left saying
 	// "running…", and not silence, since the composer was cleared when the line went.
@@ -2632,7 +2651,7 @@ try {
 	const typedRan = await tab.evaluate(() => window.__askedExe.slice())
 	check('and Enter runs the line the hook carries, with the mark off it and nothing after it',
 		typedRan.length === 1 && typedRan[0].url === '/purifier/exec'
-			&& typedRan[0].body === JSON.stringify({ sessionId: 'session-1', command: 'printf one' }),
+			&& typedRan[0].body === JSON.stringify({ sessionId: 'session-1', command: 'printf one', stream: true }),
 		JSON.stringify(typedRan))
 	// And the same line run from NORMAL. The reader leaves INSERT to read the line
 	// back — which blurs the composer, because that is what leaving INSERT does — and
@@ -2660,7 +2679,7 @@ try {
 	const ranUnfocused = await tab.evaluate(() => window.__askedExe.slice())
 	check('and Enter runs the line from NORMAL too, with the composer no longer focused',
 		leftField.mode === 'NORMAL' && leftField.focused === false && ranUnfocused.length === 1
-			&& ranUnfocused[0].body === JSON.stringify({ sessionId: 'session-1', command: 'printf two' }),
+			&& ranUnfocused[0].body === JSON.stringify({ sessionId: 'session-1', command: 'printf two', stream: true }),
 		`${JSON.stringify(leftField)} / ${JSON.stringify(ranUnfocused)}`)
 	// The rule is the mark, not the mode: an ordinary draft that nobody is editing keeps
 	// its Enter for the shell.

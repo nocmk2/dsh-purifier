@@ -4461,8 +4461,30 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 
 	const asked = []
 	const answers = []
+	/**
+	 * A streamed answer the checks feed by hand: `push` delivers one chunk of the
+	 * response body the way the network does — a line may arrive split across
+	 * two — and `end` closes it. While `streams` holds one, the next request is
+	 * answered with it, as NDJSON; otherwise the answer is the whole run as JSON,
+	 * which is what a host half that predates the stream sends.
+	 */
+	const streams = []
+	const streamOf = () => {
+		const queue = []
+		const waiting = []
+		const deliver = (item) => { if (waiting.length > 0) waiting.shift()(item); else queue.push(item) }
+		return {
+			body: { getReader: () => ({ read: () => (queue.length > 0 ? Promise.resolve(queue.shift()) : new Promise((resolve) => { waiting.push(resolve) })) }) },
+			push: (text) => deliver({ done: false, value: new TextEncoder().encode(text) }),
+			end: () => deliver({ done: true, value: undefined }),
+		}
+	}
 	runtime.window.fetch = (url, init) => {
 		asked.push({ url, init })
+		const stream = streams.shift()
+		if (stream !== undefined) {
+			return Promise.resolve({ ok: true, headers: { get: () => 'application/x-ndjson; charset=utf-8' }, body: stream.body })
+		}
 		const answer = answers.shift() ?? {
 			ok: true, cwd: '/tmp/ws', exitCode: 0, durationMs: 12, stdout: 'ok\n', stderr: '', truncated: false,
 		}
@@ -4543,8 +4565,8 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 	const enter = runtime.key('Enter', { target: editable })
 	check('Enter asks the host half to run the line',
 		asked.length === 1 && asked[0].url === '/purifier/exec', `${asked.length} request(s) at ${asked[0]?.url}`)
-	check('the request carries the Session and the command, without the mark',
-		asked[0]?.init?.body === JSON.stringify({ sessionId: 'session-1', command: 'git status' }), String(asked[0]?.init?.body))
+	check('the request carries the Session and the command, without the mark, and asks for the output as it is written',
+		asked[0]?.init?.body === JSON.stringify({ sessionId: 'session-1', command: 'git status', stream: true }), String(asked[0]?.init?.body))
 	check('the draft is cleared the moment the command leaves', written.at(-1) === '', JSON.stringify(written))
 	check('Enter is consumed, so the shell never sends the line',
 		enter.defaultPrevented === true && enter.stopped === true, `${enter.defaultPrevented} / ${enter.stopped}`)
@@ -4579,6 +4601,74 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 		partOf(panelOf(failed), '-err') === 'boom\n' && partOf(panelOf(failed), '-out') === 'partial\n')
 	check('a cut output says so in the console\'s foot', String(partOf(panelOf(failed), '-foot')).includes('output cut'))
 
+	// The hand-over: a settled run, put into the draft as text the reader sends.
+	/** One control in the console's head, by the class it is drawn with. */
+	const controlOf = (panel, suffix) => (panel?.props?.children?.[0]?.props?.children ?? [])
+		.find(child => String(child?.props?.className ?? '').endsWith(suffix)) ?? null
+	check('a settled run offers to go into the draft', controlOf(panelOf(failed), '-hand')?.props?.children === 'to draft',
+		String(controlOf(panelOf(failed), '-hand')?.props?.children))
+	schedule('what went wrong here?')
+	const handWrites = written.length
+	const runsBefore = asked.length
+	controlOf(panelOf(render('what went wrong here?')), '-hand')?.props?.onMouseDown?.({ preventDefault() {} })
+	check('the run lands after the reader\'s own words, both streams fenced apart and the ending named',
+		written.length === handWrites + 1 && written.at(-1) === 'what went wrong here?\n\nOutput of `make` (exit 1, in /tmp/ws, output cut):\n```text\npartial\n```\nstderr:\n```text\nboom\n```\n\n',
+		JSON.stringify(written.at(-1)))
+	check('and nothing is sent: the draft is the reader\'s to send', asked.length === runsBefore, `${asked.length - runsBefore} request(s)`)
+	check('the console makes way once its run is in the draft', panelOf(render('')) === null)
+
+	answers.push({ ok: true, cwd: '', exitCode: 0, durationMs: 5, stdout: 'a ``` fence\n', stderr: '', truncated: false })
+	schedule('!cat notes.md')
+	runtime.key('Enter', { target: editable })
+	await settle()
+	schedule('!half-typed')
+	controlOf(panelOf(render('!half-typed')), '-hand')?.props?.onMouseDown?.({ preventDefault() {} })
+	check('a fence is longer than any run of backticks the output carries',
+		written.at(-1) === 'Output of `cat notes.md` (exit 0):\n````text\na ``` fence\n````\n\n', JSON.stringify(written.at(-1)))
+	runtime.key('ArrowUp', { target: editable })
+	check('a command line still being written gives way, and is kept in the history', written.at(-1) === '!half-typed', JSON.stringify(written.at(-1)))
+	schedule('')
+
+	// The stream: what the command writes is drawn while it runs.
+	const live = streamOf()
+	streams.push(live)
+	schedule('!npm test')
+	runtime.key('Enter', { target: editable })
+	await settle()
+	live.push('{"type":"output","stdout":"one\\n","stderr":""}\n{"type":"out')
+	await settle()
+	const streaming = render('')
+	check('output the command has written is drawn while it still runs',
+		stateOf(panelOf(streaming)) === 'running…' && partOf(panelOf(streaming), '-out') === 'one\n',
+		`${stateOf(panelOf(streaming))} / ${JSON.stringify(partOf(panelOf(streaming), '-out'))}`)
+	check('and a running run offers nothing to hand over yet', controlOf(panelOf(streaming), '-hand') === null)
+	live.push('put","stdout":"two\\n","stderr":"warn\\n"}\n')
+	await settle()
+	check('a line that arrived in two pieces is read as one',
+		partOf(panelOf(render('')), '-out') === 'one\ntwo\n' && partOf(panelOf(render('')), '-err') === 'warn\n',
+		`${JSON.stringify(partOf(panelOf(render('')), '-out'))} / ${JSON.stringify(partOf(panelOf(render('')), '-err'))}`)
+	live.push('not json\n{"type":"result","ok":true,"cwd":"/tmp/ws","exitCode":0,"durationMs":40,"stdout":"one\\ntwo\\n","stderr":"warn\\n","truncated":false}\n')
+	live.end()
+	await settle()
+	await settle()
+	const streamed = render('')
+	check('the last line settles the run, and a line that does not parse is skipped',
+		stateOf(panelOf(streamed)) === 'exit 0' && partOf(panelOf(streamed), '-out') === 'one\ntwo\n' && String(partOf(panelOf(streamed), '-foot')).includes('40ms'),
+		`${stateOf(panelOf(streamed))} / ${String(partOf(panelOf(streamed), '-foot'))}`)
+
+	const cut = streamOf()
+	streams.push(cut)
+	schedule('!sleep 5')
+	runtime.key('Enter', { target: editable })
+	await settle()
+	cut.push('{"type":"output","stdout":"before\\n","stderr":""}\n')
+	cut.end()
+	await settle()
+	await settle()
+	check('a stream that ends without its answer says the host half did not answer',
+		String(partOf(panelOf(render('')), '-note')) === 'The host half did not answer.' && controlOf(panelOf(render('')), '-hand') === null,
+		String(partOf(panelOf(render('')), '-note')))
+
 	// A refusal from the host half is a sentence, not a status.
 	answers.push({ ok: false, reason: 'unavailable' })
 	schedule('!ls')
@@ -4587,6 +4677,7 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 	const refused = render('')
 	check('a host half with no executor says so where the output would be',
 		String(partOf(panelOf(refused), '-note')).includes('no shell executor'), String(partOf(panelOf(refused), '-note')))
+	check('a refusal never ran, so it offers nothing to hand over', controlOf(panelOf(refused), '-hand') === null)
 
 	// A bare mark is refused here, and the line stays to be corrected.
 	const runs = asked.length
@@ -4655,8 +4746,9 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 	// Dismissing the console, and the disposal that puts everything back.
 	schedule('')
 	const dismissable = panelOf(render(''))
-	dismissable?.props?.children?.[0]?.props?.children?.[2]?.props?.onMouseDown?.({ preventDefault() {} })
-	check('the console closes on its own control', panelOf(render('')) === null)
+	const close = (dismissable?.props?.children?.[0]?.props?.children ?? []).find(child => String(child?.props?.className ?? '').endsWith('-close'))
+	close?.props?.onMouseDown?.({ preventDefault() {} })
+	check('the console closes on its own control', close !== undefined && panelOf(render('')) === null)
 	unmount()
 	// The seat is gone, so the line is too: a composer that stands without one —
 	// the hero state, or a Session change mid-frame — is the shell's whole.

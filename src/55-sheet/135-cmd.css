@@ -135,6 +135,27 @@ html [data-composer-card][data-dsh-purifier-cmd] [data-composer-input] {
 	color: var(--dsw-alias-label-primary);
 }
 
+/* The hand-over: the one control that moves a settled run into the draft, so
+   the reader can ask about it. It is a word rather than a glyph — nothing in
+   the shell's icon set says "this, to the model" — set in the head's own small
+   type and the caption ink, and it only darkens under the pointer, like the
+   close beside it. */
+.dsh-purifier-cmd-hand {
+	flex: none;
+	padding: 0 6px;
+	border-radius: var(--dsw-radius-xs);
+	color: var(--dsw-alias-label-caption);
+	font-size: 11px;
+	line-height: 16px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.dsh-purifier-cmd-hand:hover {
+	background: var(--dsw-alias-interactive-bg-hover);
+	color: var(--dsw-alias-label-primary);
+}
+
 /* The output: the shell's own text, wrapped rather than clipped, in the code
    face the panel already sets. It is the one part of the panel that scrolls. */
 .dsh-purifier-cmd-out,

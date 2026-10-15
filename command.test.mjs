@@ -59,6 +59,14 @@ function responseOf() {
 		writableEnded: false,
 		destroyed: false,
 		setHeader(key, value) { this.headers[key] = value },
+		/** Every chunk a streamed answer wrote, in order, beside the body they join into. */
+		chunks: [],
+		write(payload) {
+			const text = Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload)
+			this.chunks.push(text)
+			this.body += text
+			return true
+		},
 		end(payload) {
 			this.writableEnded = true
 			if (payload !== undefined) this.body += Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload)
@@ -229,6 +237,135 @@ const ROUTES = ['/purifier/complete', '/purifier/side', '/purifier/exec']
 	check('output past the knob is cut, and the answer says so',
 		clipped.answer?.stdout.length === 8000 && clipped.answer?.truncated === true,
 		`${clipped.answer?.stdout.length} characters, truncated ${clipped.answer?.truncated}`)
+}
+
+/* ----------------------------------------------------------- the stream */
+
+/**
+ * An execution whose output arrives over time: `feed` appends to the two
+ * captured streams the way the subprocess does, `observed` reads them from a
+ * byte offset the way the executor's own readers do, and `finish` settles the
+ * result with everything that was written.
+ * @returns the handle, and the two controls the test drives it with.
+ */
+function liveExecution() {
+	const streams = { stdout: '', stderr: '' }
+	const reads = { stdout: 0, stderr: 0 }
+	let settle = null
+	const done = new Promise((resolve) => { settle = resolve })
+	const reader = (name) => ({
+		readFrom: (offset) => {
+			reads[name] += 1
+			const bytes = Buffer.from(streams[name], 'utf8')
+			return { text: bytes.subarray(Math.min(offset, bytes.length)).toString('utf8'), lossy: false, nextOffset: bytes.length }
+		},
+	})
+	return {
+		reads,
+		feed: (name, text) => { streams[name] += text },
+		finish: (exitCode = 0) => settle({
+			exitCode,
+			timedOut: false,
+			timeoutMs: 20000,
+			stdout: { text: streams.stdout, truncated: false },
+			stderr: { text: streams.stderr, truncated: false },
+		}),
+		handle: { observed: { stdout: reader('stdout'), stderr: reader('stderr') }, result: () => done },
+	}
+}
+
+/** Read a streamed answer back as the browser half does: one JSON value per line. */
+function streamed(response) {
+	return response.body.split('\n').filter(line => line !== '').map(line => JSON.parse(line))
+}
+
+{
+	const live = liveExecution()
+	const specs = []
+	const shell = {
+		resolve: (request) => ({ ...request, workdir: request.workdir ?? '/default', resolved: true }),
+		execute: (spec) => { specs.push(spec); return Promise.resolve(live.handle) },
+	}
+	const api = mount({ shell })
+	apply(api.ctx, {})
+	const route = api.routes.get('/purifier/exec')
+	const response = responseOf()
+	const answered = route.handler(requestOf(JSON.stringify({ command: 'npm test', stream: true })), response)
+	const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+	await wait(20)
+	check('a streamed run answers NDJSON, uncached and unbuffered, before the command has written anything',
+		response.statusCode === 200 && response.headers['content-type'] === 'application/x-ndjson; charset=utf-8'
+			&& response.headers['cache-control'] === 'no-store' && response.headers['x-accel-buffering'] === 'no' && !response.writableEnded,
+		JSON.stringify(response.headers))
+	live.feed('stdout', 'one\n')
+	await wait(200)
+	check('what the command writes reaches the page while it runs',
+		streamed(response).some(line => line.type === 'output' && line.stdout === 'one\n'), JSON.stringify(streamed(response)))
+	live.feed('stdout', 'two\n')
+	live.feed('stderr', 'warn\n')
+	await wait(200)
+	const outputs = streamed(response).filter(line => line.type === 'output')
+	check('each update carries only what is new, and the two streams stay apart',
+		outputs.map(line => line.stdout).join('') === 'one\ntwo\n' && outputs.map(line => line.stderr).join('') === 'warn\n',
+		JSON.stringify(outputs))
+	const quiet = outputs.length
+	await wait(300)
+	check('a command that writes nothing new sends nothing new', streamed(response).filter(line => line.type === 'output').length === quiet,
+		`${quiet} -> ${streamed(response).filter(line => line.type === 'output').length}`)
+	live.feed('stdout', 'three\n')
+	live.finish(1)
+	await answered
+	const lines = streamed(response)
+	const last = lines.at(-1)
+	check('the output written just before the end is flushed ahead of the answer',
+		lines.filter(line => line.type === 'output').map(line => line.stdout).join('') === 'one\ntwo\nthree\n', JSON.stringify(lines))
+	check('the last line is the answer an unstreamed run would have sent, whole',
+		last?.type === 'result' && last.ok === true && last.exitCode === 1 && last.stdout === 'one\ntwo\nthree\n' && last.stderr === 'warn\n' && response.writableEnded,
+		JSON.stringify(last))
+	check('the same command is run once, with the knob\'s deadline', specs.length === 1 && specs[0].command === 'npm test', JSON.stringify(specs))
+	const reads = { ...live.reads }
+	await wait(300)
+	check('the readers stop being read once the command has settled', live.reads.stdout === reads.stdout && live.reads.stderr === reads.stderr,
+		`${JSON.stringify(reads)} -> ${JSON.stringify(live.reads)}`)
+}
+
+{
+	const live = liveExecution()
+	const shell = { resolve: (request) => request, execute: () => Promise.resolve(live.handle) }
+	const api = mount({ shell })
+	apply(api.ctx, { cmdMaxChars: 500 })
+	const route = api.routes.get('/purifier/exec')
+	const response = responseOf()
+	const answered = route.handler(requestOf(JSON.stringify({ command: 'yes', stream: true })), response)
+	await new Promise((resolve) => { setTimeout(resolve, 20) })
+	live.feed('stdout', 'y\n'.repeat(400))
+	await new Promise((resolve) => { setTimeout(resolve, 200) })
+	live.feed('stdout', 'y\n'.repeat(400))
+	live.finish(0)
+	await answered
+	const lines = streamed(response)
+	const sent = lines.filter(line => line.type === 'output').map(line => line.stdout).join('')
+	check('a stream stops at the knob\'s ceiling, and the answer says the output was cut',
+		sent.length === 500 && lines.at(-1)?.stdout.length === 500 && lines.at(-1)?.truncated === true,
+		`${sent.length} streamed / ${lines.at(-1)?.stdout.length} answered / truncated ${lines.at(-1)?.truncated}`)
+}
+
+{
+	const shell = shellOf([{ exitCode: 0, stdout: { text: 'all at once\n', truncated: false }, stderr: { text: '', truncated: false } }])
+	const api = mount({ shell })
+	apply(api.ctx, {})
+	const route = api.routes.get('/purifier/exec')
+	const response = responseOf()
+	await route.handler(requestOf(JSON.stringify({ command: 'ls', stream: true })), response)
+	const lines = streamed(response)
+	check('an executor with no readers still streams its answer, as the one line it has',
+		lines.length === 1 && lines[0].type === 'result' && lines[0].stdout === 'all at once\n', JSON.stringify(lines))
+	const off = mount({ shell: shellOf([]) })
+	apply(off.ctx, { cmdEnabled: 0 })
+	const refused = responseOf()
+	await off.routes.get('/purifier/exec').handler(requestOf(JSON.stringify({ command: 'ls', stream: true })), refused)
+	check('a refusal in a streamed run is a stream of one line, in the same shape',
+		streamed(refused).length === 1 && streamed(refused)[0].type === 'result' && streamed(refused)[0].reason === 'off', refused.body)
 }
 
 /* ----------------------------------------------------------- the refusals */
