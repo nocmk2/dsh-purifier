@@ -524,6 +524,10 @@ const MOUNT = `(() => {
 		},
 	}
 	window.__render = (occupant, props) => { hookAt = 0; return occupant(props) }
+	// The slots are one array for every occupant the checks render, the way one
+	// component's are in React; a check that renders a second component lends it
+	// a fresh array and gives the first one's back when it is done.
+	window.__hooks = hooks
 	const passthrough = (type, props) => ({ type, props })
 	const api = window.__row.factory((name) => {
 		if (name === 'react') return react
@@ -2514,6 +2518,108 @@ try {
 			&& consoleHead.hand.left >= consoleHead.state.right && consoleHead.hand.right <= consoleHead.close.left
 			&& consoleHead.hand.top >= consoleHead.head.top && consoleHead.hand.bottom <= consoleHead.head.bottom && consoleHead.close.right <= consoleHead.head.right,
 		JSON.stringify(consoleHead))
+
+	// The core board, with the bundle's own sheet in a real layout: the trigger in
+	// a row the way the head lays its actions out, and the board it opens. The
+	// plan is settled, so the seat asks once and never polls into the sections
+	// after this one, and the seat's own effect is disposed before they run.
+	const board = await tab.evaluate(async () => {
+		const claim = window.__claims.find(entry => entry.key === 'conversation.session.header.actions' && entry.options?.id === 'purifier-core-board')
+		const root = document.documentElement
+		root.style.setProperty('--dsw-alias-state-success-primary', 'rgb(0, 128, 0)')
+		root.style.setProperty('--dsw-alias-state-error-primary', 'rgb(200, 0, 0)')
+		root.style.setProperty('--dsw-alias-state-warn-primary', 'rgb(200, 120, 0)')
+		const row = document.createElement('div')
+		row.style.cssText = 'position:fixed;top:40px;right:40px;display:flex;align-items:center;gap:4px;font:13px system-ui'
+		document.body.appendChild(row)
+		const fetched = []
+		const previousFetch = window.fetch
+		window.fetch = (url, init) => {
+			fetched.push({ url, body: String(init?.body ?? '') })
+			return Promise.resolve({
+				ok: true,
+				json: () => Promise.resolve({
+					ok: true,
+					board: {
+						objective: 'count the files in lib and test, then add them up',
+						mode: 'terran',
+						phase: 'settled',
+						criteria: [],
+						nodes: [
+							{ id: 'lib', goal: 'count lib', dependsOn: [], wave: 0, state: 'success', attempts: 1, summary: '41 files' },
+							{ id: 'test', goal: 'count test', dependsOn: [], wave: 0, state: 'failure', attempts: 2, summary: 'the directory was not there' },
+							{ id: 'total', goal: 'add them up', dependsOn: ['lib', 'test'], wave: 1, state: 'blocked', attempts: 0, summary: '' },
+						],
+						verdict: { verdict: 'reject', reasons: ['a node failed'], missing: ['the test count'] },
+					},
+				}),
+			})
+		}
+		const mount = (child, parent) => {
+			if (child === null || child === undefined || child === false) return
+			if (typeof child !== 'object') { parent.appendChild(document.createTextNode(String(child))); return }
+			const node = document.createElement(child.type)
+			for (const [key, value] of Object.entries(child.props ?? {})) {
+				if (key === 'children' || key === 'key') continue
+				if (key === 'ref') { if (value.current === null) value.current = node; continue }
+				if (key === 'className') node.className = value
+				else if (typeof value === 'function') node.addEventListener(key.slice(2).toLowerCase(), value)
+				else if (value !== undefined && value !== null) node.setAttribute(key, String(value))
+			}
+			parent.appendChild(node)
+			for (const grand of [].concat(child.props?.children ?? [])) mount(grand, node)
+		}
+		const draw = () => { row.textContent = ''; const tree = window.__render(claim.occupant, { sessionId: 'session-board' }); mount(tree, row); return tree }
+		const lent = window.__hooks.splice(0)
+		window.__effects = []
+		draw()
+		const cleanups = window.__effects.splice(0).map(effect => effect())
+		await new Promise((resolve) => setTimeout(resolve, 30))
+		const closed = draw()
+		window.__effects.length = 0
+		closed.props.children[0].props.onClick()
+		draw()
+		window.__effects.length = 0
+		const rect = (selector) => {
+			const node = row.querySelector(selector)
+			if (node === null) return null
+			const box = node.getBoundingClientRect()
+			return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height }
+		}
+		const dots = [...row.querySelectorAll('.dsh-purifier-core-node')].map(node => getComputedStyle(node.querySelector('.dsh-purifier-core-dot')).backgroundColor)
+		const result = {
+			fetched,
+			trigger: rect('.dsh-purifier-core-trigger'),
+			menu: rect('.dsh-purifier-core-menu'),
+			root: rect('.dsh-purifier-core'),
+			count: row.querySelector('.dsh-purifier-core-count')?.textContent ?? null,
+			rows: row.querySelectorAll('.dsh-purifier-core-node').length,
+			dots,
+			verdict: getComputedStyle(row.querySelector('.dsh-purifier-core-verdictWord')).color,
+			menuBackground: getComputedStyle(row.querySelector('.dsh-purifier-core-menu')).position,
+			viewport: window.innerWidth,
+		}
+		for (const cleanup of cleanups) if (typeof cleanup === 'function') cleanup()
+		row.remove()
+		window.fetch = previousFetch
+		window.__hooks.length = 0
+		window.__hooks.push(...lent)
+		return result
+	})
+	// A blocked node is settled — it will never run — so a run whose last node
+	// is blocked behind a failure reads as finished, not as one node to go.
+	check('the core board asks for its own Session once, and draws a trigger in the head\'s row height, counting a blocked node as settled',
+		board.fetched.length === 1 && board.fetched[0].url === '/purifier/core' && board.fetched[0].body === JSON.stringify({ session: 'session-board' })
+			&& board.trigger !== null && board.trigger.height >= 28 && board.count === '3/3',
+		JSON.stringify({ fetched: board.fetched, trigger: board.trigger, count: board.count }))
+	check('the board opens under its trigger, right edge to right edge, and stays on screen',
+		board.menu !== null && Math.abs(board.menu.top - board.trigger.bottom - 5) <= 1 && Math.abs(board.menu.right - board.root.right) <= 1
+			&& board.menu.left >= 0 && board.menu.right <= board.viewport && board.menuBackground === 'absolute',
+		JSON.stringify({ menu: board.menu, trigger: board.trigger, root: board.root }))
+	check('each node is a row, its dot in its state\'s ink, and the verdict in its own',
+		board.rows === 3 && board.dots[0] === 'rgb(0, 128, 0)' && board.dots[1] === 'rgb(200, 0, 0)' && board.dots[2] !== board.dots[0] && board.dots[2] !== board.dots[1]
+			&& board.verdict === 'rgb(200, 0, 0)',
+		JSON.stringify({ dots: board.dots, verdict: board.verdict }))
 	// The host that cannot run it. The console is where a reader looks for what
 	// happened, so a failure has to be a word there — not a line left saying
 	// "running…", and not silence, since the composer was cleared when the line went.

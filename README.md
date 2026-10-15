@@ -145,6 +145,14 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   been run, Escape leaves the line, and the corner's send button runs it rather
   than sending it, so a marked line can never reach the model by accident.
   See [The command line](#the-command-line).
+- **A board for a purifier core run.** `core_run` blocks until its run settles,
+  and while it is out the conversation shows one tool call that says nothing.
+  The session head carries a control beside the shell's own background-jobs
+  list — `core 2/5` and a dot that breathes while work is out — which opens the
+  plan as the engine moves it: the objective, one row per node with its state,
+  what it found or what it was for, its attempts and what it waited on, and the
+  verifier's verdict. A Session that never declared a plan draws nothing. See
+  [The core board](#the-core-board).
 - **A conversation imported from another agent.** The foot of this bundle's
   configuration page carries a panel that reads what the *other* coding agents on
   this machine kept — Claude Code, Codex, Gemini CLI, OpenCode, the Cursor CLI,
@@ -1707,7 +1715,7 @@ what `src/` assembles to, and `src/` is what gets edited.
     `viewRail` knob writes, which is what tells the stylesheet which of its three
     heads to draw.
 - `30-bot.js`, `35-group-run.js`, `36-notify.js`, `40-vim.js`, `45-caret.js`,
-    `45-complete.js`, `47-side.js`, `48-cmd.js`, `65-mode-copy.js`,
+    `45-complete.js`, `47-side.js`, `48-cmd.js`, `49-core-board.js`, `65-mode-copy.js`,
     `66-mode-mark.js`, `70-config-form.js`, `71-import-panel.js`,
     `80-loader-orb.js` — one feature each.
     A file ends with the `feature(...)` call that claims its slot, installs its
@@ -1729,9 +1737,9 @@ what `src/` assembles to, and `src/` is what gets edited.
 - `assemble.mjs` — the assembler, with no dependencies. `node assemble.mjs`
   writes the artifact; `node assemble.mjs --check` writes nothing and fails when
   it is stale, which is the first thing `verify.mjs` runs.
-- `lib/index.js` — node half: the knobs' `Config`, and the four routes the
-  browser half asks for — a completion, a side declaration, a command to run, and
-  the import surface. The import's own code lives beside it, so what stands here
+- `lib/index.js` — node half: the knobs' `Config`, and the five routes the
+  browser half asks for — a completion, a side declaration, a command to run, a
+  core board to read, and the import surface. The import's own code lives beside it, so what stands here
   is the route and the fence.
 - `lib/import/readers.js` — one reader per other agent: what it has, and what one
   of its sessions says, all of them answering the same two questions.
@@ -1872,6 +1880,10 @@ what `src/` assembles to, and `src/` is what gets edited.
 - `command.test.mjs` — the same, for the route that runs something: the exec
   route mounted into a stub composition, driven against a scripted `shell` and a
   stubbed workspace registry.
+- `board.test.mjs` — the core board's host half on its own: the board read and
+  written through two distinct evaluations of its module, its bound, and the
+  route mounted into a stub composition — the fence, each refusal, and the
+  switch.
 - `import.test.mjs` — the importers on their own: the fixture homes every reader
   is held to, the event log one import builds, and the write through a recording
   persistence seam.
@@ -2121,7 +2133,7 @@ it is unverified on this machine.
 
 ## The core engine
 
-`lib/core/` is a host plugin in five files. It exists because DSH's presets can
+`lib/core/` is a host plugin in six files. It exists because DSH's presets can
 choose *tools* but nothing in the harness runs a *plan*: a multi-step job is
 either a sequence of the model's own calls or a script the model writes. Purifier
 core is the third thing — a plan with contracts, executed by the host, in the
@@ -2134,6 +2146,7 @@ shape puri's own graph and swarm cores take.
 | [report.js](lib/core/report.js) | The reduce: evidence merged and de-duplicated in code, gaps named, one bounded report. |
 | [engine.js](lib/core/engine.js) | The service: plan, drain, repair, verify, and the run's outcome. |
 | [index.js](lib/core/index.js) | The model-facing half: five tools and the protocol prompt section. |
+| [board.js](lib/core/board.js) | Where each Session's plan is posted as it moves, for the page's [core board](#the-core-board) to read. |
 
 What it decides, and what it deliberately does not:
 
@@ -2159,6 +2172,65 @@ What it decides, and what it deliberately does not:
 The tools are `core_plan`, `core_run`, `core_status`, `core_verify`, and
 `core_mode` — the last switching between `terran` and `zerg` while a session
 runs, refusing while the current plan still has unsettled nodes.
+
+## The core board
+
+`core_run` blocks until its run settles, and a run is minutes of child agents:
+while it is out, the conversation shows one tool call that says nothing, and when
+it comes back the answer is a report written for the model. The board is the
+reader's view of the same run.
+
+**Where it stands.** In the session head's action row — `conversation.session.header.actions`,
+the list slot the shell's own background-jobs control occupies — after that
+control, and dressed as it is: the same 12px trigger in the tertiary ink, the
+same floating menu material, the same row rhythm. The two answer the same
+question about a Session, "what is running in here?", and a reader should not
+have to learn a second shape for it. The trigger reads `core 2/5` — settled nodes
+over all of them — beside a dot that takes the accent and breathes while work is
+out and stands still once it has settled; the glow switch stops that breath the
+way it stops every other.
+
+**What it opens.** The run's mode and where it is (`running…`, `verifying…`,
+`planned`, `verified`, `rejected`), the objective, and one row per node in the
+order the plan declares them: a dot in the node's state ink, its id, its state,
+what it found once it has — the summary its worker reported — and what it was for
+until then, `×2` for a node a repair took twice, and `after lib, test` for a node
+that waited on others. Under the rows, the verifier's verdict, its reasons and
+what was missing. Escape closes it and is taken while it does; a press anywhere
+else closes it the way the shell's own popovers close.
+
+**Where the plan comes from.** The engine runs inside a preset's isolated
+group and answers the model; the page asks this bundle's host row, which lives in
+the host realm and has no handle on any preset's engine. Both are this package,
+in one process, so they meet on a board: `lib/core/board.js` keeps the last
+snapshot of each Session's plan under a registered symbol on `globalThis`, the
+engine posts one every time its plan moves — a declaration, a batch going out and
+coming back, the verifier, the end, and the end of a run that threw — and
+`POST /purifier/core` reads it back, behind the same fence as every other route.
+The symbol rather than a module-level map is deliberate: the Loader evaluates
+this package more than once — a preset's row and the host's row are two mounts,
+and a reload is another — and a map per evaluation would be the engine writing to
+one board while the route reads another. What is posted is the projection
+`core_status` hands the model — objective, nodes, states, summaries, counts,
+verdict — and never the evidence or the prompts. The board keeps the last 64
+Sessions' plans, the least recently moved going first.
+
+**When it asks.** Once when the seat mounts; again whenever its Session starts
+or stops running, which is when a run may begin and when the last of it has to be
+read; and every 1.5s only while the Session is running or the plan says work is
+still out. A page whose Sessions are idle asks nothing, and a Session that never
+declared a plan answers null and draws nothing — every other Session's head is
+exactly the shell's. A host half that refuses or does not answer is a board that
+is not drawn, and `coreBoardEnabled` takes the whole control away without
+asking.
+
+`verify.mjs` drives the seat against a stubbed host and Session list: the read on
+mount, the wake on a run starting and ending, the poll only while something is
+live, the trigger's count, every part of a row, the head and the verdict, Escape,
+the switch both ways, a refusal, and the unmount. `core.test.mjs` boots a real
+host and reads the board while the stubbed workers are out: a declared plan
+posted before it runs, each node posted running while its worker is out and its
+parent already settled, the end posted with the verdict, and no evidence on it.
 
 ## The three modes
 
@@ -2365,7 +2437,7 @@ the working directory afterwards holds whatever the workers claim to have done.
 
 ## Knobs
 
-Thirty-two values are configurable, plus the wordmark; nothing else needs
+Thirty-three values are configurable, plus the wordmark; nothing else needs
 editing. They live in the host half's `Config` and reach the browser through the
 settings projection, so the same fields are editable three ways, in this order
 of precedence:
@@ -2421,6 +2493,7 @@ trip, and its own three declarations are compared instead.
 | `cmdMaxChars` | 8000 | 500–60000 | How much of each stream the console keeps, in characters; past this it is cut and the console says so |
 | `viewRail` | 1 | 0–2 | Where the session's view switcher stands: 0 in the head's own second row, 1 a rail on the conversation column's leading edge, 2 the same rail on its trailing edge |
 | `notifyEnabled` | 1 | 0–1 | System notifications while the window is not in front: a Session that finished, or one waiting on an approval or a question. A click opens the Session; 0 raises nothing |
+| `coreBoardEnabled` | 1 | 0–1 | The purifier core board in the session head: the plan a core run executes, each node's state, the verdict; 0 takes it away |
 | `importEnabled` | 1 | 0–1 | The import panel at the foot of the configuration page: 1 lists what the other coding agents on this machine kept, 0 takes the panel away |
 | `importMaxMessages` | 60 | 4–400 | How many of the newest messages one import carries, oldest first; a long conversation is cut at its own tail rather than refused |
 | `logoText` | `PURIFIER` | 32 characters | The wordmark beside the sidebar's mark — the one string field, edited in place on the sidebar rather than in this form |
@@ -2434,9 +2507,10 @@ gaze in the same frame, with nothing waiting on the host.
 
 ![The configuration form, in the light reading](docs/form-light.png)
 
-The page is eleven sections — the orb and its glow, the bot's gaze, the sidebar
+The page is twelve sections — the orb and its glow, the bot's gaze, the sidebar
 rail, the caret, Vim, the completion, the side conversation, the command line,
-the session head, the notifications and the import — in the order the host half declares its fields,
+the session head, the notifications, the core board and the import — in the
+order the host half declares its fields,
 so grouping never reorders a knob. Each section carries a one-line note
 saying what its knobs are about, and each knob is a card: its name, what its
 value is counted in, the control, and one sentence about what moving it does to
@@ -2446,7 +2520,7 @@ The control is chosen from the range the host declares rather than from taste:
 
 | Range | Control | Knobs |
 |---|---|---|
-| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `notifyEnabled`, `importEnabled` |
+| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `notifyEnabled`, `coreBoardEnabled`, `importEnabled` |
 | a few named stops | a segmented control, each stop named and — for the caret — drawn | `railMarks`, `caretStyle`, `viewRail` |
 | anything else | a slider, with a box beside it for a typed value | the other twenty |
 
@@ -2458,7 +2532,7 @@ step the slider takes and held at the bound the field declares.
 
 A knob that has left the value this bundle ships says `已改` beside its name and
 offers `恢复`: one knob back to its shipped value, without touching the other
-thirty-one. Thirty-two knobs is a form where "which of these did I move?" is a
+thirty-two. Thirty-three knobs is a form where "which of these did I move?" is a
 question worth answering without a reload.
 
 `logoText` is not in this form: the form is the numeric knobs' editor, and the

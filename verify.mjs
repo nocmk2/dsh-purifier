@@ -860,9 +860,9 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the side conversation, the command line, the mode marks and the orb painter', installed.length === 12, installed.map(e => e.label).join(', '))
-	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats and the composer overlays',
-		claimed.length === 6 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.composer.dock,conversation.input.overlay',
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the side conversation, the command line, the core board, the mode marks and the orb painter', installed.length === 13, installed.map(e => e.label).join(', '))
+	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats, the composer overlays and a seat in the session head',
+		claimed.length === 7 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions',
 		claimed.map(claim => claim.key).join(', '))
 	check('the wordmark is registered below the shipped name', claimed[0]?.registration?.options?.priority === -1, String(claimed[0]?.registration?.options?.priority))
 	check('the claim is registered below the shipped mark', claimed[1]?.registration?.options?.priority === -1, String(claimed[1]?.registration?.options?.priority))
@@ -950,13 +950,15 @@ async function checkBrowserHalf() {
 	checkNotices(runtime, { run, serve, installed, status, sources, opened, projected, subscribers, locale: localeFace })
 	await checkCompletion(runtime, claimed[3].registration.occupant, { projected, subscribers })
 	await checkCommand(runtime, run, installed, commandSeat?.registration?.occupant, { projected, subscribers })
+	const boardSeat = claimed.find(claim => claim.registration?.options?.id === 'purifier-core-board')
+	await checkCoreBoard(runtime, boardSeat, { run, serve, installed, sources, projected, subscribers })
 	await checkSide(runtime, installed.find(entry => entry.label === 'purifier: side conversation').callback, sideSeat.registration.occupant,
 		{ run, serve, installed, commands, triggers, opened, archived, forks, asks, selection, nextFork })
 
 	// The configuration page watches the namespace before it registers anything:
 	// a host that never serves `purifier` shows no configure control at all.
 	check('the settings watch follows the namespace the host half declares', watches[0]?.namespaces?.join(',') === 'purifier', JSON.stringify(watches[0]?.namespaces))
-	check('nothing further is registered before the namespace is served', claimed.length === 6, claimed.map(c => c.key).join(', '))
+	check('nothing further is registered before the namespace is served', claimed.length === 7, claimed.map(c => c.key).join(', '))
 	const stopWatch = watches[0].register(new Set(['purifier']))
 	const bundleClaim = claimed.find(claim => claim.key === 'plugins.bundle.config')
 	const rowClaim = claimed.find(claim => claim.key === 'plugins.row.config')
@@ -2310,15 +2312,16 @@ function checkTuning(tag, runtime, projected, subscribers) {
 	// rather than being applied behind it: a halo is drawn by the one declaration
 	// that decides whether a pseudo-element exists at all, and a breath is the
 	// iteration count its rule is given. The counts are pinned because the sheet
-	// draws two halos and two breaths that outlive their halo — the rail's lit tile
-	// and the group's lit glyph, both of which are state and neither of which goes
-	// dark — and a third of either would be a light this switch no longer reaches.
+	// draws two halos and three breaths that outlive a halo — the rail's lit tile,
+	// the group's lit glyph and the core board's run dot, all of which are state
+	// and none of which goes dark — and one more of either would be a light this
+	// switch no longer reaches.
 	const count = (text, needle) => text.split(needle).length - 1
 	projected.value = { glowEnabled: 0 }
 	for (const listener of subscribers) listener()
 	const dark = runtime.document.head.children[0]?.textContent ?? ''
-	check('the switch stands both halos down and stops both breaths',
-		count(dark, 'content: none;') === 2 && count(dark, 'ease-in-out 0;') === 2,
+	check('the switch stands both halos down and stops every breath',
+		count(dark, 'content: none;') === 2 && count(dark, 'ease-in-out 0;') === 3,
 		`${count(dark, 'content: none;')} halo(s), ${count(dark, 'ease-in-out 0;')} stopped breath(s)`)
 	check('and the lights that are also state keep the sheet they had',
 		/dsh-purifier-rail-tile\[data-purifier-running\]::after \{[\s\S]*?content: '';[\s\S]*?opacity: 0\.28;/.test(dark),
@@ -4761,6 +4764,160 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 		(after.keydown ?? 0) === (before.keydown ?? 0) && (after.click ?? 0) === 0 && (after.mousedown ?? 0) === 0,
 		JSON.stringify(after))
 	check('and takes the mark off the card', marked() === false)
+	runtime.hooks.length = 0
+}
+
+/**
+ * The core board: the seat in the session head, the reads it makes, and the
+ * board it draws.
+ *
+ * The host half is stubbed at `window.fetch` with one posted plan per Session,
+ * and the Session list at the source the running groups read: what the checks
+ * read back is when the board asks — once on mount, again whenever its Session
+ * starts or stops running, and on a timer only while something is still going —
+ * and what it draws for a plan in each phase.
+ * @param runtime - the stubbed React and DOM.
+ * @param claim - the board's slot claim.
+ * @param deps - the effect runner, the services' stores and the knob projection.
+ */
+async function checkCoreBoard(runtime, claim, deps) {
+	const { run, serve, installed, sources, projected, subscribers } = deps
+	const settle = () => new Promise((resolve) => { setImmediate(resolve) })
+	check('the core board seats itself in the session head\'s action row, after the shell\'s jobs list',
+		claim?.registration?.options?.name === 'conversation.session.header.actions' && claim.registration.options.order === 30,
+		JSON.stringify(claim?.registration?.options))
+	const seat = claim?.registration?.occupant
+	const effect = installed.find(entry => entry.label === 'purifier: core board')
+	if (typeof seat !== 'function' || effect === undefined) return
+
+	/** One posted plan per Session; what each read asked for. */
+	const boards = new Map()
+	const reads = []
+	let answerOk = true
+	runtime.window.fetch = (url, init) => {
+		const body = JSON.parse(init.body)
+		reads.push({ url, session: body.session })
+		const board = boards.get(body.session) ?? null
+		return Promise.resolve({ ok: true, json: () => Promise.resolve(answerOk ? { ok: true, board } : { ok: false, reason: 'off' }) })
+	}
+	const listOf = (running) => {
+		sources.sessions.snapshot = { ids: ['session-1'], byId: { 'session-1': { id: 'session-1', displayTitle: 'Plan the work', running } }, projectionsBySession: {} }
+		for (const listener of [...sources.sessions.listeners]) listener()
+	}
+	const plan = (phase, states, extra = {}) => ({
+		objective: 'count the files',
+		mode: 'terran',
+		phase,
+		criteria: [],
+		nodes: [
+			{ id: 'lib', goal: 'count lib', dependsOn: [], wave: 0, state: states[0], attempts: 1, summary: states[0] === 'success' ? '41 files' : '' },
+			{ id: 'test', goal: 'count test', dependsOn: [], wave: 0, state: states[1], attempts: 2, summary: '' },
+			{ id: 'total', goal: 'add them up', dependsOn: ['lib', 'test'], wave: 1, state: states[2], attempts: 0, summary: '' },
+		],
+		...extra,
+	})
+	listOf(false)
+	runtime.hooks.length = 0
+	const stop = run(effect)
+	serve()
+
+	const render = () => {
+		runtime.resetHooks()
+		return seat({ sessionId: 'session-1' })
+	}
+	const first = render()
+	check('a Session with no plan draws nothing in the head', first === null, String(first))
+	const mount = runtime.effects.at(-2)
+	const unmount = mount()
+	runtime.effects.at(-1)()
+	await settle()
+	check('the board is read once when it mounts, for its own Session', reads.length === 1 && reads[0].url === '/purifier/core' && reads[0].session === 'session-1', JSON.stringify(reads))
+	runtime.advance(5000)
+	await settle()
+	check('an idle Session with no plan is not read again', reads.length === 1, `${reads.length} read(s)`)
+
+	boards.set('session-1', plan('running', ['success', 'running', 'pending']))
+	listOf(true)
+	await settle()
+	check('a Session that starts running wakes its board', reads.length === 2, `${reads.length} read(s)`)
+	const live = render()
+	const trigger = live?.props?.children?.[0]
+	const parts = trigger?.props?.children ?? []
+	check('a running plan draws a trigger saying how far it has got',
+		live?.props?.['data-phase'] === 'running' && parts[1]?.props?.children === 'core' && parts[2]?.props?.children === '1/3' && trigger?.props?.title === 'count the files',
+		JSON.stringify({ phase: live?.props?.['data-phase'], label: parts[1]?.props?.children, count: parts[2]?.props?.children }))
+	runtime.advance(1500)
+	await settle()
+	check('while it runs, the board is read again on the poll', reads.length === 3, `${reads.length} read(s)`)
+
+	trigger?.props?.onClick?.()
+	const opened = render()
+	const menu = opened?.props?.children?.[1]
+	const rows = menu?.props?.children?.[2]?.props?.children ?? []
+	const rowText = (row) => {
+		const main = row?.props?.children?.[1]?.props?.children ?? []
+		const primary = main[0]?.props?.children ?? []
+		return { state: row?.props?.['data-state'], id: primary[0]?.props?.children, attempts: primary[2]?.props?.children ?? null, summary: main[1]?.props?.children, after: main[2]?.props?.children ?? null }
+	}
+	check('opening it draws one row per node, in the plan\'s order',
+		opened?.props?.children?.[0]?.props?.['aria-expanded'] === 'true' && rows.length === 3 && rows.map(row => rowText(row).id).join(',') === 'lib,test,total',
+		JSON.stringify(rows.map(rowText)))
+	check('a row says what the node found once it has, and what it is for until then',
+		rowText(rows[0]).summary === '41 files' && rowText(rows[2]).summary === 'add them up', JSON.stringify(rows.map(rowText)))
+	check('a repaired node shows its attempts, and a dependent what it waits on',
+		rowText(rows[1]).attempts === '×2' && rowText(rows[0]).attempts === null && rowText(rows[2]).after === 'after lib, test', JSON.stringify(rows.map(rowText)))
+	check('the head names the mode and where the run is',
+		menu?.props?.children?.[0]?.props?.children?.[0]?.props?.children === 'terran' && menu?.props?.children?.[0]?.props?.children?.[1]?.props?.children === 'running…',
+		JSON.stringify(menu?.props?.children?.[0]?.props?.children?.map(child => child?.props?.children)))
+	const openEffect = runtime.effects.at(-1)
+	const closeWatch = openEffect()
+	const escape = runtime.key('Escape')
+	check('Escape closes an open board, and is taken while it does', escape.defaultPrevented === true && render()?.props?.children?.[1] === null)
+	closeWatch?.()
+
+	boards.set('session-1', plan('settled', ['success', 'success', 'success'], { verdict: { verdict: 'reject', reasons: ['no numbers'], missing: ['the counts'] } }))
+	listOf(false)
+	await settle()
+	const settled = render()
+	check('the end of the run is read when the Session stops running', reads.length === 4 && settled?.props?.['data-phase'] === 'settled', `${reads.length} read(s) / ${settled?.props?.['data-phase']}`)
+	settled?.props?.children?.[0]?.props?.onClick?.()
+	const verdictMenu = render()?.props?.children?.[1]
+	const verdict = verdictMenu?.props?.children?.[3]
+	check('a settled plan says what the verifier decided, and why',
+		verdict?.props?.['data-verdict'] === 'reject' && verdict?.props?.children?.[0]?.props?.children === 'verifier: reject'
+			&& verdict?.props?.children?.[1]?.props?.children === 'no numbers' && verdict?.props?.children?.[2]?.props?.children === 'missing: the counts',
+		JSON.stringify(verdict?.props?.children?.map(child => child?.props?.children)))
+	check('and the head says it was rejected', verdictMenu?.props?.children?.[0]?.props?.children?.[1]?.props?.children === 'rejected')
+	runtime.advance(5000)
+	await settle()
+	check('a settled plan in an idle Session is not polled', reads.length === 4, `${reads.length} read(s)`)
+
+	const project = (values) => {
+		projected.value = { ...(projected.value ?? {}), ...values }
+		for (const listener of [...subscribers]) listener()
+	}
+	project({ coreBoardEnabled: 0 })
+	await settle()
+	check('the switch off takes the board away without asking the host', render() === null && reads.length === 4, `${reads.length} read(s)`)
+	project({ coreBoardEnabled: 1 })
+	await settle()
+	check('and the switch on reads it again', reads.length === 5 && render() !== null, `${reads.length} read(s)`)
+
+	answerOk = false
+	listOf(true)
+	await settle()
+	check('a host half that refuses is a board that is not drawn', render() === null, String(render()))
+	answerOk = true
+	listOf(false)
+	await settle()
+
+	unmount()
+	const before = reads.length
+	listOf(true)
+	runtime.advance(5000)
+	await settle()
+	check('an unmounted board asks nothing more', reads.length === before, `${reads.length - before} read(s)`)
+	stop()
 	runtime.hooks.length = 0
 }
 

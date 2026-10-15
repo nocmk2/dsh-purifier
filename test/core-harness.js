@@ -15,6 +15,7 @@
 
 import { writeFileSync } from 'node:fs'
 
+import { read } from '../lib/core/board.js'
 import { attempts, reset, runs, scripted, verdicts } from './stub-workflow.js'
 
 /** Loader-facing plugin name. */
@@ -248,6 +249,38 @@ async function status(core) {
 	check('status: the child count is reported', described.plan.agentsStarted >= 1, String(described.plan.agentsStarted))
 }
 
+/** Scenario 9 — every move of a plan is posted to the board the page reads. */
+async function board(core) {
+	reset()
+	core.setMode('terran', OWNER)
+	core.plan({ owner: OWNER, objective: 'watch the board', nodes: [{ id: 'first', goal: 'go first' }, { id: 'second', goal: 'go second', dependsOn: ['first'] }] })
+	const planned = read(OWNER)
+	check('board: a declared plan is posted before it runs',
+		planned?.phase === 'planned' && planned.objective === 'watch the board' && planned.nodes.map(node => node.state).join(',') === 'pending,pending',
+		JSON.stringify(planned && { phase: planned.phase, states: planned.nodes.map(node => node.state) }))
+	/** What the board said while each node's worker was out. */
+	const during = {}
+	for (const id of ['first', 'second']) {
+		scripted.set(id, () => {
+			const seen = read(OWNER)
+			during[id] = { phase: seen?.phase, states: Object.fromEntries((seen?.nodes ?? []).map(node => [node.id, node.state])) }
+			return { status: 'complete', summary: `${id} done`, evidence: [`${id}: a fact`] }
+		})
+	}
+	verdicts.push({ verdict: 'keep', reasons: ['the board kept up'], missing: [] })
+	await core.run({ owner: OWNER, verify: true, maxRepairRounds: 0 })
+	check('board: a node is posted running while its worker is out, and its parent settled before it',
+		during.first?.phase === 'running' && during.first.states.first === 'running' && during.first.states.second === 'pending'
+			&& during.second?.states.first === 'success' && during.second.states.second === 'running',
+		JSON.stringify(during))
+	const settled = read(OWNER)
+	check('board: the end of the run is posted settled, with the verdict and the summaries',
+		settled?.phase === 'settled' && settled.verdict?.verdict === 'keep' && settled.nodes.every(node => node.state === 'success')
+			&& settled.nodes.find(node => node.id === 'second')?.summary === 'second done' && settled.nodes.find(node => node.id === 'second')?.dependsOn.join(',') === 'first',
+		JSON.stringify(settled && { phase: settled.phase, verdict: settled.verdict, nodes: settled.nodes }))
+	check('board: what is posted is the plan as the model is shown it, and no evidence', JSON.stringify(settled ?? {}).includes('a fact') === false)
+}
+
 /**
  * Run every scenario and write the result file.
  * @param ctx - the plugin context, carrying the engine service.
@@ -259,7 +292,7 @@ export async function apply(ctx) {
 		return
 	}
 	let batches = 0
-	for (const scenario of [terran, repair, blocked, zerg, verification, validation, modeSwitch, status]) {
+	for (const scenario of [terran, repair, blocked, zerg, verification, validation, modeSwitch, status, board]) {
 		try {
 			// Every scenario starts from nothing: a leftover plan would make the
 			// next scenario's mode switch or plan declaration fail for reasons

@@ -86,6 +86,10 @@
         # that finished, or one waiting on an approval or a question. A click
         # opens the Session; 0 raises nothing.
         notifyEnabled: 1
+        # The purifier core board in the session head: the plan a core run is
+        # executing, each node's state, and the verifier's verdict; 0 takes it
+        # away.
+        coreBoardEnabled: 1
         # The import panel at the foot of this bundle's configuration page:
         # read a session another coding agent kept on this machine and open it
         # here as a Session of this harness; 0 takes the panel away.
