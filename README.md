@@ -170,8 +170,9 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   written through the persistence seam the agent loop itself uses, and the panel
   reports what landed and opens it. See [The import](#the-import).
 
-Everything except the bot, the rail, the vim layer, the completion, the side
-conversation, the command line and the import panel is pure CSS
+Everything except the bot, the rail, the notices, the vim layer, the completion,
+the approval note, the side conversation, the command line, the core board and
+the import panel is pure CSS
 and applies to whatever mounts later. The bot shadows one cell, by the priority
 rule the slot system already has. The rail writes one grid track and one
 attribute on the document element. The completion occupies the composer card's
@@ -183,7 +184,12 @@ attribute on the composer card, and is the third feature with a host half: the
 one route here that runs something. The import panel is the fourth and the only
 one that is not the browser half's to finish — it asks the host what this machine
 has, and the host answers by writing a Session, which is why the panel is a page
-of its own rather than an effect on the shell.
+of its own rather than an effect on the shell. The approval note takes the
+approval card's detail cell and asks the host for one sentence, the completion's
+call about a different text; the core board takes a seat in the session head and
+reads what the engine posted, the one route here whose answer another row of this
+package wrote. The notices ask nothing of the host at all: they follow the shell's
+own Session status and speak through the platform's notifications.
 The logo occupies no cell at all: it is a file the manifest names.
 
 ## The running-task glow
@@ -1120,9 +1126,13 @@ availability, the argument source and its claim, the fork and its declaration,
 the question that reaches the side Session, the line the dock draws, Escape and
 the archive, the navigation that discards, and every refusal. `side.test.mjs`
 drives the host half without a host: both routes, the fence, each refusal, the
-section and its text, the bound on standing declarations, and the knob. What
-neither can check is how the line sits in the shell's own dock: that wants a
-real browser, and the fixture pages do not mount a dock for it yet.
+section and its text, the bound on standing declarations, and the knob. How the
+line sits in the shell's own dock is `verify.browser.mjs`'s, in a row built from
+the shell's own numbers with the turn stats and the context ring as its items:
+the line on the stats' own line and the row's line box tall, the row still 24px
+and not overflowing, no fill, border or shadow, one line that never wraps, and
+the shell's items still inside the row beside it — read with the vim layer's
+status line up in the seat next to it.
 
 ## The command line
 

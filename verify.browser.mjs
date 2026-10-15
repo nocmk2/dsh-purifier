@@ -5528,17 +5528,23 @@ try {
 		const sideSeatNode = mount('purifier-side')
 		const box = (node) => {
 			const at = node.getBoundingClientRect()
-			return { left: Math.round(at.left), right: Math.round(at.right), top: Math.round(at.top), width: Math.round(at.width) }
+			return { left: Math.round(at.left), right: Math.round(at.right), top: Math.round(at.top), bottom: Math.round(at.bottom), width: Math.round(at.width), height: Math.round(at.height) }
 		}
 		const status = document.querySelector('.dsh-purifier-vim-status')
 		const side = document.querySelector('.dsh-purifier-side')
 		const stats = document.querySelector('#shell-stats')
+		const ring = document.querySelector('#shell-ring')
+		const paint = (node) => {
+			const computed = getComputedStyle(node)
+			return { background: computed.backgroundColor, border: computed.borderTopWidth, shadow: computed.boxShadow, size: computed.fontSize, white: getComputedStyle(node.querySelector('.dsh-purifier-side-text') ?? node).whiteSpace }
+		}
 		return {
 			fallback: document.querySelector('.dsh-purifier-side-fallback')?.textContent ?? null,
 			dock: { ...box(dock), overflow: dock.scrollWidth > dock.clientWidth },
 			status: status === null ? null : { ...box(status), text: status.textContent, inSeat: status.parentElement === vimSeat },
-			side: side === null ? null : { ...box(side), text: side.textContent, inSeat: side === sideSeatNode },
+			side: side === null ? null : { ...box(side), text: side.textContent, inSeat: side === sideSeatNode, paint: paint(side) },
 			stats: stats === null ? null : box(stats),
+			ring: ring === null ? null : box(ring),
 		}
 	})
 	check('with both lines up, each stands in its own seat in the dock',
@@ -5546,6 +5552,26 @@ try {
 			&& bothLines.side !== null && bothLines.side.inSeat === true
 			&& bothLines.side.text !== '' && bothLines.side.width > 0,
 		JSON.stringify({ line: { beforeLeaving, afterLeaving, afterStarting }, status: bothLines.status, side: bothLines.side }))
+	// How the side line sits in the shell's own row: the fixture's dock is built
+	// from the shell's numbers — a centred flex row 24px tall with the turn stats
+	// and the context ring as its items — so what is read here is the promise the
+	// sheet makes about the line: one item of that row, the row's own line box
+	// tall, on the stats' own line, with no surface of its own, and a row that
+	// still holds everything it held.
+	check('the side line stands on the dock row\'s own line, the line box tall, and the row keeps the shell\'s height',
+		bothLines.side !== null && bothLines.stats !== null
+			&& bothLines.side.height === 20 && bothLines.side.top === bothLines.stats.top
+			&& bothLines.dock.height === 24 && bothLines.dock.overflow === false,
+		JSON.stringify({ side: bothLines.side, stats: bothLines.stats, dock: bothLines.dock }))
+	check('the side line is text in the row, not a bubble: no fill, no border, no shadow, one line',
+		bothLines.side?.paint?.background === 'rgba(0, 0, 0, 0)' && bothLines.side.paint.border === '0px'
+			&& bothLines.side.paint.shadow === 'none' && bothLines.side.paint.white === 'nowrap',
+		JSON.stringify(bothLines.side?.paint))
+	check('and the shell\'s own items stay inside the row beside it',
+		bothLines.stats !== null && bothLines.ring !== null
+			&& bothLines.stats.left >= bothLines.dock.left && bothLines.ring.right <= bothLines.dock.right
+			&& (bothLines.side.right <= bothLines.stats.left || bothLines.side.left >= bothLines.ring.right),
+		JSON.stringify({ dock: bothLines.dock, stats: bothLines.stats, ring: bothLines.ring, side: bothLines.side }))
 	// One line, one home. The side line is drawn in the dock's seat while one is
 	// mounted and in the element it keeps for itself when none is — and the other is
 	// left empty, which is what a reader with a dock never sees and a reader without
