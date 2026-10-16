@@ -35,6 +35,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { assemble } from './assemble.mjs'
+import { CORE, HAND } from './lib/presets/marks.mjs'
 import { writeFixtures } from './test/import-fixtures.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -2215,10 +2216,13 @@ function checkModeMarkTable() {
 	// `checkModePresets` holds a row's icon to the same split.
 	const tile = '<rect width="256" height="256" rx="56" fill="#111516"/>'
 	const seam = '<!-- ink -->'
-	const brackets = [
-		'<path d="M112 40 52 76v88l60 44v-40l-32-24v-52l32-20Z" fill="#F1F5F2"/>',
-		'<path d="m144 40 60 36v88l-60 44v-40l32-24v-52l-32-20Z" fill="#C8D0CD"/>',
-	]
+	// The core's brackets, as the four shipped marks wear them: the spec's own
+	// folds, drawn in the hand everything else is drawn with. They are held as
+	// geometry rather than as a literal of the file, because what makes a drawing
+	// the core's is that these two folds stand between its tile and its ink — not
+	// that the bytes match a copy kept here.
+	const brackets = CORE.map(fold => `<path d="M${fold.points.map(([x, y]) => `${x} ${y}`).join(' ')}"`
+		+ ` fill="none" stroke="${fold.ink}" stroke-width="${HAND}" stroke-linejoin="round" stroke-linecap="round"/>`)
 	// Only the shell's four carry a pinned name — the split the check above
 	// asserts — so a pinned name is what tells the two families apart here.
 	const shipped = new Set(marks.filter(mark => typeof mark.names === 'string').map(mark => mark.id))
@@ -2247,9 +2251,26 @@ function checkModeMarkTable() {
 			mark.mark !== '' && mark.mark === ink && !mark.mark.includes(tile) && !brackets.some(part => mark.mark.includes(part)),
 			`${mark.mark.length} byte(s)`)
 		check(`the glyph for ${mark.id} carries shapes of its own and no document`,
-			/<(?:path|rect|circle|ellipse|polygon|line)\b/.test(mark.mark) && /fill="#[0-9A-F]{6}"/.test(mark.mark)
+			/<(?:path|rect|circle|ellipse|polygon|line)\b/.test(mark.mark)
+				&& /(?:fill|stroke)="#[0-9A-F]{6}"/.test(mark.mark)
 				&& !/<(?:svg|title|desc|xml)\b/.test(mark.mark),
 			mark.mark.slice(0, 48))
+		// The family's hand. Seven drawings are a set because of the pen they were
+		// drawn with rather than because of the shape each one happens to be: every
+		// mark is outlined in one weight of stroke, turned and capped round, and the
+		// only fills in the ink are the marks that are *meant* to be solid — the
+		// lighter tone laid on the shape the accent drew. A drawing that mixed a
+		// round cap with a butt one, or spent a hairline outline beside a solid
+		// block, would read as furniture from another family standing on this tile.
+		const shapes = [...mark.mark.matchAll(/<(?:path|rect|circle|ellipse|polygon|line)\b[^>]*\/?>/g)].map(match => match[0])
+		const stroked = shapes.filter(shape => /stroke="#[0-9A-F]{6}"/.test(shape))
+		check(`the glyph for ${mark.id} is drawn in the family's hand`,
+			stroked.length > 0 && stroked.every((shape) => {
+				const weight = /stroke-width="([0-9.]+)"/.exec(shape)
+				return weight !== null && Number(weight[1]) === HAND
+					&& shape.includes('stroke-linejoin="round"') && shape.includes('stroke-linecap="round"')
+			}) && shapes.every(shape => /stroke="#[0-9A-F]{6}"/.test(shape) || /fill="#[0-9A-F]{6}"/.test(shape)),
+			`${stroked.length}/${shapes.length} stroked: ${shapes.map(shape => shape.slice(0, 34)).join(' | ').slice(0, 120)}`)
 		if (shipped.has(mark.id)) continue
 		// A mode's drawing is its menu and nothing else: every shape in the three
 		// this bundle declares is a row, which is what makes them read as the menu

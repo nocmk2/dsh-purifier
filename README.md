@@ -2414,6 +2414,9 @@ what `src/` assembles to, and `src/` is what gets edited.
   double-click that opens the editor on the value that stands, Enter, blur,
   Escape and the fold, and the `no-drag` the row needs before any of it is
   reachable. It writes the three wordmark figures on every run.
+- `tools/mark-draw.mjs` — draws the seven mode marks from `lib/presets/marks.mjs`
+  (the box, the pen, the tile, the seam, the core's folds) and writes them over
+  `lib/presets/<mode>/icon.svg`; `--check` reports a drawing that has drifted.
 - `preset-icons.browser.mjs` — the seven mode marks loaded into a real Chromium
   at the three sizes the app draws them and read back as pixels, which is the
   only way to catch an SVG that resolves and renders nothing. `--docs` writes
@@ -2912,6 +2915,26 @@ mark on all three of them said less about which one had been chosen than three
 drawings of their own say. So each mode draws the menu it is picked from —
 protoss one row, zerg three rows joined by nothing, terran three rows hanging off
 one rail — in its own accent, on the tile that all seven share.
+
+**One hand.** The marks differ in what they draw and in the ink they draw it in,
+never in how heavy the pen was: every outline in all seven files is `15` units of
+stroke, turned and capped round, and fills appear only where a shape is *meant*
+to be solid — the lighter tone laid on the shape the accent drew. That weight is
+the leg of the brackets the package's own icon is cut from, so a mark's own
+outline is drawn in the same hand as the furniture it stands between. It is one
+number in one place, `HAND` in `lib/presets/marks.mjs`, because two programs need
+it and neither owns it: `tools/mark-draw.mjs` draws the files from the spec
+beside it, and `verify.mjs` holds every drawing to it — a mark that mixed a round
+cap with a butt one, or spent a hairline outline beside a solid block, fails
+there rather than in a reader's eye.
+
+`lib/presets/marks.mjs` is what a drawing *is*, in geometry: the box, the pen,
+the tile, the seam, and the core's two folds as polylines rather than as a
+literal of one file. `tools/mark-draw.mjs` is the hand that draws from it —
+`node tools/mark-draw.mjs`, then `npm run marks` and a build, which is what
+`tools/mark-draw.mjs --check` is for when a session edited a drawing by hand:
+the seven files are checked in, and the check says when one of them is no longer
+what the spec draws.
 
 The overlay is `src/66-mode-mark.js`. A list row's name — the picker's menu rows
 and the roster cards in Settings — carries the whole tile, as a badge on the

@@ -4,9 +4,9 @@
   <desc id="desc">The purifier core brackets around a rose plus: one more thing added to the shell, written for it.</desc>
 
   <rect width="256" height="256" rx="56" fill="#111516"/>
-  <path d="M112 40 52 76v88l60 44v-40l-32-24v-52l32-20Z" fill="#F1F5F2"/>
-  <path d="m144 40 60 36v88l-60 44v-40l32-24v-52l-32-20Z" fill="#C8D0CD"/>
+  <path d="M97 55 67 73 67 183 97 201" fill="none" stroke="#F1F5F2" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M159 55 189 73 189 183 159 201" fill="none" stroke="#C8D0CD" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
   <!-- ink -->
-  <path d="M120 96h16v24h24v16h-24v24h-16v-24h-24v-16h24Z" fill="#E469A8"/>
-  <rect x="120" y="120" width="16" height="16" rx="3" fill="#FFD9EE"/>
+  <path d="M108 128 148 128" fill="none" stroke="#E469A8" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M128 108 128 148" fill="none" stroke="#F3A9CE" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>

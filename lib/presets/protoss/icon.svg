@@ -5,5 +5,6 @@
 
   <rect width="256" height="256" rx="56" fill="#111516"/>
   <!-- ink -->
-  <rect x="52" y="110" width="152" height="36" rx="18" fill="#DE9E36"/>
+  <rect x="58" y="118" width="140" height="20" rx="10" fill="none" stroke="#E0A33C" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="81" y="122" width="34" height="12" rx="6" fill="#F6D79A"/>
 </svg>
