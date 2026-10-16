@@ -41,14 +41,14 @@
 		 * The glyph, in the field's units: the petal's own two axes, the distance
 		 * of its inner point from the centre, and the centre ring. The numbers are
 		 * measured off the reference mark, not chosen: `PETAL_INNER + PETAL_LENGTH`
-		 * is the mark's radius, 0.5 of the field's half-height, which is what the
+		 * is the mark's radius, 0.55 of the field's half-height, which is what the
 		 * six petals together fill.
 		 */
 		const FLOWER_PETALS = 6
-		const FLOWER_PETAL_INNER = 0.29
-		const FLOWER_PETAL_LENGTH = 0.2
-		const FLOWER_PETAL_WIDTH = 0.098
-		const FLOWER_RING_RADIUS = 0.102
+		const FLOWER_PETAL_INNER = 0.300
+		const FLOWER_PETAL_LENGTH = 0.250
+		const FLOWER_PETAL_WIDTH = 0.100
+		const FLOWER_RING_RADIUS = 0.105
 
 		/**
 		 * A radian per second, which is one turn in five minutes: the mark is
