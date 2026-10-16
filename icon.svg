@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
   <title id="title">Purifier icon</title>
-  <desc id="desc">A geometric purifier core mark with a mint energy crystal.</desc>
+  <desc id="desc">A mint rhombus on one vertical channel broken around it: the charge, and the line the purified air travels.</desc>
 
   <rect width="256" height="256" rx="56" fill="#111516"/>
-  <path d="M112 40 52 76v88l60 44v-40l-32-24v-52l32-20Z" fill="#F1F5F2"/>
-  <path d="m144 40 60 36v88l-60 44v-40l32-24v-52l-32-20Z" fill="#C8D0CD"/>
-  <path d="m128 84 28 40-28 40-28-40Z" fill="#5EEAA0"/>
-  <path d="m128 96 20 28-20 28-20-28Z" fill="#D9FFF0"/>
+  <path d="M121 20h14v54h-14z" fill="#F1F5F2"/>
+  <path d="M121 182h14v54h-14z" fill="#C8D0CD"/>
+  <path d="m128 82 32 46-32 46-32-46Z" fill="#5EEAA0"/>
 </svg>

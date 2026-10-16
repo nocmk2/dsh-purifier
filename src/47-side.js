@@ -14,8 +14,41 @@
 		 */
 		const SIDE_ROUTE = '/purifier/side'
 
-		/** The composer's editable, the shell's published hook for it. */
-		const SIDE_INPUT = '[data-composer-input]'
+		/**
+		 * The resource protocol a side conversation is addressed by, and the shape
+		 * of one address: the child Session in the path, the Session it was cut
+		 * from in the query.
+		 *
+		 * The address is how the conversation survives everything the page does to
+		 * it. A tab record keeps its `contentId` — the address it was opened at —
+		 * across a reload and a main-Session switch, while the navigation
+		 * parameters a page type would carry do not survive either; so the child is
+		 * named in the address, the shell's own resource model holds the reference
+		 * that address resolves to, and the pane has a conversation to draw the
+		 * moment it is restored. This is the shape `ui-subagent` addresses its own
+		 * embedded conversations with, for the same two reasons.
+		 */
+		const SIDE_PROTOCOL = 'purifierside'
+		const SIDE_ADDRESS = `dsh-resource://${SIDE_PROTOCOL}/session/`
+
+		/**
+		 * This bundle's page type in the right column: the id is the identity the
+		 * tab system keys the body by — the shell's own ids are package names — and
+		 * the kind is what `openResource` names and what the close handler is
+		 * registered against.
+		 */
+		const SIDE_TYPE = 'dsh-purifier/side'
+		const SIDE_KIND = 'purifier-side'
+
+		/**
+		 * The slot the pane's body declares for the conversation it shows. The
+		 * child Session is bound by a provider around that slot, and a slot
+		 * occupant is where the framework hands the *bound* Session's own standard
+		 * props — the conversation factory among them — so this seat is what turns
+		 * "a reference" into "a conversation": the same two-step `ui-subagent`
+		 * uses, with a name no other bundle declares.
+		 */
+		const SIDE_SLOT = 'purifier.side.conversation'
 
 		/**
 		 * How long a refusal or a failure stays on the line, in milliseconds. Long
@@ -26,19 +59,17 @@
 
 		/**
 		 * The side conversation, as one record. It is not a model of the shell: the
-		 * two things it cannot answer for itself — which Session is on screen, and
-		 * what the session list calls the Session it was cut from — are read from
-		 * the shell's own stores when the line is drawn.
+		 * child Session, the Session it was cut from and the name that Session is
+		 * read under are the whole of what this half remembers, and every one of
+		 * them is a fact about a fork that is now an ordinary Session in the list.
 		 */
 		const side = {
 			/** The Session the open side conversation was cut from, or null. */
 			parent: null,
 			/** The open side Session itself, or null when none is open. */
 			child: null,
-			/** The parent's own name, as the line reads it back. */
+			/** The parent's own name, as the pane's tab reads it back. */
 			name: '',
-			/** The Session the conversation area shows, from the shell's selection. */
-			here: null,
 			/** A refusal or a failure, and the Session it was said in. */
 			note: '',
 			noteFor: null,
@@ -46,13 +77,23 @@
 			timer: 0,
 			/** Whether a start is in flight, so one gesture starts one Session. */
 			busy: false,
-			/** The client root context, for the gestures that arrive later. */
-			ctx: null,
 			/** The shell's services, while it provides them. */
 			sessions: null,
 			workspace: null,
-			/** The shell's own selection store, which its navigation writes. */
-			selection: null,
+		}
+
+		/**
+		 * The right column, as the side conversation needs it: the slot registry the
+		 * pane's two seats are claimed through, the resource model the conversation
+		 * is addressed by, the tab-type registry the pane dispatches the type with,
+		 * and the navigation face that opens and closes it. All four arrive
+		 * together and are answered for together, because a shell that has one of
+		 * them and not the others has no column to open a side conversation in.
+		 */
+		const sidePane = {
+			services: null,
+			/** The disposer taking back every registration the pane stands on. */
+			standing: null,
 		}
 
 		/**
@@ -71,15 +112,47 @@
 		 */
 		const sideFallback = { node: null }
 
-		/** The Session the conversation area is showing, or null when it shows none. */
-		function sideHere() {
-			const snapshot = side.selection?.getSnapshot?.()
-			return typeof snapshot?.sessionId === 'string' ? snapshot.sessionId : null
+		/**
+		 * The address one side conversation is opened at, and read back from.
+		 * @param child - the side Session.
+		 * @param parent - the Session it was cut from, or null.
+		 * @returns the resource address.
+		 */
+		function sideAddress(child, parent) {
+			const query = typeof parent === 'string' && parent !== '' ? `?parent=${encodeURIComponent(parent)}` : ''
+			return `${SIDE_ADDRESS}${encodeURIComponent(child)}${query}`
+		}
+
+		/**
+		 * One address, as this feature reads it, or null when it is another address
+		 * or a malformed one. The query is optional: an address restored from a
+		 * layout the parent was never recorded in still names its child, and the
+		 * tab's title falls back to the second person rather than failing.
+		 * @param address - a possible side-conversation address.
+		 * @returns the child and the parent, or null.
+		 */
+		function sideAddressParse(address) {
+			let url
+			try {
+				url = new URL(address)
+			} catch {
+				return null
+			}
+			if (url.protocol !== 'dsh-resource:' || url.hostname.toLowerCase() !== SIDE_PROTOCOL) return null
+			const parts = url.pathname.split('/').filter(Boolean)
+			if (parts.length !== 2 || parts[0] !== 'session') return null
+			try {
+				const child = decodeURIComponent(parts[1])
+				const parent = url.searchParams.get('parent')
+				return { child, parent: parent === null || parent === '' ? null : parent }
+			} catch {
+				return null
+			}
 		}
 
 		/**
 		 * The name a Session is read under: the shell's own label for it, which is
-		 * the durable title, the project directory, or the id. The line says where
+		 * the durable title, the project directory, or the id. The pane says where
 		 * the side conversation came from, so a Session with no label is named for
 		 * what it is rather than left blank.
 		 * @param id - the Session to name.
@@ -92,39 +165,45 @@
 		}
 
 		/**
-		 * What the line says right now: a refusal or a failure while one stands, the
-		 * side conversation's own label while it is the Session on screen, and
-		 * nothing at all otherwise.
-		 * @returns the line.
+		 * What the tab is called: the fork is named after the thread it was cut
+		 * from, which is the one thing a reader needs to know about it. The title is
+		 * captured by the tab system when the tab opens, so the name is read once,
+		 * there, rather than kept in step afterwards.
+		 * @param address - the open address.
+		 * @returns the title.
 		 */
-		function sideLine() {
-			if (side.note !== '' && (side.noteFor === null || side.noteFor === side.here)) return side.note
-			if (side.child === null || side.here !== side.child) return ''
-			return side.name === ''
-				? 'Side conversation · Esc to return'
-				: `Side from ${side.name} · Esc to return`
+		function sideTitle(address) {
+			const parsed = sideAddressParse(address)
+			if (parsed === null || parsed.parent === null) return 'Side conversation'
+			const name = sideName(parsed.parent)
+			return name === '' ? 'Side conversation' : `Side from ${name}`
 		}
 
-		/** Whether the line on screen is the side conversation's own, so a click leaves it. */
-		function sideReturnable() {
-			return side.child !== null && side.here === side.child
+		/**
+		 * What the line says right now: the refusal or failure standing against the
+		 * Session reading it, and nothing at all otherwise. The side conversation
+		 * itself is not announced here any more — it is a tab in the right column
+		 * with its own chip and its own close control, and the line's whole job is
+		 * to say the things that did not happen.
+		 * @param sessionId - the Session the seat reading it belongs to.
+		 * @returns the line.
+		 */
+		function sideLine(sessionId) {
+			if (side.note === '') return ''
+			if (side.noteFor !== null && sessionId !== undefined && side.noteFor !== sessionId) return ''
+			return side.note
 		}
 
 		/** Draw the line wherever it is being read: the shell's dock, or the corner. */
 		function sideDraw() {
-			const line = sideLine()
-			for (const seat of sideSeats) seat.set(line)
+			for (const seat of sideSeats) seat.set(sideLine(seat.sessionId))
 			const node = sideFallback.node
-			if (node !== null) node.textContent = sideSeats.size === 0 ? line : ''
+			if (node !== null) {
+				const held = sideSeats.size > 0
+				node.textContent = held ? '' : sideLine(side.noteFor ?? undefined)
+			}
 		}
 
-		/**
-		 * Say one line about a side conversation that did not happen, in the Session
-		 * that asked for it. A refusal is not a state: it is said, it is read, and it
-		 * goes, so the line the user is left with keeps describing what is true.
-		 * @param sessionId - the Session the command was typed in.
-		 * @param text - what to say.
-		 */
 		/** Take back whatever the line was last told, timer and all. */
 		function sideForget() {
 			if (side.timer !== 0) {
@@ -200,26 +279,273 @@
 		}
 
 		/**
-		 * Show one Session in the conversation area, through the shell's own
-		 * navigation — the same call a session row makes, so history, the draft and
-		 * the jump list follow it the way they follow a click.
-		 * @param sessionId - the Session to show.
+		 * Why the pane did not take the conversation. The column's own refusals are
+		 * the write paths': a frame with no adopted surface for the Session on
+		 * screen, or a tab type the column never registered.
+		 * @param error - what the open threw.
+		 * @returns the line to say.
 		 */
-		function sideOpen(sessionId) {
-			try {
-				side.workspace?.openSession?.(sessionId)
-			} catch (error) {
-				console.warn('purifier: the side conversation could not open a Session', error)
+		function sidePaneReason(error) {
+			const message = error instanceof Error ? error.message : String(error)
+			return `The side conversation could not be opened beside this one: ${message}`
+		}
+
+		/**
+		 * The side tab standing in the column for one Session, or null. The layout is
+		 * the authority — it outlives a reload, and this half does not — so the
+		 * question "is one already open?" is asked of the column rather than of the
+		 * record above.
+		 * @param right - the column's navigation face, or null.
+		 * @param sessionId - the Session whose column is asked.
+		 * @returns the standing tab, or null.
+		 */
+		function sideStandingTab(right, sessionId) {
+			const open = right?.openTabs?.getSnapshot?.()
+			if (!Array.isArray(open)) return null
+			for (const tab of open) {
+				if (tab?.kind !== SIDE_KIND) continue
+				if (typeof sessionId === 'string' && tab.sessionId !== sessionId) continue
+				if (typeof tab.contentId !== 'string' || tab.contentId === '') continue
+				return tab
 			}
+			return null
+		}
+
+		/**
+		 * Wait until a resource stream is no longer wanted. A stream that has already
+		 * been aborted resolves at once, so a provider that is opened and released in
+		 * the same tick still ends.
+		 * @param signal - the stream's abort signal, when the shell hands one.
+		 * @returns a promise that settles with the signal.
+		 */
+		function sideUntilAborted(signal) {
+			if (signal === undefined || signal === null || signal.aborted === true) return Promise.resolve()
+			return new Promise((resolve) => {
+				signal.addEventListener('abort', () => { resolve() }, { once: true })
+			})
+		}
+
+		/**
+		 * The resource a side conversation is read through: one address in, the child
+		 * Session's retained reference out, held for exactly as long as the pane
+		 * holds the address.
+		 *
+		 * The reference is the shell's own — `retain` is what the column's shipped
+		 * chat tab borrows a Session with — and it is released when the tab record
+		 * goes away or the plugin unloads, which is what the abort signal marks. The
+		 * Session itself is untouched by any of it: a fork is durable, and letting go
+		 * of a reference is not closing a conversation.
+		 * @param sessions - the shell's Session service.
+		 * @returns the protocol's provider.
+		 */
+		function sideResource(sessions) {
+			return {
+				protocol: SIDE_PROTOCOL,
+				async *open(address, context) {
+					const parsed = sideAddressParse(address)
+					if (parsed === null) throw new Error(`purifier: not a side conversation address: ${address}`)
+					const signal = context?.signal
+					if (signal?.aborted === true) return
+					const reference = sessions.retain(parsed.child, { source: 'purifierSide', signal })
+					try {
+						yield { ok: true, value: { address, parent: parsed.parent, reference } }
+						await sideUntilAborted(signal)
+					} finally {
+						reference.release()
+					}
+				},
+			}
+		}
+
+		/**
+		 * The pane's body: the conversation behind the tab's own address, in the tab.
+		 *
+		 * The address is read from the tab record rather than remembered here,
+		 * because the record is what survives a reload: a restored tab re-opens the
+		 * same resource, the provider retains the same child Session again, and the
+		 * pane draws the conversation it was showing. Everything below the provider
+		 * belongs to the child — its transcript, its composer, its running turn —
+		 * and nothing about the Session on screen changes to show it.
+		 *
+		 * The five shares this component reads are the framework's, handed to every
+		 * occupant: a shell that provides fewer of them has no conversation to draw
+		 * here, and says so by drawing nothing. The two reads are hooks, so the
+		 * refusal above them is a property of the registration rather than of a
+		 * render — the shell hands the same shares to every render of one seat.
+		 * @param props - the tab body's own share, plus the framework's.
+		 * @returns the bound conversation, or nothing.
+		 */
+		function SideTabBody(props) {
+			const useTabInfo = props?.useTabInfo
+			const useResource = props?.useResource
+			const SessionProvider = props?.SessionProvider
+			const renderSlot = props?.renderSlot
+			if (typeof useTabInfo !== 'function' || typeof useResource !== 'function'
+				|| typeof SessionProvider !== 'function' || typeof renderSlot !== 'function') return null
+			const info = useTabInfo()
+			const address = info?.tab?.contentId
+			const resource = useResource(typeof address === 'string' ? address : '')
+			const reference = resource?.value?.reference
+			if (reference === undefined || reference === null) return sidePaneHeld(resource)
+			return jsx(SessionProvider, { session: reference, children: renderSlot(SIDE_SLOT, {}) })
+		}
+
+		/**
+		 * What a pane shows while its conversation is not there to draw: nothing at
+		 * all while the reference is on its way, and the resource's own words when
+		 * the stream reported a failure. A tab that is still loading is a tab that is
+		 * about to be a conversation, and a spinner of this bundle's own would be a
+		 * second surface over the shell's.
+		 * @param resource - the snapshot the address resolved to.
+		 * @returns the notice, or null.
+		 */
+		function sidePaneHeld(resource) {
+			if (resource?.status !== 'failed') return null
+			const failure = resource.failure
+			const text = typeof failure?.message === 'string' && failure.message !== ''
+				? failure.message
+				: 'The side conversation could not be read.'
+			return jsx('div', { className: `${SIDE_CLASS}-pane`, children: text })
+		}
+
+		/**
+		 * The conversation itself, in the seat under the provider — the one place the
+		 * framework hands the *child's* standard props rather than the column's.
+		 *
+		 * The assembly is the shell's own, through the same Component Factory the
+		 * main conversation's body and the shipped chat tab both render, with the two
+		 * choices an embedded occurrence makes: the embedded variant, which is the
+		 * shell's own name for a conversation that is not the main one, and a fixed
+		 * Chat view in place of the View tabs the main occurrence draws. The phase is
+		 * read off the child Session exactly as the shipped embedded occurrence reads
+		 * it, because a fork opens with its parent's history already in it and must
+		 * not be drawn as a blank Session while that history loads.
+		 * @param props - the seat's own share, plus the framework's.
+		 * @returns the conversation, or nothing.
+		 */
+		function SidePanel(props) {
+			const useSession = props?.useSession
+			const useConversation = props?.useConversation
+			const useSessions = props?.useSessions
+			const renderFactorySlot = props?.renderFactorySlot
+			if (typeof useSession !== 'function' || typeof useConversation !== 'function'
+				|| typeof useSessions !== 'function' || typeof renderFactorySlot !== 'function') return null
+			const sessionId = props?.sessionId
+			const session = useSession(value => value)
+			const conversation = useConversation(value => value)
+			const active = (conversation?.activeTargets?.size ?? 0) > 0
+				|| (session?.blank !== true && session?.awaitingFirstTurn !== true)
+				|| session?.running === true
+			const shellPhase = active ? 'active' : session?.promptAttempted === true ? 'engaging' : 'blank'
+			const summaryBlank = useSessions(state => state?.byId?.[sessionId]?.blank)
+			const settling = shellPhase === 'blank' && session?.openState === 'loading' && summaryBlank !== true
+			const hero = shellPhase === 'blank' && (session?.openState === 'open' || summaryBlank === true)
+			const phase = settling ? 'settling' : hero ? 'hero' : 'active'
+			return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero }, {
+				slots: { views: SideFixedChat },
+			})
+		}
+
+		/**
+		 * The one local component the factory takes from this feature: Chat, fixed,
+		 * because a pane beside the main conversation is not where a reader switches
+		 * targets. The factory hands a local component its own props — the child
+		 * declarations among them — so the view is rendered the way the factory's
+		 * default would render it, at the id the shipped chat tab fixes too.
+		 * @param props - the factory's local share.
+		 * @returns the Chat view.
+		 */
+		function SideFixedChat(props) {
+			return typeof props?.renderSlot === 'function' ? props.renderSlot('conversation.session', { view: 'chat' }) : null
+		}
+
+		/**
+		 * The one seat the pane's body declares under itself: where the child
+		 * Session's conversation is rendered. It is built rather than written in
+		 * place because the declaration is keyed by a constant — a slot name no
+		 * other bundle declares — and a literal here would be the only part of the
+		 * registration that could drift from the name the body renders.
+		 * @returns the body's child declarations.
+		 */
+		function sideChildren() {
+			const children = {}
+			children[SIDE_SLOT] = { kind: 'single', scope: 'session' }
+			return children
+		}
+
+		/**
+		 * Stand the pane's four registrations up, and take them all back together.
+		 *
+		 * The resource comes first, so an address is resolvable by the time anything
+		 * can open one; the type comes second, because the title it carries is
+		 * captured when a tab opens; the two seats follow, each claimed through the
+		 * declaration's own lifetime — the pane seat is declared by another package
+		 * and may arrive after this bundle applies, and a registration into an
+		 * undeclared slot is refused; and the close handler last, which is where the
+		 * fork is put away when its tab is.
+		 *
+		 * A column that refuses any of them — an id another bundle already holds, a
+		 * protocol already served — gets no pane at all rather than half of one, and
+		 * `/side` refuses in words from there.
+		 * @param services - the column's faces.
+		 * @returns the disposer taking the registrations back.
+		 */
+		function sidePaneDoor(services) {
+			const standing = []
+			try {
+				standing.push(services.resources.register(sideResource(services.sessions)))
+			} catch {
+				return () => {}
+			}
+			try {
+				standing.push(services.tabs.register({
+					id: SIDE_TYPE,
+					kind: SIDE_KIND,
+					patterns: [`${SIDE_ADDRESS}**`],
+					canOpen: address => sideAddressParse(address) !== null,
+					title: address => sideTitle(address),
+				}))
+			} catch {
+				for (const undo of standing.splice(0)) undo?.()
+				return () => {}
+			}
+			standing.push(services.slots.inject?.('sidebar.right.pane.tab', () => services.slots.register(
+				{ name: 'sidebar.right.pane.tab', key: SIDE_TYPE, children: sideChildren() },
+				SideTabBody,
+			)))
+			standing.push(services.slots.inject?.(SIDE_SLOT, () => services.slots.register(
+				{ name: SIDE_SLOT },
+				SidePanel,
+			)))
+			standing.push(services.right?.registerCloseHandler?.(SIDE_KIND, sideClosed))
+			return () => { for (const undo of standing.splice(0)) undo?.() }
+		}
+
+		/**
+		 * One side tab closing: the fork behind it goes with it.
+		 *
+		 * A fork is durable and stands in the Session list from the moment it exists,
+		 * so "discard" is the archive set, which is where the shell puts a Session the
+		 * user is done with and where this one is a step further from being resumed by
+		 * accident. Running work is stopped on the way out, which is what closing the
+		 * tab of a side conversation mid-turn means. Nothing here waits for the
+		 * archive to land: the close is the user's, and the handler's contract is to
+		 * retain the cleanup, not to hold up the gesture.
+		 * @param sessionId - the Session whose column held the tab.
+		 * @param tab - the record being closed.
+		 */
+		function sideClosed(sessionId, tab) {
+			const parsed = sideAddressParse(typeof tab?.contentId === 'string' ? tab.contentId : '')
+			if (parsed === null) return
+			if (side.child === parsed.child) sideClear()
+			void sidePutAway(parsed.child)
 		}
 
 		/**
 		 * Put one side Session away: retract the declaration, then archive it. A fork
 		 * is durable — the Host keeps every Session it has ever made — so "discard"
-		 * is the archive set, which is where the shell puts a Session the user is
-		 * done with and where this one is a step further from being resumed by
-		 * accident. Running work is stopped on the way out, which is what the side
-		 * conversation's Escape means when it arrives mid-turn.
+		 * is the archive set, where this one is a step further from being resumed by
+		 * accident. Running work is stopped on the way out.
 		 * @param child - the side Session to put away.
 		 */
 		async function sidePutAway(child) {
@@ -263,28 +589,48 @@
 
 		/**
 		 * Start a side conversation: cut the Session at its last completed turn,
-		 * declare the child to the host half, open it, and ask the question there
-		 * when the command line carried one.
+		 * declare the child to the host half, open it in the right column beside the
+		 * conversation it came from, and ask the question there when the command line
+		 * carried one.
 		 *
-		 * Nothing is decided about a child the host half has not answered for. The
-		 * fork is durable and stands in the session list from the moment it exists,
-		 * so a child whose declaration failed is put away again rather than left
-		 * behind as a conversation with no guardrails and no way back.
-		 * @param ctx - client root context.
+		 * Nothing is decided about a child the host half has not answered for, and
+		 * nothing is left behind by a column that will not take it: the fork is put
+		 * away again in both cases rather than left as a conversation with no
+		 * guardrails, or with guardrails and nowhere to be read.
 		 * @param sessionId - the Session to cut.
 		 * @param question - the inline question, or the empty string.
 		 * @returns whether a side conversation was started, and why not when it was not.
 		 */
-		async function sideStart(ctx, sessionId, question) {
+		async function sideStart(sessionId, question) {
 			if (TUNING.sideEnabled !== 1) {
 				return { ok: false, reason: 'The side conversation is switched off in this bundle\'s Configure form.' }
 			}
 			if (typeof sessionId !== 'string' || sessionId === '') {
 				return { ok: false, reason: 'No Session is open to cut a side conversation from.' }
 			}
-			if (side.child !== null) {
-				return { ok: false, reason: 'A side conversation is already open — press Esc to return before starting another.' }
+			const pane = sidePane.services
+			if (pane === null) {
+				return { ok: false, reason: 'This shell has no right column to open a side conversation in.' }
 			}
+			// The column is the authority on what is already open, because the layout
+			// outlives this half: a restored tab is a side conversation this page never
+			// started, and starting a second one beside it is not what the gesture asked
+			// for. Revealing the standing tab is the whole answer — it expands the
+			// column it is in — and the line says why nothing new was cut.
+			const standing = sideStandingTab(pane.right, sessionId)
+			if (standing !== null) {
+				try {
+					pane.right.openResource(standing.contentId, { kind: SIDE_KIND })
+				} catch (error) {
+					console.warn('purifier: the standing side conversation could not be revealed', error)
+				}
+				return { ok: false, reason: 'A side conversation is already open beside this one — close its tab in the right column to start another.' }
+			}
+			// A record with no tab behind it is what a page that never saw the tab close
+			// leaves — another window's column, a layout restored without this half. The
+			// column is the authority on what is open, so the record is dropped rather
+			// than kept as a conversation nothing is showing.
+			if (side.child !== null) sideClear()
 			if (side.busy) return { ok: false, reason: 'A side conversation is already starting.' }
 			const sessions = side.sessions
 			const workspace = side.workspace
@@ -314,95 +660,22 @@
 				// left — is not what a reader should be told while a new side
 				// conversation is opening.
 				sideForget()
-				sideOpen(child)
+				try {
+					// A pane of its own when the column has the room, which is what puts
+					// the side conversation *beside* whatever else is in the column rather
+					// than in front of it; the column falls back to the pane it has.
+					pane.right.openResource(sideAddress(child, sessionId), { kind: SIDE_KIND, preferNewPane: true })
+				} catch (error) {
+					sideClear()
+					await sidePutAway(child)
+					return { ok: false, reason: sidePaneReason(error) }
+				}
 				sideDraw()
 				if (question !== '') await sideAsk(child, question)
 				return { ok: true, reason: '' }
 			} finally {
 				side.busy = false
 			}
-		}
-
-		/**
-		 * Go back to where the side conversation was cut from, and put it away. The
-		 * record is cleared before the navigation, so the shell's own selection
-		 * change is read as an ordinary return rather than as leaving a side
-		 * conversation behind.
-		 * @param ctx - client root context.
-		 */
-		async function sideReturn(ctx) {
-			const child = side.child
-			const parent = side.parent
-			if (child === null) return
-			sideClear()
-			sideDraw()
-			if (parent !== null) sideOpen(parent)
-			await sidePutAway(child)
-		}
-
-		/**
-		 * Put the open side conversation away without going anywhere: the
-		 * conversation area has already moved on by itself, which is what the shell
-		 * does when a Session row is clicked or another thread is opened.
-		 * @param ctx - client root context.
-		 */
-		async function sideDiscard(ctx) {
-			const child = side.child
-			if (child === null) return
-			sideClear()
-			sideDraw()
-			await sidePutAway(child)
-		}
-
-		/**
-		 * Follow the shell's own selection. The line belongs to whichever Session is
-		 * on screen, and a side conversation the user has navigated away from is put
-		 * away rather than kept: it was cut for one question, and leaving it behind
-		 * would make it a second thread to maintain.
-		 */
-		function sideWatch() {
-			const here = sideHere()
-			if (here === side.here) return
-			side.here = here
-			sideDraw()
-			if (side.child !== null && here !== side.child && side.ctx !== null) void sideDiscard(side.ctx)
-		}
-
-		/**
-		 * Whether the composer holds nothing to send. Escape is the shell's key too
-		 * — it closes menus, leaves the vim layer's INSERT and stops a running turn
-		 * — so this is what says the shell has nothing of its own to do with it. An
-		 * open IME owns the key as well: a composition cancels with it.
-		 * @returns whether the composer is empty and not composing.
-		 */
-		function sideQuiet() {
-			const node = document.querySelector(SIDE_INPUT)
-			if (node === null || node === undefined) return true
-			if (typeof node.hasAttribute === 'function' && node.hasAttribute('data-composer-composing')) return false
-			const text = typeof node.textContent === 'string' ? node.textContent : ''
-			return text.trim() === ''
-		}
-
-		/**
-		 * Watch for the gesture that leaves a side conversation — Escape at an empty
-		 * composer. The listener sits on the window in the capture phase, ahead of
-		 * the shell's own keymap, and speaks only while a side conversation is open
-		 * and on screen; with none, Escape is the shell's and stays that way.
-		 * @returns the disposer removing the listener.
-		 */
-		function sideWatchKeys() {
-			const onKeyDown = (event) => {
-				if (side.child === null || side.ctx === null) return
-				if (event.isTrusted === false) return
-				if (event.code !== 'Escape' || event.repeat === true) return
-				if (event.ctrlKey === true || event.metaKey === true || event.altKey === true || event.shiftKey === true) return
-				if (!sideReturnable() || !sideQuiet()) return
-				event.preventDefault()
-				event.stopPropagation()
-				void sideReturn(side.ctx)
-			}
-			window.addEventListener('keydown', onKeyDown, true)
-			return () => window.removeEventListener('keydown', onKeyDown, true)
 		}
 
 		/**
@@ -423,15 +696,16 @@
 				scoped.effect(() => commands.register({
 					name: 'side',
 					label: () => 'Side conversation',
-					description: () => 'Ask a quick question without disturbing this conversation',
-					// The row is offered where a side conversation may start: switched on,
-					// none open, and a Session on screen. The refusals that need a reason
-					// are said by the start itself, which is where the reason is known.
-					available: (session) => TUNING.sideEnabled === 1 && side.child === null && typeof session?.sessionId === 'string',
+					description: () => 'Ask a quick question in a pane beside this conversation',
+					// The row is offered where a side conversation may start: switched on, a
+					// column to open it in, and a Session on screen. The refusals that need a
+					// reason are said by the start itself, which is where the reason is known.
+					available: (session) => TUNING.sideEnabled === 1 && sidePane.services !== null
+						&& typeof session?.sessionId === 'string',
 					ui: {
 						kind: 'action',
 						run: (session) => {
-							void sideStart(ctx, session.sessionId, '').then((answer) => {
+							void sideStart(session.sessionId, '').then((answer) => {
 								if (!answer.ok) sideSay(session.sessionId, answer.reason)
 							})
 						},
@@ -461,14 +735,14 @@
 		 * @param session - the Session the line was typed in.
 		 * @returns the claim outcome.
 		 */
-		function sideClaim(ctx, session) {
+		function sideClaim(session) {
 			return {
 				claim: {
 					name: 'side',
 					token: '/side ',
 					hint: '[question]',
 					submit: async (args) => {
-						const answer = await sideStart(ctx, session?.sessionId, String(args ?? '').trim())
+						const answer = await sideStart(session?.sessionId, String(args ?? '').trim())
 						// A refusal returns to the composer as its notice, which is also
 						// what leaves the draft in place to be corrected.
 						return answer.ok ? { kind: 'success' } : { kind: 'error', text: answer.reason }
@@ -509,7 +783,7 @@
 					showGroupTitle: false,
 					candidates: async () => [],
 					onPick: () => undefined,
-					matchSpace: (session, token) => (token === '/side' ? sideClaim(ctx, session) : undefined),
+					matchSpace: (session, token) => (token === '/side' ? sideClaim(session) : undefined),
 					matchEnter: (session, line) => {
 						const question = sideQuestion(line)
 						if (question === null) return undefined
@@ -517,12 +791,12 @@
 						// already open, or the command is switched off — is refused here
 						// rather than left to become a prompt.
 						if (question === '') {
-							void sideStart(ctx, session?.sessionId, '').then((answer) => {
+							void sideStart(session?.sessionId, '').then((answer) => {
 								if (!answer.ok) sideSay(session?.sessionId, answer.reason)
 							})
 							return 'handled'
 						}
-						return sideClaim(ctx, session)
+						return sideClaim(session)
 					},
 				}), 'purifier: side command line')
 			})
@@ -530,10 +804,11 @@
 
 		/**
 		 * The line's seat in the shell's own composer dock, beside the turn stats.
-		 * It renders nothing until there is something to say, and the line it draws
-		 * is pushed in from the record above: a seat that mounts later — the side
-		 * Session's own dock, most of all — reads the line on mount, because the
-		 * navigation that brought it there happened before React rendered it.
+		 * It renders nothing until there is something to say, and the only thing it
+		 * ever has to say now is a refusal or a failure: an open side conversation
+		 * announces itself in the right column, where it can be read, closed and
+		 * typed into. A seat that mounts later reads the line on mount, because the
+		 * command that said it may have run before this dock existed.
 		 * @param props - the slot's session share; the dock is session-scoped.
 		 * @returns the line, or null when there is nothing to say.
 		 */
@@ -544,7 +819,7 @@
 			useEffect(() => {
 				const seat = { sessionId, set: setLine }
 				sideSeats.add(seat)
-				setLine(sideLine())
+				setLine(sideLine(sessionId))
 				// A seat arriving or leaving changes where the line lives: the element the
 				// line keeps for itself is blanked while a dock holds one, and takes the
 				// line back when the dock goes. Without this the line is drawn twice — in
@@ -554,20 +829,8 @@
 			}, [sessionId])
 
 			if (line === '') return null
-			const returnable = sideReturnable()
 			return jsx('div', {
 				className: SIDE_CLASS,
-				// The stylesheet's cursor is the same fact the handler is: a line with
-				// somewhere to go reads as one.
-				'data-return': returnable ? 'true' : 'false',
-				// The line is a gesture only where it has somewhere to go: a refusal
-				// is a sentence, and a click on one means nothing.
-				onMouseDown: returnable
-					? (event) => {
-						event.preventDefault()
-						if (side.ctx !== null) void sideReturn(side.ctx)
-					}
-					: undefined,
 				children: jsx('span', { className: `${SIDE_CLASS}-text`, children: line }),
 			})
 		}
@@ -589,18 +852,47 @@
 		}
 
 		/**
+		 * Stand the pane up for as long as the shell provides the column it needs.
+		 *
+		 * The five services arrive as one question rather than five, because the
+		 * pane is one feature: a column without a resource model behind it cannot
+		 * hold a conversation, and a resource model without a column has nowhere to
+		 * draw one. The Session service is read here as well as in the effect below,
+		 * because the provider hands it to the resource and the resource outlives any
+		 * one command.
+		 * @param ctx - client root context.
+		 */
+		function installSidePane(ctx) {
+			ctx.inject(['slots', 'resources', 'sessions', 'sidebarRightTabs', 'sidebarRight'], (scoped) => {
+				const slots = scoped.get('slots')
+				const resources = scoped.get('resources')
+				const tabs = scoped.get('sidebarRightTabs')
+				if (slots == null || typeof slots.register !== 'function') return
+				if (resources == null || typeof resources.register !== 'function') return
+				if (tabs == null || typeof tabs.register !== 'function') return
+				const sessions = scoped.get('sessions') ?? side.sessions
+				if (sessions == null || typeof sessions.retain !== 'function') return
+				sidePane.services = { slots, resources, tabs, sessions, right: scoped.get('sidebarRight') ?? null }
+				sidePane.standing = sidePaneDoor(sidePane.services)
+				return () => {
+					sidePane.standing?.()
+					sidePane.standing = null
+					sidePane.services = null
+				}
+			})
+		}
+
+		/**
 		 * Take what the side conversation is built from: the two services the fork
-		 * and the navigation belong to, the shell's selection, the command surface
-		 * and the keyboard. Every one of them is optional — a shell that mounts this
-		 * bundle without a command registry is still a shell — so each arrival
-		 * installs only what it can carry.
+		 * and the putting-away belong to, the column the pane lives in, and the
+		 * keyboard. Every one of them is optional — a shell that mounts this bundle
+		 * without a right column is still a shell, and `/side` says so — so each
+		 * arrival installs only what it can carry.
 		 * @param ctx - client root context.
 		 * @returns the disposer putting back everything this feature installed.
 		 */
 		function installSide(ctx) {
 			if (typeof document === 'undefined' || typeof window === 'undefined') return () => {}
-			side.ctx = ctx
-			const stopKeys = sideWatchKeys()
 			if (typeof document.createElement === 'function') {
 				const box = document.createElement('div')
 				box.className = `${SIDE_CLASS}-fallback`
@@ -611,31 +903,17 @@
 
 			ctx.inject(['sessions', 'uiWorkspace'], (scoped) => {
 				side.sessions = scoped.get('sessions') ?? null
-				const workspace = scoped.get('uiWorkspace') ?? null
-				side.workspace = workspace
-				const selection = workspace?.selection
-				if (selection !== null && selection !== undefined && typeof selection.subscribe === 'function') {
-					side.selection = selection
-					side.here = sideHere()
-					const stop = selection.subscribe(() => { sideWatch() })
-					scoped.effect(() => () => stop(), 'purifier: side selection')
-				}
+				side.workspace = scoped.get('uiWorkspace') ?? null
 				scoped.effect(() => () => {
 					side.sessions = null
 					side.workspace = null
-					side.selection = null
-					side.here = null
 				}, 'purifier: side services')
-				// The line is read against the selection, so it is drawn now that both
-				// the services and that store exist.
-				sideDraw()
 			})
 
+			installSidePane(ctx)
 			sideCommand(ctx)
 			sideSource(ctx)
 			return () => {
-				stopKeys()
-				side.ctx = null
 				if (side.timer !== 0) {
 					window.clearTimeout(side.timer)
 					side.timer = 0
@@ -643,6 +921,9 @@
 				sideClear()
 				side.note = ''
 				side.noteFor = null
+				sidePane.standing?.()
+				sidePane.standing = null
+				sidePane.services = null
 				sideFallback.node?.remove?.()
 				sideFallback.node = null
 			}
@@ -650,8 +931,9 @@
 
 		/**
 		 * The side conversation: one command in the slash menu, one source for the
-		 * line's argument form, one status line in the composer dock, and the
-		 * keyboard gesture that leaves.
+		 * line's argument form, one tab in the right column holding a fork of the
+		 * conversation it was asked from, and the line the composer dock shows when
+		 * one did not happen.
 		 */
 		feature({
 			id: 'side',

@@ -382,12 +382,94 @@
 		}
 
 		/**
+		 * The search box the settings page draws over the sections, the count of
+		 * what it found, and the control that empties it again.
+		 *
+		 * It is one row above the form rather than a filter somewhere else,
+		 * because the thing a reader is looking for when they arrive at a page
+		 * this long is one knob, and the fastest way to it is to type what it is
+		 * called. The count under the box is what tells them the query landed at
+		 * all: a section that vanished without a word looks like a page that
+		 * broke.
+		 *
+		 * The magnifier is drawn here rather than imported — the bundle's only
+		 * externals are React and its jsx runtime, so the shell's own icon set is
+		 * not reachable from this file.
+		 * @param query - what stands in the box.
+		 * @param hits - the knobs the query found, or null when there is no query.
+		 * @param strings - the form's words in the reader's language.
+		 * @param onQuery - what a keystroke, the clear control and Escape call.
+		 * @returns the row.
+		 */
+		function searchRow(query, hits, strings, onQuery) {
+			return jsxs('div', {
+				className: `${CONFIG_CLASS}-search`,
+				children: [
+					jsxs('div', {
+						className: `${CONFIG_CLASS}-searchField`,
+						children: [
+							jsxs('svg', {
+								className: `${CONFIG_CLASS}-searchIcon`,
+								viewBox: '0 0 16 16',
+								'aria-hidden': 'true',
+								children: [
+									jsx('circle', { cx: 7, cy: 7, r: 4.5 }, 'glass'),
+									jsx('path', { d: 'M10.6 10.6 14 14' }, 'handle'),
+								],
+							}, 'icon'),
+							jsx('input', {
+								className: `${CONFIG_CLASS}-searchBox`,
+								type: 'search',
+								value: query,
+								placeholder: strings.search,
+								'aria-label': strings.searchLabel,
+								onChange: (event) => onQuery(event.target.value),
+								onKeyDown: (event) => {
+									if (event.key !== 'Escape' || query === '') return
+									// Escape empties a box that has something in it, and leaves
+									// the panel standing: the shell's own modal layer reads
+									// Escape only when nothing has claimed it, so the empty
+									// box below is what a second Escape closes the panel with.
+									event.preventDefault()
+									onQuery('')
+								},
+							}, 'box'),
+							query === '' ? null : jsx('button', {
+								type: 'button',
+								className: `${CONFIG_CLASS}-searchClear`,
+								title: strings.searchClear,
+								'aria-label': strings.searchClear,
+								onClick: () => onQuery(''),
+								children: '×',
+							}, 'clear'),
+						],
+					}, 'field'),
+					// The count is a live region and stands in the page whether or not
+					// there is a query, because a region that arrives with its text
+					// already in it is a region assistive technology says nothing about.
+					jsx('p', {
+						className: `${CONFIG_CLASS}-searchNote`,
+						role: 'status',
+						children: hits === null ? '' : hits.size === 0 ? strings.noMatch : strings.matches(hits.size),
+					}, 'note'),
+				],
+			}, 'search')
+		}
+
+		/**
 		 * The bundle's configuration, as the Plugins page renders it: one section
 		 * per group of knobs, one field per knob, and every edit live — the
 		 * stylesheet, the orb and the gaze follow in the same frame — while the
 		 * write that persists it follows on a short debounce, so a drag is one
 		 * entry in the profile patch rather than sixty. Save is what writes without
 		 * waiting, and what retries a write the host refused.
+		 *
+		 * A seat that asks for it with `search` also gets the box over the
+		 * sections: what it types narrows the form to the knobs it finds, and
+		 * empty query being the form as it ships. Only the sections are filtered —
+		 * the actions row, the import panel and the live line are not knobs, and a
+		 * page that hid its Save button while a query stood would be hiding what a
+		 * refused write has to say.
 		 * @param props - the slot's owner props, plus the injected namespace scope.
 		 * @returns the form, or null where the page asks only for a summary line.
 		 */
@@ -397,6 +479,11 @@
 			const language = useFormLanguage()
 			const [draft, setDraft] = useState(null)
 			const [, bump] = useState(0)
+			// What stands in the search box. The state is taken whether or not this
+			// seat draws the box, because hooks are unconditional: the box is what
+			// the seat asks for, and a seat that does not ask for one has no way to
+			// put anything in it.
+			const [query, setQuery] = useState('')
 			const formId = useId().replace(/[^A-Za-z0-9_-]/g, '')
 			// One notifier, two registrations: `LIVE` is what repaints the shell when
 			// a knob moves, and the write state is module-level, so the status line
@@ -420,6 +507,13 @@
 				: writeState === 'saving' ? strings.saving
 					: writeState === 'saved' ? strings.saved
 						: writeState === 'refused' ? strings.refused : ''
+			// The search: this seat draws the box, and what stands in it is the one
+			// thing that can narrow the form. `hits` is null while there is no
+			// query — no filter at all — and the empty set is a query that found
+			// nothing, which the row says in words.
+			const searching = props.search === true
+			const hits = searching ? formSearchHits(query, language) : null
+			const stands = (key) => hits === null || hits.has(key)
 			const view = {
 				draft,
 				state,
@@ -469,8 +563,14 @@
 				'data-plugin-config': NAMESPACE,
 				'data-language': language,
 				children: [
+					searching ? searchRow(query, hits, strings, setQuery) : null,
 					FORM_GROUPS.map((group) => {
 						const copy = pick(group, language)
+						const fields = FORM_FIELDS.filter((field) => field.group === group.id && stands(field.key))
+						// A section left with nothing to show goes with it: the query
+						// is what the page is about while one stands, and thirteen
+						// headings over no fields are not an answer to anything.
+						if (fields.length === 0) return null
 						return jsxs('section', {
 							className: `${CONFIG_CLASS}-group`,
 							'data-group': group.id,
@@ -484,8 +584,7 @@
 								}, 'head'),
 								jsx('div', {
 									className: `${CONFIG_CLASS}-fields`,
-									children: FORM_FIELDS.filter((field) => field.group === group.id)
-										.map((field) => configField(field, view)),
+									children: fields.map((field) => configField(field, view)),
 								}, 'fields'),
 							],
 						}, group.id)

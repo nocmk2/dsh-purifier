@@ -1,0 +1,269 @@
+/* The run edge: the composer card's own right-hand margin as the card's action
+   control while a turn is out — lit, and pressed to stop the turn. It is drawn
+   only while a turn is out: an idle composer keeps the shell's own send disc in
+   its corner, with nothing of the edge on the card. It carries no clock: the light
+   already says the turn is still going, and a duration set down a 34px edge is a
+   column of glyphs to stop and read on the one control whose job is to be found
+   and pressed.
+
+   The card the shell draws is a column — the field, the controls row, the dock —
+   inside a rounded surface, and its right-hand margin is dead space: the
+   controls row stops 40px short of the edge, and the dock is inset again. This
+   strip takes that margin and nothing else. It is hung the full height of the
+   card and fused to its rounded edge rather than laid on top of it, so it reads
+   as part of the composer's own shape rather than as one more thing inside it.
+
+   The vehicle is the shell's own floating-entry box — the overlay anchor, which
+   is 'position: absolute; inset: 0 0 auto; height: 0' — so the strip is already a
+   child of the card and already pinned to its top edge.
+
+   Two states, and 'data-kind' says which: 'stop', and 'send' while a draft typed
+   during the run would be queued by the press, as the shell's own disc would. */
+
+/* The shell's floating-entry anchor, stood down as a box while the strip is in it.
+   The anchor ships as 'position: absolute; inset: 0 0 auto; height: 0' — the box
+   for entries that float *over* the field — so an absolutely positioned child of it
+   has no height to span, and the strip would be as tall as its own padding.
+
+   The anchor is named here through ':has()' rather than marked by the script,
+   because the strip is not its child: the shell renders every entry of the slot
+   inside a wrapper of its own — '<div data-slot style="display: contents">' — so
+   the strip's parent is that wrapper, and a script that marked its parent stood
+   down a box that was never there while the anchor kept its zero height. That is
+   the strip the app drew at 24px.
+
+   'display: contents' is what gives the strip the card: an element that generates
+   no box of its own is neither a containing block for its positioned children nor a
+   flex item of the card's column, so the strip's 'inset: 0' measures against the
+   nearest positioned ancestor — the card — while the card's own layout is left
+   exactly as it was drawn.
+
+   Making the anchor 'position: static' instead would also hand the strip the card,
+   and is the obvious move; it is wrong because the card is a flex column with a
+   12px gap, so a static anchor becomes one more item of it and the composer grows a
+   gap taller the moment the strip is drawn. That is measured in 'verify.browser.mjs',
+   which holds the card's height and the field's own top to what they were before
+   the strip was drawn.
+
+   The anchor's other tenants are unmoved by it. The completion ghost is placed by
+   script off its own offset parent, which is the anchor under one rule and the
+   card under the other, with the same top-left corner; the slash menu and the
+   popup select hang from 'bottom: calc(100% + 4px); left: 0; right: 0', which
+   lands on the card's top edge whether the 100% is the zero-height anchor's or the
+   card's own; and the command line's layer draws its own zero-height line at the
+   card's top rather than borrowing the anchor's (see the command sheet). */
+html [data-composer-card] [class*='_overlayAnchor']:has(.dsh-purifier-flow) {
+  display: contents;
+}
+
+/* The strip. It is the full height of the card and a fixed 34px wide, against the
+   trailing edge, with the card's own radius on that side so the two arcs are one
+   shape rather than two corners meeting. The fill is the card's own surface moved
+   a step by the label ink, which is what makes it read as a margin of the same
+   card: over the input fill in either theme, 'color-mix' shifts it without naming
+   a colour of its own. The ink is the label's own, at full strength: on a strip
+   this narrow the arrow is the one mark that says what the edge is for, and a
+   thinned print of it read as a margin with a smudge in it rather than as the
+   card's send button. */
+html [data-composer-card] .dsh-purifier-flow {
+  /* The arrow this bundle draws for 'send', the same mark the composer sheet
+     prints on the shell's own disc: a stroked arrow rising off a short line, in a
+     mask so it takes currentColor. */
+  --dsh-purifier-flow-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 9.4V3.6M5.5 6.1 8 3.6l2.5 2.5'/%3E%3Cpath d='M3.8 12.4h8.4'/%3E%3C/svg%3E");
+  position: absolute;
+  z-index: 2;
+  /* Hung from the card's own box, which the rule above is what makes available:
+     the anchor generates no box, so the nearest positioned ancestor here is the
+     card, and 'inset: 0' is that card's full height and width. */
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  /* The card's own radius on the trailing side only: the strip's outer edge is the
+     card's outer edge, so its two corners are the card's two arcs. */
+  border-radius: 0 var(--dsw-radius-xl) var(--dsw-radius-xl) 0;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 7%, transparent);
+  color: var(--dsw-alias-label-primary, #f9fafb);
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+  /* The one transition this control needs: the answer to the pointer. */
+  transition: background-color 0.16s, color 0.16s;
+}
+
+/* The seam: the hairline where the strip's fill meets the field's, so the two
+   surfaces read as one card parted rather than as a panel floating over it. It is
+   drawn inside the strip's leading edge, in the card's own border ink, and stopped
+   short of both arcs so it never cuts across them. */
+html [data-composer-card] .dsh-purifier-flow::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 1px;
+  background: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  pointer-events: none;
+}
+
+/* The pointer's answer, and the whole of what says "this is the button": the fill
+   steps darker. It is a change of value on the same box rather than a change of
+   shape, so the strip does not move under the pointer that is about to press it. */
+html [data-composer-card] .dsh-purifier-flow:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 14%, transparent);
+}
+
+html [data-composer-card] .dsh-purifier-flow:active {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 20%, transparent);
+}
+
+/* The focus ring is the shell's own, kept: this is a real button, and a reader who
+   reached it with the keyboard has to see where they are. It is drawn inside the
+   strip, because the strip's outer edge is the card's own. */
+html [data-composer-card] .dsh-purifier-flow:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The light: the strip's own travelling edge, in the same accent and on keyframes
+   of its own — the running glow's sweep travels a gradient horizontally, and this
+   one runs down the edge, so the two are the same light at two angles rather than
+   one animation borrowed for a shape it was not drawn for. */
+html [data-composer-card] .dsh-purifier-flow-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  /* A band of light rather than a wash of colour: the edges of the gradient are held
+     transparent for a third of its height either side of a narrow core, so what
+     travels the edge is a band with air above and below it. A gradient that ran its
+     colour from end to end read as a blue panel bolted to the card rather than as a
+     light moving down it. */
+  background-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    transparent 30%,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 45%, transparent) 43%,
+    var(--dsw-alias-state-business-primary, #4176e6) 50%,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 45%, transparent) 57%,
+    transparent 70%,
+    transparent 100%
+  );
+  /* Three stops over 200% of the strip: the gradient is always twice as tall as
+     the box showing it, so travelling it end to end reads as one sweep rather than
+     as a gradient that resets. */
+  background-size: 100% 200%;
+  background-position: 50% 0%;
+  /* The band is bright where it is and absent where it is not; the opacity is what
+     keeps the glyph legible over it in both themes. */
+  opacity: 0.42;
+}
+
+/* The travel, down the edge rather than across it. A viewer who asked for reduced
+   motion keeps the wash, held still — the light is the strip's own ground, not an
+   ornament on it, so it is not taken away with the animation. */
+@media (prefers-reduced-motion: no-preference) {
+  html [data-composer-card] .dsh-purifier-flow-light {
+    animation: dsh-purifier-flow-edge ${TUNING.flowDrift}s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes dsh-purifier-flow-edge {
+  from { background-position: 50% 0%; }
+  to { background-position: 50% 100%; }
+}
+
+/* The arrow: 'send', and while a turn is out with a draft waiting, 'queue' — the
+   shell's own disc draws the same arrow for both. 18px of mark across a 34px edge:
+   the composer sheet prints the same arrow at 15px inside a 28px box, and the edge
+   is the larger control, so the mark keeps the same share of it. It is painted in
+   currentColor through the mask, so the state rules above are the only thing that
+   colours it. */
+html [data-composer-card] .dsh-purifier-flow-send {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  -webkit-mask: var(--dsh-purifier-flow-send-mark) center / 18px 18px no-repeat;
+  mask: var(--dsh-purifier-flow-send-mark) center / 18px 18px no-repeat;
+}
+
+/* The square that says what the press does, in the accent: the one glyph on the
+   card that means "stop", and drawn rather than shipped — a 3px radius at 12px,
+   where the shell's own glyph rounds 3 of its 10 units and reads as a blob. */
+html [data-composer-card] .dsh-purifier-flow-stop {
+  position: relative;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--dsw-alias-state-business-primary, #4176e6);
+}
+
+/* The strip takes the card's own trailing inset, so the field, the controls row
+   and the dock all stop short of it instead of running under it. It is the card's
+   padding rather than the row's, because every line of the card has to clear the
+   same edge, and it is the strip's own 34px, so the margin it reserves is exactly
+   the box it draws. The ':has()' is what keeps a card without the strip — an idle
+   composer, the switch turned off, or a composer with no Session to act for —
+   exactly the shell's own. */
+html [data-composer-card]:has(.dsh-purifier-flow) {
+  padding-right: 34px;
+}
+
+/* The controls row is the one line of the card that already reserved room on this
+   edge — the composer sheet gives it 40px for a button that is no longer drawn —
+   so its own inset comes back to the card's edge and the row's right end stands
+   against the strip rather than 40px short of it. The attribute pair carries the
+   specificity, so this outranks the composer sheet's rule with no '!important'. */
+html [data-composer-card]:has(.dsh-purifier-flow) [class*='_row'] {
+  padding-right: 8px;
+}
+
+/* The shell's own disc, stood down while the strip stands in for it. Hidden by ink
+   rather than removed: the strip reads it and presses it, so it has to stay in the
+   tree with its handler, its label and its disabled state — and the 28px box the
+   composer sheet seats in the card's corner is left exactly where it stands, so the
+   two sheets never disagree about a button that is not drawn.
+
+   'While the strip stands in for it' is the whole of the guard, and it is ':has()'
+   that makes it one: a card the strip is not drawn on — an idle composer above
+   all, and the switch off, or no Session behind the composer — keeps the shell's
+   own send and stop where the shell put them.
+
+   The selector is the composer card's own, narrowed to the primary the way the
+   composer sheet narrows it: 'primary' is a local name several packages declare,
+   and only the controls row that precedes this button in the trailing group is the
+   shell's disc. */
+html [data-composer-card]:has(.dsh-purifier-flow) [class*='_standardControls'] ~ [class*='_primary'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The interrupt control the trailing group renders beside the primary, for a
+   continuable subagent: the strip presses it when the primary itself can do
+   nothing, so it stands down with the primary rather than being left as the only
+   disc on a card whose action is now the edge. Gated the same way, and for the
+   same reason. */
+html [data-composer-card]:has(.dsh-purifier-flow) [class*='_trailing'] > [class*='_primary'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The line of blue text after the last message. It is a state report — the turn is
+   still going, and how long it has been — and the strip's light says the first on
+   the card the reader is already looking at, beside the draft they just sent; the
+   second is left unsaid on purpose, the same call that keeps a clock off the
+   strip. Hidden rather
+   than unmounted: the announcement it carries, 'aria-live' and all, is the shell's
+   own accessibility contract and stays in the tree. Gated on the strip like the
+   discs are, so turning the switch off brings the line back with them. */
+html:has([data-composer-card] .dsh-purifier-flow) [data-chat-running] {
+  display: none;
+}

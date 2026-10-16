@@ -3,14 +3,16 @@
 		/**
 		 * The running light, as the sheet asks for it.
 		 *
-		 * Three rules draw it: the halo along a running Session's row, the halo
-		 * behind a running group's glyph, and the fill the collapsed rail lights its
-		 * tile with. They are one light, and the one switch stands all three down —
-		 * but it stands down two different things. The halo is decoration and goes;
-		 * the breath is behaviour and stops. What the switch does not take is state:
-		 * the shell's own ongoing dot still sits on the row, the group's glyph keeps
-		 * the accent, and the rail's tile keeps its lit fill, because in a column of
-		 * characters that fill is the only thing that can say a Session is working.
+		 * Three places draw it: the halo along a running Session's row, the fill the
+		 * collapsed rail lights its tile with, and the glyph on the row of a group
+		 * with live work under it. They are one light, and the one switch stands all
+		 * three down — but it stands down two different things at once. The halo is
+		 * decoration and goes; the breath is behaviour and stops. What it never takes
+		 * is state: the shell's own ongoing dot still sits on the row, the rail's
+		 * tile keeps its lit fill, because in a column of characters that fill is the
+		 * only thing that can say a Session is working, and the group's glyph takes
+		 * the accent, which says the same thing in the one ink the shell reserves for
+		 * work in progress.
 		 *
 		 * Both readings are the sheet's, taken as the fragment is written: a knob that
 		 * moves re-reads every fragment, so the text the tag carries is built from the
@@ -35,5 +37,29 @@
 		 */
 		function glowCycles() {
 			return TUNING.glowEnabled >= 0.5 ? 'infinite' : '0'
+		}
+
+		/**
+		 * The still mark a group's glyph falls back to, as the rule that draws it: the
+		 * accent, held.
+		 *
+		 * Two viewers are left without a breath, and they arrive by different routes.
+		 * The switch is read here, so its copy of the rule stands at the top level of
+		 * the sheet; the platform's own request for less motion is a media query no
+		 * fragment can evaluate, so its copy stands behind the reduce query — and
+		 * exactly one of the two is in the sheet, because a breath is the only rival
+		 * this rule has. Nothing else in the sheet colours that glyph: where a breath
+		 * runs, the glyph keeps the ink the shell gave it and the movement is the
+		 * whole of the state.
+		 * @param selector - the glyphs the mark is drawn on, named by the run's own script.
+		 * @returns the rule, standing at whichever of the two gates asked for it.
+		 */
+		function glowStill(selector) {
+			const rule = `${selector} {\n  color: var(--dsw-alias-state-business-primary, #4176e6);\n}`
+			// The copy that stands inside the query is indented into it, the way every
+			// other rule in the sheet stands at the column of the block it is in.
+			return TUNING.glowEnabled >= 0.5
+				? `@media (prefers-reduced-motion: reduce) {\n${rule.replace(/^/gm, '  ')}\n}`
+				: rule
 		}
 

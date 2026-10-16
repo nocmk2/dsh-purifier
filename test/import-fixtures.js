@@ -1,7 +1,7 @@
 /**
  * Fixture homes for the import tests.
  *
- * The importer reads nine other agents' transcript trees, and none of those
+ * The importer reads eleven other agents' transcript trees, and none of those
  * trees is here to read: a test that pointed at this machine's own `~/.claude`
  * and `~/.codex` would pass or fail on whose laptop it ran on, and would be
  * asserting against a corpus that changes under it. So the fixtures below write
@@ -30,7 +30,16 @@
  *   - Cline lives in an editor's storage rather than a dot-directory, keeps
  *     what its panel showed apart from what the model was sent, narrates its
  *     work between tool calls in bubbles shaped exactly like its answers, and
- *     streams each bubble as a run of `partial` frames.
+ *     streams each bubble as a run of `partial` frames;
+ *   - `pi` writes one JSON-lines conversation per session under a directory
+ *     slugged from the project path, opens the log with its own system prompt,
+ *     records one assistant *step* per record of which most carry no words at
+ *     all, marks an assistant record that failed with `errorMessage`, and
+ *     appends a `compaction` record that summarises the turns before it;
+ *   - `purifier` writes one JSON document per session whose conversation is a
+ *     list of *queries*, each with the question, the report and the tool calls
+ *     between them, and rewrites that list — prepending a `[compacted context]`
+ *     query with no report — when the session runs out of context.
  *
  * Nothing here is a subset of a product file: each fixture is written to be the
  * smallest log that still carries every one of those shapes.
@@ -268,6 +277,50 @@ export function writeFixtures(root, options = {}) {
 		{ ts: 1772780000002, type: 'ask', ask: 'plan_mode_respond', text: '{"response":"It is a recursive descent parser.","options":[]}' },
 	]))
 
+	/* ------------------------------------------------------------------ pi */
+	// The CLI draws its own system prompt into the same log as the conversation,
+	// spends several assistant records on tool calls with no words in them, fails
+	// one outright, and closes the history with a compaction. Only the two turns
+	// and the one answer that carries words are a conversation.
+	const piDirectory = join(root, '.pi', 'agent', 'sessions', '--fixture--pi--')
+	put(join(piDirectory, '2026-03-08T04-00-00-000Z_11111111-2222-3333-4444-555555555555.jsonl'), lines([
+		{ type: 'session', version: 3, id: '11111111-2222-3333-4444-555555555555', timestamp: '2026-03-08T04:00:00.000Z', cwd: project },
+		{ type: 'model_change', id: 'm1', parentId: null, timestamp: '2026-03-08T04:00:00.100Z', provider: 'fixture-provider', modelId: 'pi-fixture-1' },
+		{ type: 'thinking_level_change', id: 'm2', parentId: 'm1', timestamp: '2026-03-08T04:00:00.200Z', thinkingLevel: 'high' },
+		{ type: 'message', id: 's1', parentId: 'm2', timestamp: '2026-03-08T04:00:01.000Z', message: { role: 'system', content: 'You are an expert coding assistant operating inside pi.' } },
+		{ type: 'message', id: 'u1', parentId: 's1', timestamp: '2026-03-08T04:00:02.000Z', message: { role: 'user', content: [{ type: 'text', text: 'why is the build slow' }], timestamp: 1772942402000 } },
+		{ type: 'message', id: 'a1', parentId: 'u1', timestamp: '2026-03-08T04:00:03.000Z', message: { role: 'assistant', content: [{ type: 'toolCall', id: 'call_1', name: 'bash', arguments: { command: 'ls' } }], model: 'pi-fixture-1', stopReason: 'toolUse' } },
+		{ type: 'message', id: 'r1', parentId: 'a1', timestamp: '2026-03-08T04:00:04.000Z', message: { role: 'toolResult', toolCallId: 'call_1', toolName: 'bash', content: [{ type: 'text', text: 'src test' }], isError: false } },
+		{ type: 'message', id: 'a2', parentId: 'r1', timestamp: '2026-03-08T04:00:05.000Z', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'the watcher rebuilds twice' }, { type: 'text', text: 'The watcher rebuilds twice.' }], model: 'pi-fixture-1', stopReason: 'stop' } },
+		{ type: 'message', id: 'u2', parentId: 'a2', timestamp: '2026-03-08T04:00:06.000Z', message: { role: 'user', content: [{ type: 'text', text: 'and the second pass?' }] } },
+		{ type: 'message', id: 'a3', parentId: 'u2', timestamp: '2026-03-08T04:00:07.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'The second pass reads what the first wrote.' }], model: 'pi-fixture-1', stopReason: 'stop' } },
+		{ type: 'compaction', id: 'c1', parentId: 'a3', timestamp: '2026-03-08T04:00:08.000Z', summary: '## Goal\nUnderstand the build.' },
+		{ type: 'message', id: 'u3', parentId: 'c1', timestamp: '2026-03-08T04:00:09.000Z', message: { role: 'user', content: [{ type: 'text', text: '[compacted context]' }] } },
+		{ type: 'message', id: 'a4', parentId: 'u3', timestamp: '2026-03-08T04:00:10.000Z', message: { role: 'assistant', content: [], model: 'pi-fixture-1', stopReason: 'error', errorMessage: '403: model is blocked' } },
+	]))
+	// What else stands in the projects root: a session file whose name is not
+	// this build's, which is a file rather than a session.
+	put(join(piDirectory, 'notes.jsonl'), lines([{ type: 'session', id: 'not-a-session' }]))
+
+	/* ------------------------------------------------------------ purifier */
+	// The words of a turn are the query's `input` and its `report`; the tool
+	// calls beside them are another harness's. The first query is what the app
+	// wrote when it rewrote the file, and is not a turn.
+	put(join(root, '.purifier', 'sessions', 'purifier-session-1.json'), json({
+		session_id: 'purifier-session-1',
+		model: 'purifier-fixture-1',
+		workspace: { cwd: project, name: 'fixture' },
+		created_at: '2026-03-09T03:00:00.000Z',
+		updated_at: '2026-03-09T03:00:20.000Z',
+		queries: [
+			{ input: '[compacted context]', report: 'This session is being continued from a previous conversation that ran out of context.', timestamp: '2026-03-09T03:00:20.000Z' },
+			{ id: 'q1', input: 'what does the entry point do', report: 'It starts the server.', timestamp: '2026-03-09T03:00:05.000Z', tool_calls: [{ id: 'call_1', name: 'read_file', input: { path: 'src/main.rs' } }] },
+			{ id: 'q2', input: 'and the port', report: 'Eight thousand and eighty.', timestamp: '2026-03-09T03:00:10.000Z' },
+		],
+	}))
+	// What else stands in the sessions directory: the app's own search index.
+	put(join(root, '.purifier', 'sessions', 'session-index.db'), 'not a session\n')
+
 	// One agent that is not installed, so the panel's "not here" branch is real
 	// rather than assumed: `iFlow` never appears in this home.
 	return {
@@ -283,6 +336,10 @@ export function writeFixtures(root, options = {}) {
 			grok: { found: 1, id: 'grok-session-1', title: 'Cache misses', messages: 2, cwd: project },
 			// The other editor's task was written now, so it is the newest.
 			cline: { found: 2, id: '1772770000002', title: 'explain the parser', messages: 2, cwd: null },
+			// Written earlier than Cline's second task but later than everything
+			// else, so the `pi` page is the whole project's one file.
+			pi: { found: 1, id: '11111111-2222-3333-4444-555555555555', title: 'why is the build slow', messages: 4, cwd: project },
+			purifier: { found: 1, id: 'purifier-session-1', title: 'what does the entry point do', messages: 4, cwd: project },
 		},
 	}
 }

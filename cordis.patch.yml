@@ -1,7 +1,8 @@
-# This bundle's only row: the browser plugin that clears the sidebar.
-# Profile bundles are applied after the base and web-app layers, so the row
-# mounts beside the shipped rows instead of replacing them; the stylesheet it
-# installs carries selectors that outrank the shipped sidebar and brand rules.
+# This bundle's rows. The first is the browser plugin that clears the sidebar;
+# the second hands jobs to Cindy Headless. Profile bundles are applied after the
+# base and web-app layers, so the rows mount beside the shipped rows instead of
+# replacing them; the stylesheet the first installs carries selectors that
+# outrank the shipped sidebar and brand rules.
 #
 # The row's id is also the settings namespace. These are the defaults the host
 # half declares; editing them here works, and so does the Configure form on the
@@ -66,7 +67,8 @@
         completeTimeoutMs: 5000
         # The /side command: cut a side conversation from the one on screen,
         # ask a question there under the host half's read-only guardrails, and
-        # press Escape to return and put it away; 0 takes the command away.
+        # open it in a pane of the right column beside the conversation it came
+        # from — closing that tab puts the fork away; 0 takes the command away.
         sideEnabled: 1
         # The ! command line in the composer: a draft whose first character is
         # ! runs in the Session's own workspace instead of being sent to the
@@ -90,6 +92,11 @@
         # will do and what it changes, asked of the model the composition
         # already selects; 0 shows the command alone and sends nothing.
         explainEnabled: 1
+        # Answer ask_user_question without asking: the option the tool
+        # recommended — else the first it offered — is chosen for the reader
+        # and the agent continues, so an unattended run is never stopped by a
+        # question. 0 asks the reader as usual. What was chosen is logged.
+        yoloEnabled: 0
         # The purifier core board in the session head: the plan a core run is
         # executing, each node's state, and the verifier's verdict; 0 takes it
         # away.
@@ -101,7 +108,44 @@
         # How many of the newest messages one import carries, oldest first
         # (4-400). A long conversation is cut at its own tail.
         importMaxMessages: 60
+        # The strip down the right-hand edge of the composer while a turn runs:
+        # the run's light is drawn on it and a press on it stops the turn; an
+        # idle composer keeps the shell's own send button. 1 draws it and stands
+        # the shell's stop button down while it is up; 0 leaves the shell's
+        # controls and the running line after the transcript.
+        flowEnabled: 1
+        # Seconds for the composer's flow light to sweep the edge once (0-12);
+        # 0 holds the light still while a turn runs.
+        flowDrift: 2.4
+        # A line on the collapsed rail's hover card saying what that Session is
+        # working on, read from its own recent conversation by the model the
+        # composition already selects. 1 asks for it; 0 leaves the card to the
+        # title, the state and the folder.
+        railCardNote: 1
+        # Deadline for one hover-card summary, in milliseconds (1000-20000).
+        # The card draws without the line when it is reached.
+        railCardNoteMs: 8000
+        # The Fleet door in the right sidebar's start page: the Fleet view the
+        # dsh-context plugin registers in the conversation, mounted as a panel
+        # of that column and opened beside the chat. 1 lists it and opens it; 0
+        # leaves the column the doors the shell ships. The door needs that
+        # plugin — with no Fleet tab of its own to mount, nothing is listed.
+        fleetEnabled: 1
         # The wordmark drawn beside the sidebar mark. It is typed in place on
         # the sidebar — double-click the text — and stored here, at most 32
         # characters; emptying it clears the wordmark.
         logoText: PURIFIER
+# The Cindy bridge: one tool that hands a job to Cindy Headless, the other
+# harness on this machine, and returns what its Session produced. It carries no
+# knobs on purpose — which executable to call and which profile names its model
+# route are properties of the machine this bundle is installed on, not of a
+# profile file a reader tunes in the app, so they are read from the environment
+# (`lib/cindy/run.js` names the four variables). A deployment that leaves them
+# unset mounts the tool anyway; a call then answers that no profile is
+# configured rather than failing at load.
+#
+# `dsh-tools` is an optional peer, so this row stays pending in a composition
+# that has no tool registry instead of refusing to mount.
+- insert:
+    - id: purifier-cindy
+      name: dsh-purifier/cindy

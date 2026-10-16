@@ -61,7 +61,7 @@ try {
 	/* ------------------------------------------------------- what is listed */
 
 	const listing = listSources({ home: root, limit: 5 })
-	check('the listing answers for all nine agents', listing.agents.length === 9, listing.agents.map((agent) => agent.id).join(', '))
+	check('the listing answers for all eleven agents', listing.agents.length === 11, listing.agents.map((agent) => agent.id).join(', '))
 	for (const [agent, want] of Object.entries(manifest.agents)) {
 		const found = listing.agents.find((entry) => entry.id === agent)
 		check(`${agent}: found count`, found?.found === want.found, `${found?.found} of ${want.found}`)
@@ -141,6 +141,30 @@ try {
 	check('deepseek cli: an injected title falls back to the first question',
 		importTitle(deepseek) === 'summarize the fixture', importTitle(deepseek))
 	check('deepseek cli: the workspace is the project', deepseek.cwd === manifest.project, String(deepseek.cwd))
+
+	const pi = byId.get('pi').read('11111111-2222-3333-4444-555555555555')
+	check('pi: the CLI\'s own system prompt and its compaction summary are not turns',
+		!texts(pi.messages).some((text) => text.includes('expert coding assistant') || text.includes('## Goal')),
+		JSON.stringify(texts(pi.messages)))
+	check('pi: a turn the model answered across several steps is one reply',
+		shape(pi.messages) === 'uaua' && texts(pi.messages)[1] === 'The watcher rebuilds twice.', JSON.stringify(texts(pi.messages)))
+	check('pi: a step that only called tools, and a turn that failed, are not messages',
+		!texts(pi.messages).some((text) => text === '' || text.includes('model is blocked')))
+	check('pi: the marker the CLI writes after a compaction is not a question',
+		!texts(pi.messages).some((text) => text.includes('[compacted context]')))
+	check('pi: the header names the directory and the last model',
+		pi.cwd === manifest.project && pi.model === 'pi-fixture-1', `${pi.cwd} / ${pi.model}`)
+	check('pi: the session is named after the first question', importTitle(pi) === 'why is the build slow', importTitle(pi))
+
+	const purifier = byId.get('purifier').read('purifier-session-1')
+	check('purifier: a query is a question and its report, and the tool calls are neither',
+		texts(purifier.messages).join('|') === 'what does the entry point do|It starts the server.|and the port|Eight thousand and eighty.',
+		texts(purifier.messages).join('|'))
+	check('purifier: the marker the app writes when it rewrites the file is not a turn',
+		!texts(purifier.messages).some((text) => text.includes('[compacted context]') || text.includes('continued from a previous conversation')))
+	check('purifier: the document names the workspace, the model and the title',
+		purifier.cwd === manifest.project && purifier.model === 'purifier-fixture-1' && importTitle(purifier) === 'what does the entry point do',
+		`${purifier.cwd} / ${purifier.model} / ${importTitle(purifier)}`)
 
 	/* ---------------------------------------------------- what is refused */
 

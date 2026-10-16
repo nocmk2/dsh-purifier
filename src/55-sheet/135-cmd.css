@@ -36,13 +36,18 @@ html [data-composer-card][data-dsh-purifier-cmd] [data-composer-input] {
 	padding-left: 1px;
 }
 
-/* The layer the seat draws in: the card's own floating overlay box, which is a
-   zero-height strip pinned to the card's top edge. It takes no pointer of its
-   own — the hint is not a control — and the console hands it back where it is
-   read. */
+/* The layer the seat draws in: a zero-height line pinned to the card's top edge,
+   full width. It draws that line itself rather than filling the floating overlay
+   box it is rendered in, because that box is not always the line: the run edge
+   stands the overlay box down so it can span the card, and a layer at 'inset: 0'
+   would then fill the whole card and drop the console's foot to the card's
+   bottom. Pinned to the top with no height, it is the same line in either box. It
+   takes no pointer of its own — the hint is not a control — and the console hands
+   it back where it is read. */
 .dsh-purifier-cmd-layer {
 	position: absolute;
-	inset: 0;
+	inset: 0 0 auto;
+	height: 0;
 	pointer-events: none;
 }
 

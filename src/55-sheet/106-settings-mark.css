@@ -1,0 +1,26 @@
+/* The mark this bundle's own row wears in the Settings panel's navigation.
+ *
+ * The panel draws a gear for every section id its own table does not know, and
+ * this bundle's seat is one of those. The script finds the row by what it says
+ * and puts the package's own drawing where that glyph stood; what is left for
+ * the sheet is the box, and the hiding.
+ *
+ * The drawing carries its own tile and its own colours — it is the package's
+ * icon.svg, the file the shell's plugin inventory already shows for this bundle
+ * — so neither theme has to be told anything about it. The box is the shell's
+ * own: every glyph in that navigation is 16px. The shell's glyph is stood aside
+ * rather than removed, because React owns it and renders it again on the next
+ * pass; one rule keeps it out of the row. The html prefix is the mode mark's,
+ * for the same reason: the shell's own rules for these cells are class
+ * selectors of the same weight, and this sheet is not promised the later
+ * position. */
+html img.${SETTINGS_MARK_CLASS} {
+  flex: 0 0 auto;
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+html svg[${SETTINGS_MARK_OFF}] {
+  display: none;
+}

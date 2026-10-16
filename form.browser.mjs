@@ -186,11 +186,13 @@ const MOUNT = `(() => {
 		jsxs: (type, props, key) => React.createElement(type, key === undefined ? props : Object.assign({}, props, { key })),
 	}
 	const occupants = {}
+	const claims = []
 	/** The slot service, as the shell exposes it: claiming a slot runs the callback. */
 	const slots = {
 		inject: (name, callback) => {
 			const registration = callback()
 			occupants[name] = registration.occupant
+			claims.push({ name, registration })
 			return () => {}
 		},
 		register: (options, occupant) => ({ options, occupant }),
@@ -239,6 +241,22 @@ const MOUNT = `(() => {
 		root.render(React.createElement(window.__occupant, { view: 'page', scope, ...props }))
 		return root
 	}
+	// The shell's own Settings panel, as a seat rather than as the Plugins page's
+	// occupant: the page is mounted and taken down by the drive below, so the
+	// readings above keep the only form on the page until they are done.
+	window.__claims = claims
+	window.__settingsPage = occupants['settings.section']
+	window.__settings = null
+	window.__mountSettings = (container) => {
+		const root = ReactDOM.createRoot(container)
+		root.render(React.createElement(window.__settingsPage, { scope }))
+		window.__settings = root
+		return root
+	}
+	window.__unmountSettings = () => {
+		window.__settings?.unmount()
+		window.__settings = null
+	}
 	return true
 })()`
 
@@ -255,6 +273,25 @@ function fixture(theme) {
          font-family: var(--dsw-font-family); font-size: 14px; }
   #page { box-sizing: border-box; padding: 24px 28px 40px; }
   #host { max-width: 1180px; }
+  /* The Settings panel: 800px, its own 188px navigation beside a content column
+     that carries the 24px of padding the shell gives a section, on layer 2 — the
+     fill a settings card is read against, and the surface the navigation row and
+     its mark are read on. */
+  #panel { box-sizing: border-box; display: flex; width: 800px;
+           background: var(--dsw-alias-bg-layer-2); }
+  .Dws9Sa_nav { box-sizing: border-box; flex: none; width: 188px; padding: 22px 12px 0; }
+  .Dws9Sa_navList { display: flex; flex-direction: column; gap: 4px; }
+  /* The shell's own navigation cell, to the pixel: a 40px row, the glyph, then
+     the name, which is where this bundle's mark has to sit. */
+  .Dws9Sa_navCell { box-sizing: border-box; display: flex; align-items: center; gap: 8px;
+                    height: 40px; padding: 9px 16px 9px 12px; border: 0; border-radius: var(--dsw-radius-md);
+                    background: none; color: var(--dsw-alias-label-primary);
+                    font-family: inherit; font-size: 14px; font-weight: 400; line-height: 22px;
+                    text-align: left; cursor: pointer; }
+  .Dws9Sa_navCell.Dws9Sa_active { background: var(--dsw-specific-sidebar-nav-item-active); }
+  .Dws9Sa_navIcon { flex: none; }
+  .Dws9Sa_navLabel { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #column { box-sizing: border-box; flex: 1; min-width: 0; padding: 0 24px 24px; }
   h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
   .lede { margin: 0 0 20px; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 </style>
@@ -265,6 +302,22 @@ function fixture(theme) {
     <h2>dsh-purifier</h2>
     <p class="lede">Profile bundle that clears the DSH sidebar background…</p>
     <div id="form"></div>
+  </div>
+  <div id="panel" hidden>
+    <!-- The panel's navigation, as the shell draws it: one cell per section, each
+         with the shell's glyph and the name the registration resolved. The
+         Purifier row's own label is what this bundle's mark is found by. -->
+    <nav class="Dws9Sa_nav" id="nav"><div class="Dws9Sa_navList">
+      <button type="button" class="Dws9Sa_navCell" id="nav-general">
+        <svg class="Dws9Sa_navIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z"/></svg>
+        <span class="Dws9Sa_navLabel">通用</span>
+      </button>
+      <button type="button" class="Dws9Sa_navCell Dws9Sa_active" id="nav-purifier">
+        <svg class="Dws9Sa_navIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z"/></svg>
+        <span class="Dws9Sa_navLabel">净化器</span>
+      </button>
+    </div></nav>
+    <div id="column"><div id="settings"></div></div>
   </div>
 </div>
 </body></html>`
@@ -506,6 +559,322 @@ check('a control hands the shell the knob that moved, and nothing else',
 check('and the plan is fenced with the revision the form was reading',
 	plan.length === 1 && plan[0].revision === revisionBefore,
 	`${JSON.stringify(plan.map(one => one.revision))} vs ${String(revisionBefore)}`)
+
+// The same form a third time, as a page of the shell's own Settings panel. What
+// is read here is the seat the panel builds its navigation from — id, order, and
+// a label that follows the reading language — then the page's own chrome, which
+// the panel does not supply, and the grid the form is left with in that panel's
+// content column: narrower than the Plugins card above, and two fields wide
+// rather than three.
+const settingsSeat = await view.evaluate(() => {
+	const options = window.__claims.find(entry => entry.name === 'settings.section')?.registration?.options ?? {}
+	const label = () => (typeof options.label === 'function' ? options.label() : options.label)
+	window.__form.setLanguage('en')
+	const english = label()
+	window.__form.setLanguage('zh')
+	return { id: options.id, order: options.order, english, chinese: label(), injects: Boolean(options.inject?.().scope) }
+})
+check('the settings page holds the seat the panel reads its navigation from',
+	settingsSeat.id === 'purifier' && settingsSeat.order === 16 && settingsSeat.injects,
+	JSON.stringify(settingsSeat))
+check('and its label follows the reading language',
+	settingsSeat.english === 'Purifier' && settingsSeat.chinese === '净化器',
+	`${settingsSeat.english} / ${settingsSeat.chinese}`)
+await view.evaluate(() => {
+	document.getElementById('panel').hidden = false
+	window.__mountSettings(document.getElementById('settings'))
+})
+await new Promise(resolve => setTimeout(resolve, 80))
+const settingsPaint = await view.evaluate(() => {
+	const root = document.querySelector('.dsh-purifier-settings')
+	const title = root.querySelector('.dsh-purifier-settings-title')
+	const note = root.querySelector('.dsh-purifier-settings-note')
+	const form = root.querySelector('.dsh-purifier-config')
+	const fields = form?.querySelector('.dsh-purifier-config-fields')
+	return {
+		width: Math.round(root.getBoundingClientRect().width),
+		title: title.textContent,
+		titleSize: getComputedStyle(title).fontSize,
+		titleWeight: getComputedStyle(title).fontWeight,
+		titleColour: getComputedStyle(title).color,
+		note: note.textContent,
+		noteSize: getComputedStyle(note).fontSize,
+		noteColour: getComputedStyle(note).color,
+		mounted: form !== null,
+		fields: fields === null ? 0 : getComputedStyle(fields).gridTemplateColumns.split(' ').length,
+		fieldsWidth: fields === null ? 0 : Math.round(fields.getBoundingClientRect().width),
+	}
+})
+check('the page names itself and says what stands under it, in the shell\'s own type',
+	settingsPaint.title === '净化器' && settingsPaint.titleSize === '18px'
+	&& settingsPaint.titleWeight === '600' && settingsPaint.noteSize === '13px'
+	&& settingsPaint.note.length > 20,
+	`${settingsPaint.title} ${settingsPaint.titleSize}/${settingsPaint.titleWeight}, note ${settingsPaint.noteSize}: ${settingsPaint.note}`)
+check('and wears the panel\'s own ink rather than a palette of its own',
+	settingsPaint.titleColour === await tokenColor('--dsw-alias-label-primary')
+	&& settingsPaint.noteColour === await tokenColor('--dsw-alias-label-tertiary'),
+	`${settingsPaint.titleColour} / ${settingsPaint.noteColour}`)
+check('the page mounts the form in that narrower column, two fields wide',
+	settingsPaint.mounted && settingsPaint.width === 564
+	&& settingsPaint.fields === 2 && settingsPaint.fieldsWidth <= settingsPaint.width,
+	`${settingsPaint.width}px column, ${settingsPaint.fields} column(s) across ${settingsPaint.fieldsWidth}px`)
+
+// The mark this bundle's own row wears in that navigation. The panel draws a gear
+// for every section id its own table does not know — which is every page a plugin
+// adds — and it publishes no hook for one: the row is found by the name it says,
+// and what stands in the gear's box is the package's own drawing, the one the
+// Plugins page already shows for this bundle.
+const navMark = await view.evaluate(() => {
+	const read = (id) => {
+		const cell = document.getElementById(id)
+		const glyph = cell.querySelector('svg.Dws9Sa_navIcon')
+		const mark = cell.querySelector('img.dsh-purifier-settings-mark')
+		const box = mark === null ? null : mark.getBoundingClientRect()
+		return {
+			mark: mark !== null,
+			src: mark?.getAttribute('src') ?? '',
+			first: cell.firstElementChild === mark,
+			size: box === null ? null : `${Math.round(box.width)}x${Math.round(box.height)}`,
+			glyphHidden: glyph === null ? null : getComputedStyle(glyph).display === 'none',
+			glyphKept: cell.contains(glyph),
+			label: cell.textContent.trim(),
+			aloud: mark?.getAttribute('aria-hidden') ?? null,
+		}
+	}
+	return { ours: read('nav-purifier'), other: read('nav-general') }
+})
+check('the panel\'s row for this bundle wears the package\'s own mark, in the glyph\'s box',
+	navMark.ours.mark && navMark.ours.size === '16x16' && navMark.ours.first && navMark.ours.aloud === 'true',
+	`${String(navMark.ours.size)}, first child: ${String(navMark.ours.first)}, aria-hidden: ${String(navMark.ours.aloud)}`)
+check('and the drawing it wears is the package icon itself',
+	navMark.ours.src.startsWith('data:image/svg+xml;charset=utf-8,')
+	&& decodeURIComponent(navMark.ours.src.replace('data:image/svg+xml;charset=utf-8,', '')) === fs.readFileSync(path.join(here, 'icon.svg'), 'utf8').trimEnd(),
+	`${navMark.ours.src.length} byte(s) of data URL`)
+check('the shell\'s own glyph is stood aside in that row, not taken out of it',
+	navMark.ours.glyphHidden === true && navMark.ours.glyphKept === true,
+	`hidden ${String(navMark.ours.glyphHidden)}, still a child ${String(navMark.ours.glyphKept)}`)
+check('and the name the row says it by is left whole',
+	navMark.ours.label === '净化器', navMark.ours.label)
+check('a row that is not this bundle\'s keeps the shell\'s own glyph and no mark',
+	navMark.other.mark === false && navMark.other.glyphHidden === false && navMark.other.label === '通用',
+	`mark ${String(navMark.other.mark)}, glyph hidden ${String(navMark.other.glyphHidden)}, “${navMark.other.label}”`)
+// A row the panel mounts later, in the other reading: the navigation is drawn when
+// a reader opens Settings, and this is the shell's own observer delivering that
+// commit rather than a check calling a timer.
+await view.evaluate(() => {
+	const cell = document.createElement('button')
+	cell.type = 'button'
+	cell.id = 'nav-purifier-late'
+	cell.className = 'Dws9Sa_navCell'
+	cell.innerHTML = '<svg class="Dws9Sa_navIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"></svg><span class="Dws9Sa_navLabel">Purifier</span>'
+	document.querySelector('#nav .Dws9Sa_navList').appendChild(cell)
+})
+await new Promise(resolve => setTimeout(resolve, 200))
+const lateRow = await view.evaluate(() => {
+	const cell = document.getElementById('nav-purifier-late')
+	return {
+		mark: cell.querySelector('img.dsh-purifier-settings-mark') !== null,
+		glyphHidden: getComputedStyle(cell.querySelector('svg.Dws9Sa_navIcon')).display === 'none',
+	}
+})
+check('a row mounted later, in the other reading, is marked the same way',
+	lateRow.mark && lateRow.glyphHidden, `mark ${String(lateRow.mark)}, glyph hidden ${String(lateRow.glyphHidden)}`)
+await view.evaluate(() => document.getElementById('nav-purifier-late').remove())
+if (docs) {
+	// The navigation as it reads, at two pixels to the pixel: a 188px column is a
+	// thumbnail at one, and this is the figure about one row of it.
+	const nav = await view.evaluate(() => {
+		const box = document.getElementById('nav').getBoundingClientRect()
+		const rows = document.querySelector('#nav .Dws9Sa_navList').getBoundingClientRect()
+		return {
+			x: Math.round(box.left + window.scrollX),
+			y: Math.round(box.top + window.scrollY),
+			width: Math.round(box.width),
+			// The panel's navigation is a full-height column; the figure is the
+			// rows it holds at the top of it, and the padding under them.
+			height: Math.round(rows.bottom - box.top + 16),
+		}
+	})
+	await view.screenshot({ path: path.join(here, 'docs', 'settings-nav.png'), clip: nav })
+	check('the navigation\'s own figure is shot with the mark in its row',
+		navMark.ours.mark, `docs/settings-nav.png — ${nav.width}x${nav.height}`)
+}
+
+// The search the page asks the form for. What cannot be read anywhere but a
+// browser is that the box takes real typing — the vim layer the bundle ships is
+// listening to every key on this page, and a search box it swallowed would look
+// exactly like a search box that worked until someone used it — and that the
+// field wears this bundle's own caret, which is placed from a measured box.
+const restingPaint = await view.evaluate(() => {
+	// Both forms are on this page: the Plugins card at the top, and the page the
+	// panel mounts below it. Everything read here is read inside the page's own
+	// root, and the card is read beside it for the one comparison that needs it —
+	// the sections a page draws are the sections the card draws.
+	const root = document.querySelector('.dsh-purifier-settings')
+	const card = document.getElementById('form')
+	const sections = (at) => [...at.querySelectorAll('.dsh-purifier-config-group')].map(node => node.getAttribute('data-group'))
+	const box = root.querySelector('.dsh-purifier-config-searchBox')
+	const field = root.querySelector('.dsh-purifier-config-searchField')
+	const note = root.querySelector('.dsh-purifier-config-searchNote')
+	const noteStyle = note === null ? null : getComputedStyle(note)
+	return {
+		box: box !== null,
+		type: box?.type ?? '',
+		placeholder: box?.placeholder ?? '',
+		height: field === null ? 0 : Math.round(field.getBoundingClientRect().height),
+		radius: field === null ? '' : getComputedStyle(field).borderTopLeftRadius,
+		note: note?.textContent ?? null,
+		noteHeight: note === null ? -1 : Math.round(note.getBoundingClientRect().height),
+		noteSize: noteStyle?.fontSize ?? '',
+		noteColour: noteStyle?.color ?? '',
+		fields: root.querySelectorAll('.dsh-purifier-config-field').length,
+		cardFields: card.querySelectorAll('.dsh-purifier-config-field').length,
+		cardBox: card.querySelector('.dsh-purifier-config-searchBox') !== null,
+		groups: sections(root),
+		cardGroups: sections(card),
+	}
+})
+check('the settings page draws one search field over the form, at the shell\'s own input size',
+	restingPaint.box && restingPaint.type === 'search' && restingPaint.placeholder === '搜索这些开关…'
+	&& restingPaint.height === 32 && Number.parseFloat(restingPaint.radius) >= 6,
+	`${restingPaint.type} “${restingPaint.placeholder}” ${restingPaint.height}px r${restingPaint.radius}`)
+check('and the Plugins card above it — the same component in another seat — is left without one',
+	restingPaint.cardBox === false, `the card holds a search box: ${restingPaint.cardBox}`)
+check('and the count under it is in the page, with nothing in it and no room taken',
+	restingPaint.note === '' && restingPaint.noteHeight === 0
+	&& restingPaint.noteSize === '12px' && restingPaint.noteColour === await tokenColor('--dsw-alias-label-tertiary'),
+	`${JSON.stringify(restingPaint.note)} ${restingPaint.noteHeight}px ${restingPaint.noteSize} ${restingPaint.noteColour}`)
+check('with every section drawn until something is typed — the card\'s own, in the same order',
+	restingPaint.fields === restingPaint.cardFields && restingPaint.fields > 30
+	&& restingPaint.groups.join(',') === restingPaint.cardGroups.join(','),
+	`${restingPaint.fields} field(s) in ${restingPaint.groups.length} section(s)`)
+
+/** What the page's own form is showing: its sections, its fields, and its count. */
+const searched = () => view.evaluate(() => {
+	const root = document.querySelector('.dsh-purifier-settings')
+	return {
+		groups: [...root.querySelectorAll('.dsh-purifier-config-group')].map(node => node.getAttribute('data-group')),
+		fields: [...root.querySelectorAll('.dsh-purifier-config-field')].map(node => node.getAttribute('data-field')),
+		note: root.querySelector('.dsh-purifier-config-searchNote')?.textContent ?? null,
+		value: root.querySelector('.dsh-purifier-config-searchBox')?.value ?? null,
+		clear: root.querySelector('.dsh-purifier-config-searchClear') !== null,
+		save: root.querySelector('.dsh-purifier-config-save') !== null,
+	}
+})
+// The box is pressed at its own centre rather than through `page.click`, for the
+// reason the controls above are: the pointer has to be known to have landed on
+// it for the typing below to mean anything.
+const pressedBox = await press('.dsh-purifier-config-searchBox')
+await view.mouse.click(pressedBox.x, pressedBox.y)
+await view.keyboard.type('vim')
+await new Promise(resolve => setTimeout(resolve, 80))
+const narrowed = await searched()
+check('typing into it narrows the page to the knobs the query finds',
+	pressedBox.on && narrowed.value === 'vim' && narrowed.groups.join(',') === 'vim'
+	&& narrowed.fields.join(',') === 'vimEnabled,vimAutoInsert,vimSequenceMs',
+	`${narrowed.value} -> ${narrowed.groups.join(',')} | ${narrowed.fields.join(',')}, the pointer landed on the field: ${pressedBox.on}`)
+check('and the count under the box says how many that is, in the reader\'s language',
+	narrowed.note === '匹配 3 个开关' && narrowed.clear === true && narrowed.save === true,
+	`${JSON.stringify(narrowed.note)}, clear ${narrowed.clear}, save ${narrowed.save}`)
+if (docs) {
+	// The search's own figure, taken where it stands: the page's column with three
+	// knobs left in it. One CSS pixel per pixel, like the two above, and clipped to
+	// the panel the shell draws — the column begins below the Plugins card's form,
+	// so the page is brought up to it before the box is read, and the clip is the
+	// element's box in the page's own coordinates rather than the viewport's.
+	await view.setViewport({ width: 1180, height: 900, deviceScaleFactor: 1 })
+	await view.evaluate(() => document.getElementById('panel').scrollIntoView({ block: 'start' }))
+	await new Promise(resolve => setTimeout(resolve, 120))
+	const shot = await view.evaluate(() => {
+		const column = document.getElementById('column').getBoundingClientRect()
+		const groups = [...document.querySelectorAll('.dsh-purifier-settings .dsh-purifier-config-group')]
+		const last = groups.at(-1)?.getBoundingClientRect()
+		return {
+			x: Math.round(column.left + window.scrollX),
+			y: Math.round(column.top + window.scrollY),
+			width: Math.round(column.width),
+			// The heading, the box, the count and the section they left standing:
+			// the figure is about the search, and the page below it — the actions
+			// row, the import panel and the live line — is not what it shows.
+			height: Math.round((last === undefined ? column.bottom : last.bottom + 16) - column.top),
+			value: document.querySelector('.dsh-purifier-config-searchBox')?.value ?? null,
+			groups: groups.length,
+		}
+	})
+	await view.screenshot({ path: path.join(here, 'docs', 'settings-search.png'), clip: shot })
+	await view.setViewport({ width: 1180, height: 900, deviceScaleFactor: 2 })
+	await new Promise(resolve => setTimeout(resolve, 80))
+	check('the search\'s own figure is shot in the state it is read in',
+		shot.value === 'vim' && shot.groups === 1,
+		`docs/settings-search.png — ${shot.width}x${shot.height}, “${String(shot.value)}”, ${shot.groups} section(s)`)
+}
+// The field is this bundle's own: the caret it draws stands in the search box the
+// way it stands in the box a slider's value is typed into, and the browser's own
+// caret is taken down behind it.
+const searchCaret = await view.evaluate(() => {
+	const box = document.querySelector('.dsh-purifier-settings .dsh-purifier-config-searchBox').getBoundingClientRect()
+	const node = document.querySelector('.dsh-purifier-caret')
+	const held = node === null ? null : document.querySelector('[data-purifier-caret]')
+	const caret = node?.getBoundingClientRect() ?? null
+	return {
+		shown: node?.dataset.shown ?? null,
+		held: held === null ? null : held.className,
+		native: held === null ? null : getComputedStyle(held).caretColor,
+		inside: caret !== null && caret.left >= box.left && caret.right <= box.right + 1
+			&& caret.top >= box.top - 1 && caret.bottom <= box.bottom + 1,
+	}
+})
+check('the search box is one of the fields this bundle draws its own caret in',
+	searchCaret.shown === '1' && searchCaret.held === 'dsh-purifier-config-searchBox'
+	&& searchCaret.native === 'rgba(0, 0, 0, 0)' && searchCaret.inside,
+	`shown ${searchCaret.shown} in ${searchCaret.held} (${searchCaret.native}), inside the field: ${searchCaret.inside}`)
+// The clear control, pressed the same way: what it holds goes, and the whole form
+// comes back under it.
+const pressedClear = await press('.dsh-purifier-config-searchClear')
+await view.mouse.click(pressedClear.x, pressedClear.y)
+await new Promise(resolve => setTimeout(resolve, 80))
+const cleared = await searched()
+check('the × empties the box and puts the whole form back',
+	pressedClear.on && cleared.value === '' && cleared.fields.length === restingPaint.fields
+	&& cleared.groups.join(',') === restingPaint.groups.join(',') && cleared.note === '' && cleared.clear === false,
+	`${cleared.value ? `“${cleared.value}”` : 'empty'} -> ${cleared.fields.length} field(s) in ${cleared.groups.length} section(s)`)
+// A query that finds nothing: the sections go, the count says so, and the page's
+// own controls stay where they are.
+await view.keyboard.type('没有这个开关')
+await new Promise(resolve => setTimeout(resolve, 80))
+const nothing = await searched()
+check('a query that finds nothing draws no empty headings and says so',
+	nothing.groups.length === 0 && nothing.fields.length === 0
+	&& nothing.note === '没有匹配的开关，换个词试试。' && nothing.save === true,
+	`${nothing.fields.length} field(s), ${nothing.groups.length} section(s), ${JSON.stringify(nothing.note)}`)
+// Escape empties a box that has something in it — and leaves the panel standing.
+// The panel's way of standing down is the shell's own: its modal layer listens on
+// the document and reads the event only when nothing has claimed it, so what is
+// read here is what such a listener sees, in the order it would see it.
+await view.evaluate(() => {
+	window.__escapes = []
+	document.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape') window.__escapes.push(event.defaultPrevented)
+	})
+})
+await view.keyboard.press('Escape')
+await new Promise(resolve => setTimeout(resolve, 80))
+const escaped = await searched()
+const claimed = await view.evaluate(() => window.__escapes.join(','))
+check('Escape empties the box where it stands, and the panel behind it never hears the key',
+	escaped.value === '' && escaped.fields.length === restingPaint.fields
+	&& escaped.groups.length === restingPaint.groups.length && claimed === 'true',
+	`${escaped.value ? `“${escaped.value}”` : 'empty'} -> ${escaped.fields.length} field(s), claimed: ${claimed}`)
+await view.keyboard.press('Escape')
+await new Promise(resolve => setTimeout(resolve, 60))
+const surrendered = await view.evaluate(() => window.__escapes.join(','))
+check('and an empty box leaves the next Escape to that panel', surrendered === 'true,false', surrendered)
+await view.evaluate(() => {
+	window.__unmountSettings()
+	document.getElementById('settings').replaceChildren()
+	document.getElementById('panel').hidden = true
+})
+await new Promise(resolve => setTimeout(resolve, 60))
 
 const columns = (width) => view.setViewport({ width, height: 900, deviceScaleFactor: 2 })
 	.then(() => view.$eval('.dsh-purifier-config-fields', node => getComputedStyle(node).gridTemplateColumns.split(' ').length))

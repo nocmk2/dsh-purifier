@@ -89,8 +89,13 @@
 		const VIM_HINT_KEYS = 'asdfghjklqwertyuiopzxcvbnm'
 		/** Two hint badges within this many pixels of each other share a row. */
 		const VIM_HINT_ROW = 14
-		/** The most stops one page may offer. Past this the shell is not a UI. */
-		const VIM_MAX_STOPS = 1200
+		/**
+		 * The most stops one page may offer. Past this the shell is not a UI — but
+		 * the cut lands on the document's tail, which in a conversation is where the
+		 * newest answers and the composer are, so the allowance is generous and the
+		 * status line marks a level that was cut (`1200/1200+`).
+		 */
+		const VIM_MAX_STOPS = 4000
 		/** How much of a stop's text a name or a yank carries. */
 		const VIM_NAME = 120
 		const VIM_YANK = 20000
@@ -332,6 +337,19 @@
 			let focus = 'content'
 			/** Set by any DOM change; the next move re-reads the page. */
 			let stale = true
+			/**
+			 * Whether an input method is composing. Composing keystrokes arrive as
+			 * ordinary keydowns, and they are the IME's, not the layer's.
+			 */
+			let composing = false
+			/**
+			 * Whether the shell has something modal on top. Read off the DOM when it
+			 * changes rather than on every key: a modal owns the keyboard, and the
+			 * layer has to know that before it reads the next key.
+			 */
+			let modalUp = false
+			/** Whether the level was cut at `VIM_MAX_STOPS`, which the status line says. */
+			let capped = false
 			/** The count prefix being typed, as a string. */
 			let count = ''
 			/** The open prefix (`g` or `z`), or ''. */
@@ -410,7 +428,7 @@
 					}
 				}
 				const content = el.matches?.(VIM_CONTENT) === true && el.closest(VIM_CHAT) !== null
-				return { el, rect: el.getBoundingClientRect(), pane, content, name: null }
+				return { el, rect: null, pane, content, name: null }
 			}
 
 			/**
@@ -459,31 +477,27 @@
 			 * what makes a session row one stop and its buttons the next level,
 			 * rather than four stops in a row.
 			 *
-			 * The output anchors are read apart from the focusable controls and the
-			 * two runs are merged into document order. They are not one query
-			 * because they are not one budget: the controls come first in the shell's
-			 * markup, and a long conversation would spend the whole stop allowance
-			 * before the first message anchor was ever looked at.
+			 * The output anchors and the focusable controls are one query, because
+			 * they are one list: `querySelectorAll` answers in document order, which
+			 * is the order the walk wants, and the two queries this used to be were
+			 * merged by sorting the union — a `compareDocumentPosition` per pair,
+			 * which at a long conversation's size cost more than everything else in
+			 * the read put together. The two runs were read apart so that the
+			 * controls, which come first in the shell's markup, could not spend the
+			 * level's whole allowance before the first message was looked at — but
+			 * the union was cut by one budget in document order either way, so the
+			 * second query bought the sort and nothing else.
 			 * @returns the stops, in document order.
 			 */
 			const readStops = () => {
 				const root = scope ?? document.body
 				if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') return []
-				const controls = root.querySelectorAll(VIM_STOPS)
-				const content = root.querySelectorAll(VIM_CONTENT)
+				const controls = root.querySelectorAll(`${VIM_STOPS},${VIM_CONTENT}`)
 				const known = new Set(controls)
-				for (const el of content) known.add(el)
-				const merged = new Set([...controls, ...content])
-				const ordered = [...merged].sort((one, other) => {
-					if (one === other) return 0
-					const order = one.compareDocumentPosition(other)
-					if ((order & 4) !== 0) return -1
-					if ((order & 2) !== 0) return 1
-					return 0
-				})
 				const out = []
-				for (const el of ordered) {
-					if (out.length >= VIM_MAX_STOPS) break
+				capped = false
+				for (const el of controls) {
+					if (out.length >= VIM_MAX_STOPS) { capped = true; break }
 					if (!reachable(el)) continue
 					let parent = el.parentElement
 					let nested = false
@@ -508,6 +522,11 @@
 				const was = stops[index]?.el
 				stops = readStops()
 				stale = false
+				// A level is only re-read when the page changed, so this is the other
+				// place the modal question is worth asking: a menu revealed by a rule
+				// rather than by a node moving is a change the observer is not watching
+				// for, and it is asked before the next key rather than during it.
+				readModal()
 				const again = was === undefined ? -1 : stops.findIndex((stop) => stop.el === was)
 				index = stops.length === 0 ? 0 : again >= 0 ? again : Math.min(index, stops.length - 1)
 				if (mode === 'visual') anchor = Math.min(anchor, Math.max(0, stops.length - 1))
@@ -521,12 +540,62 @@
 				}
 			}
 
+			/**
+			 * Whether a mutation came out of the layer's own overlay. Everything the
+			 * layer draws lives inside the tree the observer watches, and `paint`
+			 * rewrites the mode chip and the detail line every time it runs — so a
+			 * record from those says nothing about the page and must not invalidate
+			 * the level they were drawn from. Reading them as page changes is what
+			 * made every key re-read the whole document.
+			 * @param node - the record's target.
+			 * @returns whether the layer drew it.
+			 */
+			const ownNode = (node) => {
+				for (let at = node; at !== null && at !== undefined; at = at.parentNode) {
+					if (at === layer || at === statusBox) return true
+				}
+				return false
+			}
+
+			/** Read whether the shell has a modal on top. Cheap, and only on a change. */
+			const readModal = () => { modalUp = document.querySelector(VIM_MODAL) !== null }
+
+			/**
+			 * Whether a key opens the command line. The line is kept while a modal is
+			 * up, because it is how a menu or a dialog is dismissed.
+			 * @param event - the keydown.
+			 * @returns whether the key is `:`.
+			 */
+			const colonKey = (event) => event.code === 'Semicolon' && event.shiftKey === true
+				&& !event.ctrlKey && !event.altKey
+
+			/**
+			 * Whether the layer stands down for something modal. The flag is read off
+			 * the DOM when the page changes, which costs nothing between keys; a menu
+			 * that closes without a node moving is caught here and the flag is put
+			 * back in step rather than leaving the keyboard with the modal.
+			 * @returns whether a modal holds the keyboard.
+			 */
+			const modalHolds = () => {
+				if (!modalUp) return false
+				modalUp = document.querySelector(VIM_MODAL) !== null
+				return modalUp
+			}
+
 			/** Any DOM change invalidates the level; so does a resize, which moves
 			 * every rect the cursor was placed from. Only structure is watched —
 			 * watching attributes would make the layer's own cursor rewrite the
-			 * level on every frame it paints. */
+			 * level on every frame it paints — and the layer's own records are read
+			 * out of the batch as well, because the status line is rewritten by every
+			 * paint and a modal can open between two keys. */
 			const observer = typeof MutationObserver === 'function'
-				? new MutationObserver(() => { stale = true })
+				? new MutationObserver((records) => {
+					// An empty batch is not a browser's: it is a hand-fired "something
+					// changed", and it is read as one rather than as the layer's own.
+					if (records.length !== 0 && records.every((record) => ownNode(record.target))) return
+					stale = true
+					readModal()
+				})
 				: null
 			observer?.observe(document.documentElement ?? host, { childList: true, subtree: true, characterData: true })
 
@@ -707,27 +776,49 @@
 				}
 			}
 
-			/** Read every stop's box again: a port that scrolled moves all of them. */
-			const remeasureStops = () => {
-				for (const stop of stops) stop.rect = stop.el.getBoundingClientRect()
+			/**
+			 * A stop's box, measured the first time it is asked for. Nothing is
+			 * measured when the level is read: a conversation of two thousand
+			 * messages would pay four thousand layout reads to move the cursor over
+			 * one of them, and the boxes are wanted one at a time — the cursor's own
+			 * for a step, the whole level only for a screen (`H`, `M`, `L`, a half
+			 * page) or a hint session.
+			 * @param stop - the stop record.
+			 * @returns its box, in viewport coordinates.
+			 */
+			const boxOf = (stop) => {
+				if (stop.rect === null) stop.rect = stop.el.getBoundingClientRect()
+				return stop.rect
 			}
 
-			/** Bring the cursor's stop into view, then repaint. */
-			const reveal = () => {
+			/**
+			 * Forget every box: something moved them. Only the ones asked for after
+			 * this are read again, so a scroll costs the cursor's own box rather than
+			 * one per stop — the whole level is measured again only when a screen is
+			 * asked for. A forgetting pass touches no layout, which is the point: it
+			 * can run on every scroll frame.
+			 */
+			const forgetBoxes = () => {
+				for (const stop of stops) stop.rect = null
+			}
+
+			/**
+			 * Bring the cursor's stop into view, then repaint.
+			 * @param block - the alignment the engine is asked for. The walk keeps the
+			 * stop near, which is what a step wants; `zz` centres it.
+			 */
+			const reveal = (block = 'nearest') => {
 				const stop = here()
 				if (stop === undefined) { paint(); return }
 				const before = stop.el.getBoundingClientRect()
-				revealInto(stop.el, 'nearest')
+				revealInto(stop.el, block)
 				const after = stop.el.getBoundingClientRect()
-				// The boxes were measured when the level was read, and the reveal has just
-				// moved the port the stop stands in. Painted from the old boxes, the cursor
-				// and the marks of a visual selection stand on whatever rows now occupy
-				// those places: walking a list that scrolls under it — the rail's Session
-				// directory, a strip one row tall — draws the cursor one control away from
-				// the one the status line names, and it only lands again once the list
-				// stops moving. So a reveal that moved anything has the boxes read again,
-				// while the usual reveal — already in view — costs two reads and no loop.
-				if (after.top !== before.top || after.left !== before.left) remeasureStops()
+				// The boxes were read before the reveal moved the port the stop stands
+				// in, so a reveal that moved anything forgets them; the paint below
+				// reads the cursor's own back, and a screen asked for later reads the
+				// level afresh. A reveal that moved nothing has the stop's box in hand
+				// and leaves the rest alone.
+				if (after.top !== before.top || after.left !== before.left) forgetBoxes()
 				else stop.rect = after
 				paint()
 			}
@@ -745,25 +836,27 @@
 				let at = order
 				for (let i = order; i >= 0 && i < stops.length; i += direction < 0 ? -1 : 1) {
 					at = i
-					if (direction < 0 ? stops[i].rect.top < edge : stops[i].rect.top > edge) break
+					if (direction < 0 ? boxOf(stops[i]).top < edge : boxOf(stops[i]).top > edge) break
 				}
 				return at
 			}
 
-			/** Move by half a viewport. */
-			const scrollHalf = (direction) => {
+			/** Move by half a viewport, `count` times. */
+			const scrollHalf = (direction, times = 1) => {
 				refresh()
 				const stop = here()
 				if (stop === undefined) return
-				goTo(stopPast(stop.rect.top + (window.innerHeight / 2) * (direction < 0 ? -1 : 1), direction))
+				const step = (window.innerHeight / 2) * times
+				goTo(stopPast(boxOf(stop).top + step * (direction < 0 ? -1 : 1), direction))
 			}
 
-			/** Move by a whole viewport. */
-			const scrollPage = (direction) => {
+			/** Move by a whole viewport, `count` times. */
+			const scrollPage = (direction, times = 1) => {
 				refresh()
 				const stop = here()
 				if (stop === undefined) return
-				goTo(stopPast(stop.rect.top + window.innerHeight * (direction < 0 ? -1 : 1), direction))
+				const step = window.innerHeight * times
+				goTo(stopPast(boxOf(stop).top + step * (direction < 0 ? -1 : 1), direction))
 			}
 
 			/**
@@ -779,7 +872,7 @@
 				const bottom = window.innerHeight
 				const shown = []
 				for (let i = 0; i < stops.length; i++) {
-					const rect = stops[i].rect
+					const rect = boxOf(stops[i])
 					if (rect.top > bottom || rect.top + rect.height < 0) continue
 					shown.push(i)
 				}
@@ -808,13 +901,25 @@
 			/** Put the cursor's stop in the middle of the window, as `zz` does. */
 			const centreStop = () => {
 				refresh()
-				const stop = here()
-				if (stop === undefined) return
-				revealInto(stop.el, 'center')
-				paint()
+				// Through the same door as every other scroll: `zz` moves the port, and
+				// the boxes the cursor and the window are read from have to be read
+				// again afterwards. Scrolls here used to paint from the boxes measured
+				// before the move, which put the cursor on whatever row had taken that
+				// place — and left `H`/`M`/`L` answering from the window as it was
+				// before the scroll. It only showed once the level stopped being
+				// re-read on every key.
+				reveal('center')
 			}
 
-			/** Go into the stop under the cursor: its own controls become the level. */
+			/**
+			 * Go into the stop under the cursor: its own controls become the level.
+			 * A stop with nothing inside it is where the level ends, and `l` stops
+			 * there rather than pressing it. Pressing is `enter`'s, and only
+			 * `enter`'s: a movement key that presses what it cannot walk into makes
+			 * the walk a button — a hand reading the page with `l` clicks every leaf
+			 * it lands on, which is a click the reader never asked for and cannot
+			 * tell from the walk.
+			 */
 			const descend = () => {
 				refresh()
 				const stop = here()
@@ -822,9 +927,7 @@
 				const inner = stop.el.querySelectorAll?.(VIM_STOPS) ?? []
 				const usable = [...inner].some((el) => reachable(el))
 				if (!usable) {
-					// Nothing to go into: the stop is a control, so `l` does what
-					// `enter` does rather than nothing at all.
-					activate()
+					flash('nothing to go into')
 					return
 				}
 				pushJump()
@@ -1011,7 +1114,10 @@
 				focusWithoutScroll(composer)
 				setMode('insert')
 				// The caret belongs at the end of what is already written, which is
-				// what a contenteditable does not do on focus.
+				// what a contenteditable does not do on focus. A composition in flight
+				// is left alone: the range would be collapsed out of the pre-edit the
+				// input method is still building.
+				if (composing) return
 				const selection = window.getSelection?.()
 				if (selection !== undefined && typeof document.createRange === 'function') {
 					const range = document.createRange()
@@ -1156,9 +1262,9 @@
 				// Reading order, not document order: labels are found by eye, and
 				// the eye reads the rows of a column before it reads the markup.
 				const order = [...stops].sort((a, b) => {
-					const rowA = Math.round(a.rect.top / VIM_HINT_ROW)
-					const rowB = Math.round(b.rect.top / VIM_HINT_ROW)
-					return rowA === rowB ? a.rect.left - b.rect.left : rowA - rowB
+					const rowA = Math.round(boxOf(a).top / VIM_HINT_ROW)
+					const rowB = Math.round(boxOf(b).top / VIM_HINT_ROW)
+					return rowA === rowB ? boxOf(a).left - boxOf(b).left : rowA - rowB
 				})
 				const labels = hintLabels(order.length)
 				hintTargets = order.map((stop, at) => ({ stop, el: stop.el, label: labels[at] }))
@@ -1182,10 +1288,10 @@
 				// and a scroll since has read that level again — so the box a label stands
 				// on is looked up by the element it names rather than read off the record
 				// the label was made with. One map per draw, not one search per label.
-				const boxes = new Map(stops.map((stop) => [stop.el, stop.rect]))
+				const boxes = new Map(stops.map((stop) => [stop.el, boxOf(stop)]))
 				for (let i = 0; i < left.length; i++) {
 					const badge = poolAt(badges, badgePool, i, `${VIM_CLASS}-hint`)
-					const rect = boxes.get(left[i].el) ?? left[i].stop.rect
+					const rect = boxes.get(left[i].el) ?? boxOf(left[i].stop)
 					badge.textContent = left[i].label
 					badge.style.display = ''
 					badge.style.transform = `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`
@@ -1551,7 +1657,7 @@
 				for (let i = 0; i < cover.length; i++) {
 					const mark = poolAt(marks, markPool, i, `${VIM_CLASS}-mark`)
 					mark.style.display = ''
-					place(mark, cover[i].rect)
+					place(mark, boxOf(cover[i]))
 				}
 				trimPool(markPool, cover.length)
 			}
@@ -1566,7 +1672,10 @@
 				const stop = here()
 				if (stop === undefined) return ''
 				const seat = seatOf()
-				return `${seat.at}/${seat.of} · ${nameOf(stop).slice(0, 60)}${kindNote()}`
+				// A level the cap cut says so: the count is the number of stops the
+				// layer reads, not the number the page holds, and a reader who is not
+				// told would take the last stop for the last message.
+				return `${seat.at}/${seat.of}${capped ? '+' : ''} · ${nameOf(stop).slice(0, 60)}${kindNote()}`
 			}
 
 			/** Repaint the cursor, the status line and the line editor. */
@@ -1586,7 +1695,7 @@
 				// The cursor is for the modes that move over the page; while a line
 				// is open, the line is where the eye should be.
 				const visible = stop !== undefined
-				if (visible) place(cursor, stop.rect)
+				if (visible) place(cursor, boxOf(stop))
 				cursor.style.opacity = visible ? '1' : '0'
 				cursor.dataset.mode = mode
 				if (mode === 'command') {
@@ -1632,21 +1741,21 @@
 				{ key: 'KeyK', alt: 'ArrowUp', help: 'k', about: 'Previous message', run: (n) => moveStops(-n, 'content') },
 				{ key: 'KeyH', help: 'h', about: 'Out one level', run: () => ascend() },
 				{ key: 'KeyL', help: 'l', about: 'Into the stop', run: () => descend() },
-				{ key: 'KeyG', shift: true, help: 'G', about: 'Last stop of what is being read', run: () => goToEnd('last') },
+				{ key: 'KeyG', shift: true, help: 'G', about: 'Last stop, or the Nth with a count', run: (n, counted) => { if (counted) goTo(n - 1, true); else goToEnd('last') } },
 				{ key: 'KeyH', shift: true, help: 'H', about: 'First stop on screen', run: () => goToVisible('first') },
 				{ key: 'KeyM', help: 'M', about: 'Middle stop on screen', run: () => goToVisible('middle') },
 				{ key: 'KeyL', shift: true, help: 'L', about: 'Last stop on screen', run: () => goToVisible('last') },
 				{ key: 'Digit0', help: '0', about: 'First stop in the pane', run: () => goToPaneStart() },
 				{ key: 'Digit4', shift: true, help: '$', about: 'Last stop in the pane', run: () => goToPaneEnd() },
-				{ key: 'KeyD', help: 'd', about: 'Half a screen on', run: (n) => scrollHalf(n) },
-				{ key: 'KeyU', help: 'u', about: 'Half a screen back', run: (n) => scrollHalf(-n) },
-				{ key: 'KeyD', control: true, help: 'ctrl-d', about: 'Half a screen on', run: (n) => scrollHalf(n) },
-				{ key: 'KeyU', control: true, help: 'ctrl-u', about: 'Half a screen back', run: (n) => scrollHalf(-n) },
-				{ key: 'KeyF', control: true, help: 'ctrl-f', about: 'A screen on', run: (n) => scrollPage(n) },
-				{ key: 'KeyB', control: true, help: 'ctrl-b', about: 'A screen back', run: (n) => scrollPage(-n) },
-				{ key: 'Space', help: 'space', about: 'A screen on', run: (n) => scrollPage(n) },
-				{ key: 'PageDown', help: 'page-down', about: 'A screen on', run: (n) => scrollPage(n) },
-				{ key: 'PageUp', help: 'page-up', about: 'A screen back', run: (n) => scrollPage(-n) },
+				{ key: 'KeyD', help: 'd', about: 'Half a screen on', run: (n) => scrollHalf(1, n) },
+				{ key: 'KeyU', help: 'u', about: 'Half a screen back', run: (n) => scrollHalf(-1, n) },
+				{ key: 'KeyD', control: true, help: 'ctrl-d', about: 'Half a screen on', run: (n) => scrollHalf(1, n) },
+				{ key: 'KeyU', control: true, help: 'ctrl-u', about: 'Half a screen back', run: (n) => scrollHalf(-1, n) },
+				{ key: 'KeyF', control: true, help: 'ctrl-f', about: 'A screen on', run: (n) => scrollPage(1, n) },
+				{ key: 'KeyB', control: true, help: 'ctrl-b', about: 'A screen back', run: (n) => scrollPage(-1, n) },
+				{ key: 'Space', help: 'space', about: 'A screen on', run: (n) => scrollPage(1, n) },
+				{ key: 'PageDown', help: 'page-down', about: 'A screen on', run: (n) => scrollPage(1, n) },
+				{ key: 'PageUp', help: 'page-up', about: 'A screen back', run: (n) => scrollPage(-1, n) },
 				{ key: 'Semicolon', shift: true, help: ':', about: 'Run a command', run: () => openLine() },
 				{ key: 'KeyF', help: 'f', about: 'Hint: activate', run: () => openHints(false) },
 				{ key: 'KeyF', shift: true, help: 'F', about: 'Hint: go into', run: () => openHints(true) },
@@ -1658,8 +1767,7 @@
 				{ key: 'KeyA', help: 'a', about: 'Insert at the composer', run: () => insertAtComposer() },
 				{ key: 'KeyO', help: 'o', about: 'New session, then insert', run: () => { runShell('session.new', VIM_NEW_SESSION); insertAtComposer() } },
 				{ key: 'KeyO', shift: true, help: 'O', about: 'New session', run: () => runShell('session.new', VIM_NEW_SESSION) },
-				{ key: 'Enter', help: 'enter', about: 'Activate the stop', run: () => activate() },
-				{ key: 'KeyX', help: 'x', about: 'Click the stop', run: () => activate() },
+				{ key: 'Enter', help: 'enter', about: 'Press the stop', run: () => activate() },
 				{ key: 'KeyR', help: 'r', about: 'Re-read the page', run: () => { stale = true; refresh(true); paint(); flash('re-read') } },
 				{ key: 'BracketLeft', help: '[', about: 'Previous pane', run: () => stepPane(-1) },
 				{ key: 'BracketRight', help: ']', about: 'Next pane', run: () => stepPane(1) },
@@ -1683,6 +1791,8 @@
 				{ prefix: 'KeyG', key: 'KeyH', help: 'gh', about: 'This help', run: () => openHelp() },
 				{ prefix: 'KeyZ', help: 'z', about: 'Zoom…' },
 				{ prefix: 'KeyZ', key: 'KeyZ', help: 'zz', about: 'Centre the stop', run: () => centreStop() },
+				{ prefix: 'KeyZ', key: 'KeyT', help: 'zt', about: 'Put the stop at the top', run: () => reveal('start') },
+				{ prefix: 'KeyZ', key: 'KeyB', help: 'zb', about: 'Put the stop at the bottom', run: () => reveal('end') },
 			]
 
 			/**
@@ -1704,6 +1814,14 @@
 			 * @returns whether the layer took the key.
 			 */
 			const keyCommand = (event) => {
+				// The rebuild is lazy — a change marks the level stale and the next key
+				// pays for it — and that only holds if every key that reads the level
+				// pays. It is done here rather than inside each movement, because the
+				// ones that read before they move (`H`, `M`, `L` ask the window what it
+				// is showing, then walk) were reading a level one key out of date: the
+				// layer's own paint used to mark it stale on every frame, which hid
+				// them until the observer stopped believing its own records.
+				refresh()
 				const code = event.code
 				// A count is digits; a leading zero is not, which is how `0` keeps
 				// its own binding, and a shifted digit is punctuation.
@@ -1711,12 +1829,18 @@
 					count = (count + code.slice(5)).replace(/^0+(?=\d)/, '').slice(0, 4)
 					return true
 				}
-				const amount = count === '' ? 1 : Math.max(1, Number(count))
+				const counted = count !== ''
+				const amount = counted ? Math.max(1, Number(count)) : 1
 				if (mode === 'visual' && visualKey(event, amount)) { clearSequence(); paint(); return true }
 				if (pending !== '') {
+					// Escape belongs to the shell — the layer does not take it in
+					// NORMAL — and a prefix waiting for its second key is no reason to
+					// start: a `g` that was never going anywhere would eat the first of
+					// the two presses that stop a running turn.
+					if (code === 'Escape') { clearSequence(); paint(); return false }
 					const row = VIM_BINDINGS.find((binding) => binding.prefix === pending && binding.key === code && matchModifiers(binding, event))
 					clearSequence()
-					if (row?.run !== undefined && row.run !== null) row.run(amount)
+					if (row?.run !== undefined && row.run !== null) row.run(amount, counted)
 					paint()
 					return true
 				}
@@ -1741,7 +1865,7 @@
 					paint()
 					return printable(event) !== null
 				}
-				row.run(amount)
+				row.run(amount, counted)
 				paint()
 				return true
 			}
@@ -1831,6 +1955,18 @@
 			}
 
 			/**
+			 * Whether a key would write into the field that still holds the focus.
+			 * The layer's own text keys are read before this — a bare character is
+			 * swallowed in NORMAL either way — so this is the pair that deletes and
+			 * the chords that paste or cut, which are the ones that change a draft
+			 * under a cursor the reader is not looking at.
+			 * @param event - the keydown.
+			 * @returns whether the key edits the field's text.
+			 */
+			const writesIntoField = (event) => event.code === 'Backspace' || event.code === 'Delete'
+				|| (event.ctrlKey && (event.code === 'KeyV' || event.code === 'KeyX'))
+
+			/**
 			 * Complete a partial `:` name from the table.
 			 * @param line - what has been typed.
 			 * @returns the line to show.
@@ -1866,6 +2002,13 @@
 				if (!live) return
 				if (event.isTrusted === false) return
 				if (event.defaultPrevented) return
+				// A composition in flight is the input method's, not the layer's. The
+				// keystrokes that build a candidate arrive as ordinary keydowns, and
+				// read as commands they both move a cursor the reader is not looking at
+				// and take the keys the candidate window is waiting for. `isComposing`
+				// is the event's own answer; the flag and the legacy 229 cover the
+				// engines that report the key as `Process`.
+				if (composing || event.isComposing === true || event.keyCode === 229) return
 				// A modifier's own keydown is not a key: it is read off the keys that
 				// carry it, and the ones that arrive alone are the glue between them.
 				if (VIM_MODIFIERS.has(event.code)) return
@@ -1879,7 +2022,24 @@
 					if (event.ctrlKey && !event.altKey && event.code === 'BracketLeft') { event.preventDefault(); setMode('normal') }
 					return
 				}
+				// A modal on top owns the keyboard: `enter` would otherwise press the
+				// control the dialog is covering, and `j` would take the arrow key the
+				// menu itself is waiting for. `:` is kept, because the line is how a
+				// menu or a dialog is dismissed.
+				if ((mode === 'normal' || mode === 'visual') && modalHolds() && !colonKey(event)) return
 				if (event.ctrlKey && event.altKey) return
+				// NORMAL owns the keys, and the field the shell left focused — the
+				// composer, which a click deliberately does not turn into INSERT — does
+				// not get the ones that would write into it. A draft changing under a
+				// cursor drawn on a message is the two-places hazard the blur on leaving
+				// INSERT exists to prevent; `i` is how the field is meant to be reached.
+				if (element !== null && element.closest?.('.xterm') === null
+					&& element.closest?.(VIM_EDITABLE) !== null && writesIntoField(event)) {
+					event.preventDefault()
+					event.stopPropagation()
+					flash('press i to type')
+					return
+				}
 				// A chord aimed at a field the shell focused is the field's, not the
 				// layer's: normal mode owns bare keys, not the editing chords.
 				if (event.ctrlKey && element !== null && element.closest?.(VIM_EDITABLE) !== null) return
@@ -1984,13 +2144,32 @@
 				if (!live || scrollPending !== 0) return
 				scrollPending = window.requestAnimationFrame(() => {
 					scrollPending = 0
-					stale = true
-					refresh(true)
+					// A scroll moves every box the cursor was placed from but does not
+					// change what the page holds: the boxes are forgotten rather than
+					// read again, so the frame costs the cursor's own box and nothing
+					// else. The whole level is measured only when a screen is asked for
+					// (`H`, `M`, `L`, a page), which is where the numbers are wanted. A
+					// scroll that did change the page — a list that renders as it goes —
+					// is a mutation, and the observer has already said so.
+					if (stale) refresh(true)
+					else forgetBoxes()
 					paint()
 				})
 			}
 			const onResize = () => { if (!live) return; stale = true; refresh(true); paint() }
-			const onWindowBlur = () => { clearSequence(); paint() }
+			// A window that loses the focus has no composition in flight any more, and
+			// a flag left set would leave the keyboard with an input method that is not
+			// there. The composition's own end arrives too; this is the floor under it.
+			const onWindowBlur = () => { clearSequence(); composing = false; paint() }
+
+			/**
+			 * The input method has the keyboard while it composes. Tracked on the
+			 * document rather than read off one field, because the composition can be
+			 * in any field the shell focused — and because a keydown is not obliged to
+			 * carry `isComposing`.
+			 */
+			const onCompositionStart = () => { composing = true }
+			const onCompositionEnd = () => { composing = false }
 
 			window.addEventListener('keydown', onKeyDown, true)
 			window.addEventListener('pointerdown', onPointerDown, true)
@@ -1998,8 +2177,11 @@
 			window.addEventListener('scroll', onScroll, { passive: true, capture: true })
 			window.addEventListener('resize', onResize)
 			window.addEventListener('blur', onWindowBlur)
+			document.addEventListener('compositionstart', onCompositionStart, true)
+			document.addEventListener('compositionend', onCompositionEnd, true)
 			stale = true
 			refresh(true)
+			readModal()
 			paint()
 
 			return () => {
@@ -2009,6 +2191,8 @@
 				window.removeEventListener('scroll', onScroll, { capture: true })
 				window.removeEventListener('resize', onResize)
 				window.removeEventListener('blur', onWindowBlur)
+				document.removeEventListener('compositionstart', onCompositionStart, true)
+				document.removeEventListener('compositionend', onCompositionEnd, true)
 				if (scrollPending !== 0) window.cancelAnimationFrame(scrollPending)
 				if (pendingTimer !== 0) window.clearTimeout(pendingTimer)
 				if (noteTimer !== 0) window.clearTimeout(noteTimer)

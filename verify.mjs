@@ -165,9 +165,11 @@ const AMBIGUOUS_SUFFIXES = [
 	// The running-group light dresses the group row's leading glyph. Both local
 	// names are declared by other packages too — a conversation's folder chip and
 	// every disclosure chevron in the shell — so each is named only inside the
-	// marked row, which is what makes it that row's glyph.
-	['_folder', "[class*='_projectRow'][data-purifier-running] :is(\n  [class*='_folder']"],
-	['_chevron', "[class*='_projectRow'][data-purifier-running] :is(\n  [class*='_folder'],\n  [class*='_chevron']"],
+	// marked row, which is what makes it that row's glyph. The pair is one
+	// selector, owned by the run's own script and read by both of the sheet's
+	// shapes, so one spelling of it is what the sheet must carry.
+	['_folder', "[class*='_projectRow'][data-purifier-running] :is([class*='_folder']"],
+	['_chevron', "[class*='_projectRow'][data-purifier-running] :is([class*='_folder'], [class*='_chevron']"],
 ]
 
 /**
@@ -191,6 +193,17 @@ const VIM_PANES = ["[class*='_sidebarCol']", "[class*='_centerCol']", '[data-rig
 const RAIL_SCRIPT_SUFFIXES = [
 	['_railMark', '@deepseek-ai/dsh-client-ui-sidebar'],
 	['_listArea', '@deepseek-ai/dsh-client-ui-workspace'],
+]
+
+/**
+ * The one CSS Module local name the settings mark reaches for on its own: a row
+ * of the Settings panel's navigation, which is where this bundle's page is
+ * listed. Checked like the rail's names — the script has to carry it, and the
+ * package has to still own it, because a rename there would leave the row
+ * wearing the shell's gear with nothing on screen to say why.
+ */
+const SETTINGS_SCRIPT_SUFFIXES = [
+	['_navCell', '@deepseek-ai/dsh-client-ui-settings-general'],
 ]
 
 /**
@@ -301,6 +314,9 @@ function readFormModel() {
 
 /** The class prefix every element of the bundle's configuration form carries. */
 const FORM_CLASS = 'dsh-purifier-config'
+
+/** The class prefix the settings page and the mark its row wears carry. */
+const SETTINGS_CLASS = 'dsh-purifier-settings'
 
 /**
  * The defaults this bundle's own patch writes into a profile.
@@ -635,7 +651,7 @@ async function checkBrowserHalf() {
 	const body = fragments.join('')
 	check('stylesheet body ends at its last rule', body.trimEnd().endsWith('}'), JSON.stringify(body.trimEnd().slice(-24)))
 	const interpolations = [...body.matchAll(/\$\{([^}]+)\}/g)].map(match => match[1])
-	const allowed = ['BOT_CLASS', 'CONFIG_CLASS', 'IMPORT_CLASS', 'TUNING.glowBreath', 'TUNING.glowDrift', 'glowLight()', 'glowCycles()', 'MARK_ATTRIBUTE', 'MARK_CLASS', 'MARK_OFF_ATTRIBUTE', 'railWidth()', 'railBox()', 'railGlyph()', 'railCaption()', 'railLine()', 'railRow()', 'railTile()', 'caretBlink()']
+	const allowed = ['BOT_CLASS', 'CONFIG_CLASS', 'IMPORT_CLASS', 'SETTINGS_PAGE_CLASS', 'SETTINGS_MARK_ATTRIBUTE', 'SETTINGS_MARK_CLASS', 'SETTINGS_MARK_OFF', 'TUNING.glowBreath', 'TUNING.glowDrift', 'TUNING.flowDrift', 'glowLight()', 'glowCycles()', 'glowStill(GROUP_GLYPH)', 'GROUP_GLYPH', 'MARK_ATTRIBUTE', 'MARK_CLASS', 'MARK_OFF_ATTRIBUTE', 'railWidth()', 'railBox()', 'railGlyph()', 'railCaption()', 'railLine()', 'railRow()', 'railTile()', 'caretBlink()']
 	check('stylesheet body interpolates only known names', interpolations.every(name => allowed.includes(name)), interpolations.join(', '))
 
 	const runtime = createRuntime()
@@ -755,6 +771,22 @@ async function checkBrowserHalf() {
 			}),
 		})
 	}
+	/** The references the pane's resource provider retains: what each asked for,
+	 * and whether it was let go. The column's own chat tab borrows a Session the
+	 * same way, so the two verbs the checks read back are `retain` and `release` —
+	 * the reference is a borrow, and nothing here ever closes a Session. */
+	const retained = []
+	sources.sessions.service.retain = (target, options) => {
+		const reference = {
+			sessionId: target,
+			options,
+			releases: 0,
+			ready: Promise.resolve({ session: {} }),
+			release: () => { reference.releases += 1 },
+		}
+		retained.push(reference)
+		return reference
+	}
 	/** The two command surfaces the side conversation contributes to: the
 	 * client-owned row the shell's slash menu lists, and this bundle's own trigger
 	 * source for the argument form. Each records what was registered, so the
@@ -777,6 +809,52 @@ async function checkBrowserHalf() {
 				const at = triggers.indexOf(source)
 				if (at >= 0) triggers.splice(at, 1)
 			}
+		},
+	}
+	/** The right column, as the side conversation registers with it: the resource
+	 * model its addresses are resolved by, the tab-type registry the pane
+	 * dispatches through, and the navigation face that opens, reveals and closes
+	 * its tabs. Each records what it was handed, so the checks read the
+	 * contribution the way the shell would — and `sideOpen` is the layout the
+	 * "is one already open?" question is asked of, which a check moves the way a
+	 * layout restored from a previous page arrives. */
+	const sideResources = []
+	const resourcesFace = {
+		register: (provider) => {
+			sideResources.push(provider)
+			return () => {
+				const at = sideResources.indexOf(provider)
+				if (at >= 0) sideResources.splice(at, 1)
+			}
+		},
+	}
+	const sideTypes = []
+	const tabsFace = {
+		register: (definition) => {
+			sideTypes.push(definition)
+			return () => {
+				const at = sideTypes.indexOf(definition)
+				if (at >= 0) sideTypes.splice(at, 1)
+			}
+		},
+	}
+	const panes = []
+	const sideOpen = []
+	const sideHandlers = new Map()
+	const rightFace = {
+		openTabs: { getSnapshot: () => sideOpen },
+		// The column's own contract, kept here so the fixture cannot be kinder than the
+		// shell: a kind nothing registered throws where it is opened, which is what an
+		// id passed where a kind belongs does.
+		openResource: (address, options) => {
+			if (options?.kind !== undefined && sideTypes.every(definition => definition.kind !== options.kind)) {
+				throw new Error(`sidebarRight: no tab type is registered as "${options.kind}"`)
+			}
+			panes.push({ address, options })
+		},
+		registerCloseHandler: (kind, handler) => {
+			sideHandlers.set(kind, handler)
+			return () => { sideHandlers.delete(kind) }
 		},
 	}
 	const scope = {
@@ -838,7 +916,11 @@ async function checkBrowserHalf() {
 						: name === 'commandUi' ? commandUi
 							: name === 'inputTriggers' ? inputTriggers
 								: name === 'uiSession' ? uiSessionFace
-									: name === 'locale' ? localeFace : undefined),
+									: name === 'locale' ? localeFace
+										: name === 'slots' ? ctx.slots
+											: name === 'resources' ? resourcesFace
+												: name === 'sidebarRightTabs' ? tabsFace
+													: name === 'sidebarRight' ? rightFace : undefined),
 		slots: {
 			inject: (key, callback) => { claimed.push({ key, registration: callback() }); return () => { released.push(key) } },
 			register: (options, occupant) => ({ options, occupant }),
@@ -860,10 +942,18 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the side conversation, the command line, the core board, the mode marks and the orb painter', installed.length === 13, installed.map(e => e.label).join(', '))
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the side conversation, the command line, the core board, the run edge, the mode marks, the settings mark, the fleet door and the orb painter', installed.length === 16, installed.map(e => e.label).join(', '))
+	// The claimed keys are compared for the seats this bundle owns by name, and
+	// for the rest as a shape: another session's feature claims its own slot in
+	// this same list, and a count-only check would go stale every time one lands.
+	// What matters here is that the six this bundle declares are all present, in
+	// the order the files declare them, with nothing lost between.
+	const claimedKeys = claimed.map(claim => claim.key).join(',')
 	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats, the composer overlays, the approval card\'s detail and a seat in the session head',
-		claimed.length === 8 && claimed.map(claim => claim.key).join(',') === 'sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.approval.detail,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions',
-		claimed.map(claim => claim.key).join(', '))
+		claimed.length === 10
+			&& claimedKeys.startsWith('sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.approval.detail,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions,')
+			&& claimedKeys.endsWith(',conversation.composer.dock'),
+		claimedKeys)
 	check('the wordmark is registered below the shipped name', claimed[0]?.registration?.options?.priority === -1, String(claimed[0]?.registration?.options?.priority))
 	check('the claim is registered below the shipped mark', claimed[1]?.registration?.options?.priority === -1, String(claimed[1]?.registration?.options?.priority))
 	check('the dock seat ranks after the shell\'s own stats',
@@ -880,8 +970,12 @@ async function checkBrowserHalf() {
 	check('the command line seats itself in the card\'s overlay, after the completion ghost',
 		commandSeat?.registration?.options?.order === 11 && commandSeat?.registration?.options?.name === 'conversation.input.overlay',
 		JSON.stringify(commandSeat?.registration?.options))
-	check('apply waits for the settings provider, twice for the locale it reads, and three for the import panel',
-		waits.length === 6 && waits.map(wait => wait.deps.join(',')).sort().join(' ') === 'configForms locale locale sessions uiWorkspace workspaces',
+	const yoloSeat = claimed.find(claim => claim.registration?.options?.id === 'purifier-yolo')
+	check('the yolo switch seats itself in the composer dock, after the side conversation\'s line',
+		yoloSeat?.registration?.options?.order === 12 && yoloSeat?.registration?.options?.name === 'conversation.composer.dock',
+		JSON.stringify(yoloSeat?.registration?.options))
+	check('apply waits for the settings provider, again for the page that mounts the form, twice for the locale it reads, and three for the import panel',
+		waits.length === 7 && waits.map(wait => wait.deps.join(',')).sort().join(' ') === 'configForms configForms locale locale sessions uiWorkspace workspaces',
 		JSON.stringify(waits.map(wait => wait.deps)))
 
 	// Effects are found by the label they install under rather than by position:
@@ -914,6 +1008,7 @@ async function checkBrowserHalf() {
 	serve()
 	checkModeCopy(runtime, localeFace, installed)
 	checkModeMark(runtime, run, installed)
+	checkSettingsMark(tag?.textContent ?? '', runtime, run, installed)
 	checkRunningEdge(tag?.textContent ?? '')
 	checkGroupRunSheet(tag?.textContent ?? '')
 	checkFooterScope(tag?.textContent ?? '')
@@ -928,6 +1023,7 @@ async function checkBrowserHalf() {
 	checkNewSessionRow(tag?.textContent ?? '')
 	checkComposerCard(tag?.textContent ?? '')
 	checkComposerButton(tag?.textContent ?? '')
+	checkFlowSheet(tag?.textContent ?? '')
 	checkCommandSheet(tag?.textContent ?? '')
 	checkVimStatus(tag?.textContent ?? '')
 
@@ -954,12 +1050,17 @@ async function checkBrowserHalf() {
 	const boardSeat = claimed.find(claim => claim.registration?.options?.id === 'purifier-core-board')
 	await checkCoreBoard(runtime, boardSeat, { run, serve, installed, sources, projected, subscribers })
 	await checkSide(runtime, installed.find(entry => entry.label === 'purifier: side conversation').callback, sideSeat.registration.occupant,
-		{ run, serve, installed, commands, triggers, opened, archived, forks, asks, selection, nextFork })
+		{ run, serve, installed, waits, claimed, commands, triggers, archived, forks, asks, nextFork,
+			sideResources, sideTypes, panes, sideOpen, sideHandlers, retained, projected, subscribers })
 
 	// The configuration page watches the namespace before it registers anything:
 	// a host that never serves `purifier` shows no configure control at all.
 	check('the settings watch follows the namespace the host half declares', watches[0]?.namespaces?.join(',') === 'purifier', JSON.stringify(watches[0]?.namespaces))
-	check('nothing further is registered before the namespace is served', claimed.length === 8, claimed.map(c => c.key).join(', '))
+	check('nothing further is registered before the namespace is served',
+		claimed.length === 12
+		&& claimed.slice(10).map(claim => claim.key).join(',') === 'sidebar.right.pane.tab,purifier.side.conversation',
+		claimed.map(c => c.key).join(', '))
+	const releasedAt = released.length
 	const stopWatch = watches[0].register(new Set(['purifier']))
 	const bundleClaim = claimed.find(claim => claim.key === 'plugins.bundle.config')
 	const rowClaim = claimed.find(claim => claim.key === 'plugins.row.config')
@@ -968,7 +1069,8 @@ async function checkBrowserHalf() {
 	check('both pages mount one occupant, with the namespace scope injected', bundleClaim?.registration?.occupant === rowClaim?.registration?.occupant && rowClaim?.registration?.options?.inject?.().scope === scope)
 	await checkConfigForm(runtime, rowClaim?.registration?.occupant, { scope, projected, writes, subscribers, locale: localeFace })
 	stopWatch()
-	check('dropping the watch drops both registrations', released.join(',') === 'plugins.bundle.config,plugins.row.config', released.join(','))
+	check('dropping the watch drops both registrations',
+		released.slice(releasedAt).join(',') === 'plugins.bundle.config,plugins.row.config', released.join(','))
 
 	// The runtime text, not the source slice: the stylesheet interpolates the
 	// bot's class name, and the browser only ever sees the result.
@@ -1377,6 +1479,81 @@ async function checkConfigForm(runtime, occupant, settings) {
 	tree = render()
 	check('switching back restores the English copy', labelOf(tree, 'orbSpin').props.children === english.label, String(labelOf(tree, 'orbSpin').props.children))
 
+	// The search box, and the one seat that asks for it. It narrows the form to
+	// the knobs a query finds — the sections go with the fields that did not
+	// match, and an empty query is the form as it ships — and a query that finds
+	// nothing says so rather than drawing thirteen headings over no fields. What
+	// a query is matched against is the words of the language the form is reading
+	// plus the knob's own key, which is what the host half, the profile patch and
+	// the field's hover text call it.
+	const searchBoxOf = (tree) => nodes(tree, node => String(node.props?.className).endsWith('-searchBox'))[0]
+	const searchClearOf = (tree) => nodes(tree, node => String(node.props?.className).endsWith('-searchClear'))[0]
+	const searchNoteOf = (tree) => nodes(tree, node => String(node.props?.className).endsWith('-searchNote'))[0]
+	const drawnFields = (tree) => fields(tree).map(node => node.props['data-field'])
+	const sectionIds = (tree) => nodes(tree, node => node.props?.['data-group'] !== undefined).map(node => node.props['data-group'])
+	const drawn = (tree) => `${sectionIds(tree).join(',') || '(none)'} | ${drawnFields(tree).join(',') || '(none)'}`
+	/** One keystroke in the box, the way React hands the form its value. */
+	const typeIn = (value) => {
+		searchBoxOf(tree).props.onChange({ target: { value } })
+		tree = render({ search: true })
+	}
+
+	tree = mount()
+	check('a seat that does not ask for the search draws no box', searchBoxOf(tree) === undefined)
+	locale.set('zh')
+	tree = mount({ search: true })
+	check('the seat that asks for it gets one search field, named and placed',
+		searchBoxOf(tree)?.props.type === 'search' && searchBoxOf(tree)?.props.placeholder === '搜索这些开关…'
+			&& searchBoxOf(tree)?.props['aria-label'] === '搜索设置项' && searchBoxOf(tree)?.props.value === '',
+		`${String(searchBoxOf(tree)?.props.type)} ${String(searchBoxOf(tree)?.props.placeholder)}`)
+	check('the count that goes with it is a live region, in the page before it has anything to say',
+		searchNoteOf(tree)?.props.role === 'status' && searchNoteOf(tree)?.props.children === '',
+		`${String(searchNoteOf(tree)?.props.role)} ${JSON.stringify(searchNoteOf(tree)?.props.children)}`)
+	check('and the form under it is the whole form',
+		drawnFields(tree).length === knobCount && sectionIds(tree).join(',') === model.groups.join(','), drawn(tree))
+	typeIn('vim')
+	check('a query narrows the sections to the knobs it finds',
+		drawn(tree) === 'vim | vimEnabled,vimAutoInsert,vimSequenceMs', drawn(tree))
+	check('and the count says how many that is', searchNoteOf(tree)?.props.children === '匹配 3 个开关', String(searchNoteOf(tree)?.props.children))
+	typeIn('光标 闪烁')
+	check('a second term narrows the answer rather than widening it',
+		drawnFields(tree).join(',') === 'caretEnabled,caretBlinkMs', drawn(tree))
+	typeIn('闪烁 光标')
+	check('and the order the terms are typed in does not matter',
+		drawnFields(tree).join(',') === 'caretEnabled,caretBlinkMs', drawn(tree))
+	typeIn('导入')
+	check('naming a section finds what stands under it', drawn(tree) === 'import | importEnabled,importMaxMessages', drawn(tree))
+	typeIn('caretBlinkMs')
+	check('and the knob\'s own key finds it', drawnFields(tree).join(',') === 'caretBlinkMs', drawn(tree))
+	typeIn('thickness')
+	check('a query is read in the language the form is drawn in, not in the other one',
+		drawnFields(tree).length === 0 && sectionIds(tree).length === 0
+			&& searchNoteOf(tree)?.props.children === '没有匹配的开关，换个词试试。',
+		`${drawn(tree)} / ${String(searchNoteOf(tree)?.props.children)}`)
+	check('a page with nothing to show keeps its Save and its own live line',
+		saveButton(tree) !== undefined && nodes(tree, node => String(node.props?.className).endsWith('-live')).length === 1,
+		drawn(tree))
+	locale.set('en')
+	tree = render({ search: true })
+	check('and the same word finds the knob in the language it belongs to',
+		drawnFields(tree).join(',') === 'caretWidth', drawn(tree))
+	check('the count is the reader\'s language too', searchNoteOf(tree)?.props.children === '1 knob matches', String(searchNoteOf(tree)?.props.children))
+	searchClearOf(tree)?.props.onClick()
+	tree = render({ search: true })
+	check('the clear control empties the box and puts the whole form back',
+		searchBoxOf(tree)?.props.value === '' && drawnFields(tree).length === knobCount && sectionIds(tree).length === model.groups.length,
+		drawn(tree).slice(0, 80))
+	typeIn('vim')
+	let claimed = false
+	searchBoxOf(tree).props.onKeyDown({ key: 'Escape', preventDefault: () => { claimed = true } })
+	tree = render({ search: true })
+	check('Escape empties the box and claims the key from the panel it stands in',
+		claimed && searchBoxOf(tree)?.props.value === '' && drawnFields(tree).length === knobCount, `${String(claimed)} ${drawn(tree).slice(0, 40)}`)
+	let surrendered = false
+	searchBoxOf(tree).props.onKeyDown({ key: 'Escape', preventDefault: () => { surrendered = true } })
+	check('and an empty box leaves Escape to that panel', surrendered === false)
+	tree = mount()
+
 	// The form leaves the shell where it found it: the checks below draw with the
 	// knobs this one moved, and a form that outlived its own edits would be the
 	// page still wearing them.
@@ -1571,45 +1748,65 @@ function checkFooterScope(css) {
 }
 
 /**
- * Assert the running group's light: the header row of a Workspace group with
- * live work inside it wears the lit accent on its leading glyph, with a halo
- * generated under that glyph, and keeps a still version of it for a viewer who
- * asked for reduced motion. It is the running row's own light, one level up,
- * which is what a folded group has left to show.
+ * Assert the group's state mark: the header row of a Workspace group with live
+ * work inside it says so on its leading glyph, in one of two shapes and never
+ * both. Where a breath can run it is the movement — the glyph keeps the ink the
+ * shell gave it and only its opacity moves — and where none can, it is the accent,
+ * held. It is the running row's own light, one level up, which is what a folded
+ * group has left to show.
+ *
+ * The sheet read here is the one the browser receives under the declared defaults,
+ * so the switch is on: the shape in it is the breath's, and the still mark stands
+ * behind the query the platform answers. What the switch does to that arrangement
+ * is read in `checkTuning`, where the switch is the thing being moved.
  * @param css - the stylesheet text the browser receives.
  */
 function checkGroupRunSheet(css) {
 	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
 	const mark = "[class*='_projectRow'][data-purifier-running]"
+	/** The glyphs of a marked row, which every rule in the fragment is scoped by. */
+	const glyphs = `${mark} :is([class*='_folder'], [class*='_chevron'])`
+	/** The accent's own declaration, which is the still mark's whole body. */
+	const accent = 'color: var(--dsw-alias-state-business-primary, #4176e6);'
 	// Everything the fragment contributes stands after its first marked selector,
-	// which is how the gate below is read without depending on the sheet's order.
+	// which is how the gates below are read without depending on the sheet's order.
 	const at = bare.indexOf(mark)
 	const group = at === -1 ? '' : bare.slice(at)
 	check('the group light hangs off the mark the script writes', at !== -1 && group.includes("[class*='_folder']"))
 	check('the mark dresses the row\'s glyph and never the row itself',
 		group.includes(`${mark} :is(`) && group.includes('[data-purifier-running]::') === false, group.slice(0, 72))
-	// The halo is a ::before on the glyph's own slot, and a pseudo stands before
-	// its element's content: the glyph stays crisp with the light behind it.
-	check('the halo is generated under the glyph rather than over it',
-		group.includes('::before') && group.includes('radial-gradient(') && group.includes('filter: blur('))
-	check('the light is the accent the running glow and the orb are drawn in',
-		group.includes('var(--dsw-alias-state-business-primary, #4176e6)') && group.includes('color-mix('))
-	check('the still state is the glow\'s own resting light', group.includes('opacity: 0.22'))
-	check('hover keeps the light, because the chevron replaces the lit folder',
-		group.includes("[class*='_chevron']"))
-	check('the halo borrows the running glow\'s breath rather than retiming it',
-		group.includes('animation: dsh-purifier-breathe') && group.includes('animation: dsh-purifier-group-breathe'))
+	// Hover swaps the folder for the chevron, so the state is drawn on both: a
+	// state that left with the pointer would flicker off under the hand.
+	check('and both glyphs are dressed, because hover swaps one for the other',
+		group.includes(`${glyphs} {`), group.slice(0, 72))
+	// The breath: the glyph's own opacity, on the running glow's own cycle, behind
+	// the one gate a viewer who asked for less motion never opens.
+	check('the breath is drawn on the glow\'s own cycle, behind the motion gate',
+		/@media \(prefers-reduced-motion: no-preference\) \{\s*html \[class\*='_projectRow'\]\[data-purifier-running\] :is\(\[class\*='_folder'\], \[class\*='_chevron'\]\) \{\s*animation: dsh-purifier-group-breathe 4\.6s ease-in-out infinite;/.test(bare),
+		String(/@media \(prefers-reduced-motion: no-preference\)/.test(bare)))
+	// And the rule it runs under names no colour: while the movement is the state,
+	// the ink stays the shell's, which is what makes the two shapes one state said
+	// once rather than a colour and a breath saying it twice.
+	const breathRule = /@media \(prefers-reduced-motion: no-preference\) \{\s*html \[class\*='_projectRow'\][^{]*\{([^}]*)\}/.exec(bare)
+	check('and the rule the breath runs under names no colour of its own',
+		breathRule !== null && /animation:/.test(breathRule[1]) && /color/.test(breathRule[1]) === false,
+		breathRule === null ? 'no rule' : breathRule[1].trim())
 	check('the glyph leans with the breath instead of swinging like a whole row',
 		/@keyframes dsh-purifier-group-breathe\s*\{\s*0%, 100% \{ opacity: 0\.72; \}\s*50% \{ opacity: 1; \}/.test(bare))
-	// What a viewer who asked for reduced motion keeps is the still light: only
-	// the two animations are behind the gate.
-	check('the light is opt-in for motion, the still state is not',
-		group.includes('@media (prefers-reduced-motion: no-preference)')
-		&& group.indexOf('@media') < group.indexOf('animation: dsh-purifier-group-breathe'),
-		String(group.indexOf('@media')))
-	// And the scoping the sheet's own prose promises: `_folder` is a local name three
-	// packages declare, so every rule here that names it has to stand behind the row this
-	// sheet owns. An unscoped one would reach the other two packages' folders.
+	// The still mark, for the viewer the breath does not reach. Under the declared
+	// defaults the switch is on and the only copy in the sheet stands behind the
+	// platform's own query — where the indentation is what tells the two placements
+	// apart, one column of the sheet being the gate's and the other the block's.
+	check('the still mark is the accent the running glow is drawn in, and it stands behind the reduce gate',
+		bare.includes(`  html ${glyphs} {\n    ${accent}\n  }`)
+		&& bare.includes(`html ${glyphs} {\n  ${accent}`) === false,
+		String(bare.includes(`  html ${glyphs} {\n    ${accent}\n  }`)))
+	check('and the accent is named once and nowhere else',
+		group.split('var(--dsw-alias-state-business-primary, #4176e6)').length - 1 === 1,
+		String(group.split('var(--dsw-alias-state-business-primary, #4176e6)').length - 1))
+	// The scoping the sheet's own prose promises: `_folder` is a local name other
+	// packages declare, so every rule here that names it has to stand behind the row
+	// this sheet owns. An unscoped one would reach the other packages' folders.
 	const looseSelectors = [...bare.matchAll(/([^{}]+)\{/g)]
 		.map((match) => match[1].replace(/\s+/g, ' ').trim())
 		.filter((selector) => /_folder|_chevron/.test(selector) && !/_projectRow/.test(selector))
@@ -1975,6 +2172,21 @@ function readModeMarks() {
 }
 
 /**
+ * The package's own mark, as the client carries it: the literal
+ * `src/73-settings-mark.js` stands on, which is what the Settings panel's
+ * navigation draws in this bundle's row.
+ * @returns the drawing's text, or the empty string when the literal is gone.
+ */
+function readSettingsMark() {
+	const source = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
+	const open = 'const SETTINGS_MARK_ICON = `'
+	const at = source.indexOf(open)
+	if (at < 0) return ''
+	const to = source.indexOf('`', at + open.length)
+	return to < 0 ? '' : source.slice(at + open.length, to)
+}
+
+/**
  * Assert the drawings and the table that carries them: every preset the bundle
  * can mark has a file, the client holds that file's own text, the ink it draws
  * at 14px is the ink of that file and nothing else, and the names a mark answers
@@ -2065,6 +2277,133 @@ function checkModeMarkTable() {
 	check('no name belongs to two modes', new Set(every).size === every.length,
 		every.filter((name, at) => every.indexOf(name) !== at).join(', ') || 'all distinct')
 	check('the client carries the pins as it carries its copy', source.includes("names: ['Standard mode', '标准模式'],"), 'standard')
+}
+
+/**
+ * Assert the settings mark against the stubbed DOM and the sheet that dresses it.
+ *
+ * The panel's navigation is the shell's, drawn when a reader opens Settings, so
+ * what a mark can be held to here is what the pass does to the rows it finds:
+ * the row this bundle registered wears the package's own drawing in the box the
+ * shell's gear stood in, the gear itself is stood aside rather than removed, a
+ * row that is not this bundle's is left exactly as the shell drew it, a row
+ * mounted later is marked on the spot rather than on the next quiet moment, and
+ * unmounting puts every row back the way it was.
+ * @param css - the assembled stylesheet, as the browser receives it.
+ * @param runtime - the stubbed window and document.
+ * @param run - the harness's effect runner, which returns the effect's disposer.
+ * @param installed - the effects installed so far.
+ */
+function checkSettingsMark(css, runtime, run, installed) {
+	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+	const ruleFor = (selector) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(bare)?.[1] ?? ''
+	const markRule = ruleFor(`html img.${SETTINGS_CLASS}-mark`)
+	check('the mark takes the box the shell\'s own navigation glyphs stand in',
+		markRule.includes('width: 16px') && markRule.includes('height: 16px') && markRule.includes('flex: 0 0 auto'),
+		markRule.replace(/\s+/g, ' ').trim())
+	const offRule = ruleFor('html svg[data-purifier-settings-glyph-off]')
+	check('the shell\'s glyph is taken out of the row by the sheet rather than removed from it',
+		offRule.includes('display: none'), offRule.replace(/\s+/g, ' ').trim())
+
+	/** One navigation cell, as the panel draws it: the shell's glyph, then the name. */
+	const cell = (said) => {
+		const row = runtime.node('button')
+		row.className = 'Dws9Sa_navCell'
+		const glyph = runtime.node('svg')
+		glyph.className = 'Dws9Sa_navIcon'
+		const label = runtime.node('span')
+		label.className = 'Dws9Sa_navLabel'
+		// A text node rather than a written `textContent`: what the pass reads is
+		// the cell's own text, which a browser computes from the nodes under it.
+		const name = runtime.node('')
+		name.nodeType = 3
+		name.nodeValue = said
+		label.appendChild(name)
+		row.appendChild(glyph)
+		row.appendChild(label)
+		return { row, glyph, label, name }
+	}
+	const ours = cell('净化器')
+	const english = cell('Purifier')
+	const other = cell('通用')
+	const served = [ours.row, other.row]
+	runtime.serve("[class*='_navCell']", served)
+
+	const effect = installed.find(entry => entry.label === 'purifier: settings mark')
+	check('the settings mark installs as an effect', effect !== undefined, installed.map(entry => entry.label).join(', '))
+	if (effect === undefined) return
+	// The stub publishes MutationObserver only where a check needs it, the way
+	// the copy and mode-mark checks do: the pass installs its watcher on this
+	// switch, because a panel mounted later is a panel it has to find.
+	globalThis.MutationObserver = runtime.mutationObserver
+	const dispose = run(effect)
+	const watcher = runtime.observers.find(observer => observer.targets.length > 0)
+	check('the mark watches the document for a panel mounted later', watcher !== undefined)
+	if (watcher === undefined) return
+	const drawn = (row) => row.children.find(child => String(child.tagName).toLowerCase() === 'img' && typeof child.hasAttribute === 'function' && child.hasAttribute('data-purifier-settings-mark')) ?? null
+	/** What an img is actually showing: the drawing inside its data URL. */
+	const drawing = (row) => decodeURIComponent(String(drawn(row)?.src ?? '').replace('data:image/svg+xml;charset=utf-8,', ''))
+	const icon = fs.readFileSync(path.join(here, 'icon.svg'), 'utf8').trimEnd()
+
+	check('the row this bundle registered wears the package\'s own mark',
+		drawing(ours.row) === icon && drawn(ours.row)?.className === `${SETTINGS_CLASS}-mark`,
+		`${drawing(ours.row).length} byte(s) as ${String(drawn(ours.row)?.className)}`)
+	check('the mark stands in front of the name, in the slot the shell\'s glyph had',
+		ours.row.children[0] === drawn(ours.row) && ours.row.children[2] === ours.label, ours.row.children.map(child => child.tagName).join(','))
+	check('the shell\'s own glyph is stood aside, not taken out of the tree',
+		ours.glyph.hasAttribute('data-purifier-settings-glyph-off') && ours.row.children.includes(ours.glyph),
+		String(ours.glyph.getAttribute('data-purifier-settings-glyph-off')))
+	check('the mark is not read aloud, and the label still says what the row is',
+		drawn(ours.row)?.getAttribute('aria-hidden') === 'true' && ours.row.textContent.includes('净化器'),
+		`${String(drawn(ours.row)?.getAttribute('aria-hidden'))} / ${ours.row.textContent}`)
+	check('a row that is not this bundle\'s is left exactly as the shell drew it',
+		drawn(other.row) === null && other.row.children.length === 2 && other.glyph.hasAttribute('data-purifier-settings-glyph-off') === false,
+		other.row.children.map(child => child.tagName).join(','))
+
+	// The other reading: the panel re-renders the same row's label in place when
+	// the shell's language moves, and a mark that answered only to the language it
+	// was drawn in would fall off the row it belongs to.
+	ours.name.nodeValue = 'Purifier'
+	watcher.emit()
+	runtime.advance(200)
+	check('the row is still this bundle\'s in the other reading, and keeps the one mark',
+		drawing(ours.row) === icon && ours.row.children.filter(child => child.tagName.toLowerCase() === 'img').length === 1,
+		`${drawing(ours.row).length} byte(s), ${ours.row.children.length} child(ren)`)
+
+	// A panel opened after the pass: the cell arrives in a commit of its own, and
+	// a row that wore the shell's gear until the next quiet moment would be a
+	// flash on every open. The record is handed to the watcher the way a browser
+	// hands one over, and nothing is advanced before the reading.
+	const late = cell('净化器')
+	late.row.matches = (selector) => String(selector).includes('_navCell')
+	served.push(late.row)
+	watcher.callback([{ addedNodes: [late.row] }])
+	check('a row that arrives in a commit of its own is marked on the spot, not on a timer',
+		drawing(late.row) === icon && late.glyph.hasAttribute('data-purifier-settings-glyph-off'),
+		`${drawing(late.row).length} byte(s)`)
+
+	// A cell the panel has put another section's name in — the row reused, or this
+	// bundle's registration gone — takes the mark back out and gets its glyph back.
+	late.name.nodeValue = '归档'
+	watcher.emit()
+	runtime.advance(200)
+	check('a row that stops being this bundle\'s gives the shell its glyph back',
+		drawn(late.row) === null && late.glyph.hasAttribute('data-purifier-settings-glyph-off') === false,
+		`mark ${String(drawn(late.row) !== null)}, glyph still aside: ${String(late.glyph.hasAttribute('data-purifier-settings-glyph-off'))}`)
+	late.name.nodeValue = '净化器'
+	watcher.emit()
+	runtime.advance(200)
+
+	dispose?.()
+	check('unmounting takes the mark back out of every row',
+		[ours.row, late.row].every(row => drawn(row) === null) && drawn(other.row) === null,
+		[ours.row, late.row].map(row => String(drawn(row) !== null)).join(', '))
+	check('and gives the shell\'s own glyphs their boxes back',
+		ours.glyph.hasAttribute('data-purifier-settings-glyph-off') === false
+			&& late.glyph.hasAttribute('data-purifier-settings-glyph-off') === false,
+		`${String(ours.glyph.getAttribute('data-purifier-settings-glyph-off'))} / ${String(late.glyph.getAttribute('data-purifier-settings-glyph-off'))}`)
+	check('unmounting drops the mark\'s own watcher', watcher.targets.length === 0, String(watcher.targets.length))
+	delete globalThis.MutationObserver
 }
 
 /**
@@ -2313,17 +2652,29 @@ function checkTuning(tag, runtime, projected, subscribers) {
 	// rather than being applied behind it: a halo is drawn by the one declaration
 	// that decides whether a pseudo-element exists at all, and a breath is the
 	// iteration count its rule is given. The counts are pinned because the sheet
-	// draws two halos and three breaths that outlive a halo — the rail's lit tile,
-	// the group's lit glyph and the core board's run dot, all of which are state
-	// and none of which goes dark — and one more of either would be a light this
-	// switch no longer reaches.
+	// draws one halo and three breaths that outlive a halo — the rail's lit tile,
+	// the group's glyph and the core board's run dot, all of which are state and
+	// none of which goes dark — and one more of either would be a light this switch
+	// no longer reaches.
+	//
+	// The group's glyph is the one place where the switch moves a shape rather than
+	// an animation: it takes the breath and hands the glyph the accent, held, which
+	// is what a folded group has left to say it is running. So the same two readings
+	// are taken here of the still rule's placement — at the top level of the sheet
+	// when the switch is off, and behind the platform's query when it is on, one
+	// column of the sheet being the gate's and the other the block's.
 	const count = (text, needle) => text.split(needle).length - 1
+	const glyphs = "html [class*='_projectRow'][data-purifier-running] :is([class*='_folder'], [class*='_chevron'])"
+	const accent = 'color: var(--dsw-alias-state-business-primary, #4176e6);'
 	projected.value = { glowEnabled: 0 }
 	for (const listener of subscribers) listener()
 	const dark = runtime.document.head.children[0]?.textContent ?? ''
-	check('the switch stands both halos down and stops every breath',
-		count(dark, 'content: none;') === 2 && count(dark, 'ease-in-out 0;') === 3,
+	check('the switch stands the halo down and stops every breath',
+		count(dark, 'content: none;') === 1 && count(dark, 'ease-in-out 0;') === 3,
 		`${count(dark, 'content: none;')} halo(s), ${count(dark, 'ease-in-out 0;')} stopped breath(s)`)
+	check('and the group\'s glyph takes the accent in the breath\'s place, held',
+		dark.includes(`${glyphs} {\n  ${accent}\n}`) && dark.includes(`  ${glyphs} {\n    ${accent}\n  }`) === false,
+		String(dark.includes(accent)))
 	check('and the lights that are also state keep the sheet they had',
 		/dsh-purifier-rail-tile\[data-purifier-running\]::after \{[\s\S]*?content: '';[\s\S]*?opacity: 0\.28;/.test(dark),
 		String(/dsh-purifier-rail-tile\[data-purifier-running\]::after/.test(dark)))
@@ -2333,6 +2684,9 @@ function checkTuning(tag, runtime, projected, subscribers) {
 	check('the lights come back when the switch does',
 		count(relit, 'content: none;') === 0 && !relit.includes('ease-in-out 0;') && relit.includes('ease-in-out infinite;'),
 		`${count(relit, 'content: none;')} dark halo(s), ${count(relit, 'ease-in-out 0;')} stopped breath(s)`)
+	check('and the still mark goes back behind the platform\'s own query',
+		relit.includes(`  ${glyphs} {\n    ${accent}\n  }`) && relit.includes(`${glyphs} {\n  ${accent}\n}`) === false,
+		String(relit.includes(accent)))
 }
 
 /**
@@ -2964,6 +3318,12 @@ function checkComposerButton(css) {
 	// read back in `checkCommandSheet`.
 	const read = readRules(css).filter(rule => rule.text.includes(`[class*='_primary']`) && !rule.text.includes('data-dsh-purifier-cmd'))
 	const rules = read.filter(rule => !rule.wrapped).map(rule => rule.text)
+	// The run edge stands both discs down, so this check reads the rules that
+	// *dress* them: the flow sheet's own two rules hide the ink and take the
+	// pointer away, and they are its own check's (`checkFlowSheet`). They are told
+	// apart by the property that is the whole of them.
+	const hides = rules.filter(rule => !rule.slice(0, rule.indexOf('{')).includes('> svg') && rule.includes('visibility: hidden'))
+	const dresses = rules.filter(rule => !hides.includes(rule))
 	// The two states are told apart by the shipped stop glyph the button holds.
 	// The send's own mark rule names that glyph too — in a :not(), where it says
 	// which state the rule is for — so a state rule is one that matches on the
@@ -2971,13 +3331,16 @@ function checkComposerButton(css) {
 	// which narrows nothing and outranks the ring's own rules; that duplication
 	// is what the checks below hold in place.
 	const matches = (rule) => rule.includes(':has(> svg > rect)') && !rule.includes(':not(:has(> svg > rect))')
-	const send = rules.filter(rule => !matches(rule)).join('\n')
-	const stop = rules.filter(matches).join('\n')
-	check('the stylesheet reaches the composer button', rules.length === 9, `${rules.length} rule(s)`)
+	const send = dresses.filter(rule => !matches(rule)).join('\n')
+	const stop = dresses.filter(matches).join('\n')
+	check('the stylesheet reaches the composer button', dresses.length === 9, `${dresses.length} rule(s)`)
+	check('the run edge stands both discs down, in the card and in the trailing group',
+		hides.length === 2 && hides.every(rule => rule.includes('[data-composer-card]') && rule.includes(`[class*='_primary']`)),
+		`${hides.length} rule(s)`)
 	// Two steps, and both are needed: "primary" is declared by five packages, and
 	// the composer card holds slots registered by others still.
 	check('every rule on the button is scoped to the card', rules.every(rule => rule.includes('[data-composer-card]')))
-	check('every rule on the button is scoped to the controls row', rules.every(rule => rule.includes(`[class*='_standardControls'] ~`)))
+	check('every rule on the button is scoped to the controls row', dresses.every(rule => rule.includes(`[class*='_standardControls'] ~`)))
 	check('the button leaves the row\'s flow for the card\'s own corner',
 		send.includes('position: absolute') && send.includes('inset: auto 8px 6px auto'), send.replace(/\s+/g, ' ').slice(0, 120))
 	check('the button takes the size the row\'s other controls take',
@@ -3001,7 +3364,7 @@ function checkComposerButton(css) {
 	// alpha, so the ink still comes from the theme.
 	check('the shipped arrow is hidden, not restyled',
 		send.includes(`:not(:has(> svg > rect)) > svg`) && send.includes('display: none'))
-	const mark = rules.find(rule => rule.includes('--dsh-purifier-send-mark')) ?? ''
+	const mark = dresses.find(rule => rule.includes('--dsh-purifier-send-mark')) ?? ''
 	check('the mark is drawn as a mask, so it takes the theme\'s ink',
 		mark.includes('--dsh-purifier-send-mark: url("data:image/svg+xml,') && mark.includes('stroke-width='),
 		mark.replace(/\s+/g, ' ').slice(0, 90))
@@ -3011,18 +3374,18 @@ function checkComposerButton(css) {
 	// Nothing about the button is drawn as a control: no ring, no surface under
 	// the pointer, no change of size. What the states change is the ink, and the
 	// stop is the one state allowed a disc.
-	const base = rules[0] ?? ''
+	const base = dresses[0] ?? ''
 	check('the button carries no ring and no surface of its own',
 		base.includes('background: transparent') && send.includes('box-shadow:') === false,
 		base.replace(/\s+/g, ' ').slice(0, 90))
-	const hover = rules.find(rule => rule.includes(':hover') && !rule.includes(':has(')) ?? ''
+	const hover = dresses.find(rule => rule.includes(':hover') && !rule.includes(':has(')) ?? ''
 	check('the pointer is answered with ink, not with a shape',
 		hover.includes('background: transparent') && hover.includes('color: var(--dsw-alias-label-primary'),
 		hover.replace(/\s+/g, ' ').slice(0, 100))
 	// One width, one height, and both only in the rule that places the button:
 	// a state that resized it would be a control changing shape under the
 	// pointer, which is the button this stopped being.
-	const boxed = rules.filter(rule => !rule.includes('::before')).join('\n')
+	const boxed = dresses.filter(rule => !rule.includes('::before')).join('\n')
 	check('and no state resizes the button',
 		[...boxed.matchAll(/width: 28px/g)].length === 1 && [...boxed.matchAll(/height: 28px/g)].length === 1,
 		`${[...boxed.matchAll(/width: /g)].length} width declaration(s) outside the mark`)
@@ -3038,18 +3401,133 @@ function checkComposerButton(css) {
 	check('the stop button hovers on the ghost pair\'s own step', stop.includes('var(--dsw-alias-button-ghost-active-hover'))
 	check('the shipped stop glyph is hidden, not restyled', stop.includes('> svg') && stop.includes('display: none'))
 	check('the stop glyph is redrawn as a square in the glyph colour', stop.includes('width: 9px') && stop.includes('height: 9px') && stop.includes('border-radius: 2.5px') && stop.includes('background: currentColor'))
-	check('the composer button borrows the shell\'s tokens', rules.every(rule => !/(background|color|box-shadow):\s*(#|rgb|rgba)/.test(rule)))
+	check('the composer button borrows the shell\'s tokens', dresses.every(rule => !/(background|color|box-shadow):\s*(#|rgb|rgba)/.test(rule)))
 	check('no rule names the info fill it replaces', css.includes('--dsw-alias-button-info-fill') === false)
 }
 
 /**
- * Assert the command line's dress: the attribute the script writes on the card,
- * the code face the line is read in, the hint that stands after the caret, the
- * console's own material, and the corner control's redrawn mark. What no rule
- * can say — that the console lands above the card rather than over it, and that
- * the hint lands on the caret's own line — is measured in `verify.browser.mjs`.
+ * Assert the run edge: the composer card's own right-hand margin as the card's
+ * action control while a turn is out, and nothing while one is not. The sheet
+ * hangs it the card's full height against the rounded trailing edge, fuses it to
+ * that edge by taking the card's own inset, draws its two glyphs — the stop, and
+ * the arrow a draft typed during the run is queued with — and stands the shell's
+ * own discs down by ink rather than by layout while it is up, because the strip
+ * presses them. The checks below hold both what the strip is and what it
+ * must not disturb.
  * @param css - the stylesheet text the browser receives.
  */
+function checkFlowSheet(css) {
+	const rules = readRules(css).filter(rule => rule.text.includes('.dsh-purifier-flow')).map(rule => rule.text)
+	check('the stylesheet dresses the run edge', rules.length >= 10, `${rules.length} rule(s)`)
+	// The strip is a child of the composer card — the shell's own overlay anchor —
+	// so every rule that draws it is scoped to that card.
+	check('every rule on the run edge is scoped to the card',
+		rules.every(rule => rule.includes('[data-composer-card]')), `${rules.length} rule(s)`)
+	// It is the card's own margin rather than an item of the controls row: pinned to
+	// the trailing edge, the card's full height, and out of the card's flow.
+	const strip = rules.find(rule => /\]\s*\.dsh-purifier-flow\s*\{/.test(rule)) ?? ''
+	// The anchor the strip is rendered in is zero-height, and the strip is not its
+	// child — the shell wraps every entry in a slot wrapper — so the anchor is named
+	// by what it holds rather than marked by a script reaching for "the parent".
+	check('the anchor the strip is rendered in is stood down by name, through what it holds',
+		/\[data-composer-card\] \[class\*='_overlayAnchor'\]:has\(\.dsh-purifier-flow\)\s*\{\s*display: contents;\s*\}/.test(css)
+		&& css.includes('dsh-purifier-flow-host') === false)
+	check('the strip is hung on the card\'s own trailing edge',
+		strip.includes('position: absolute') && strip.includes('inset: 0 0 0 auto'),
+		strip.replace(/\s+/g, ' ').slice(0, 110))
+	check('the strip spans the card rather than sitting in the row',
+		strip.includes('width: 34px') && strip.includes('flex-direction: column') && strip.includes('cursor: pointer'))
+	// The card's own radius on the trailing side only: the strip's outer edge is the
+	// card's outer edge, so its corners are the card's arcs rather than two more.
+	check('the strip takes the card\'s own radius on the edge it shares',
+		/border-radius:\s*0 var\(--dsw-radius-xl\) var\(--dsw-radius-xl\) 0/.test(strip),
+		(strip.match(/border-radius:[^;]*/) ?? ['none'])[0])
+	// The material is the card's, not the accent's: the fill is mixed from the label
+	// ink over the card's own surface, so the strip reads as that card's margin.
+	check('the strip borrows the card\'s material rather than the accent',
+		strip.includes('color-mix(') && !/background:\s*var\(--dsw-alias-state-business-primary/.test(strip),
+		(strip.match(/background:[^;]*/) ?? ['none'])[0])
+	// The card parts for the strip while it is up, and is left exactly the shell's
+	// own when it is not: the ':has()' is what makes that a fact about the DOM
+	// rather than about the render.
+	check('the card parts for the strip only while the strip is drawn',
+		/\[data-composer-card\]:has\(\.dsh-purifier-flow\)\s*\{[^}]*padding-right: 34px/.test(css))
+	check('and the controls row stands against it rather than short of it',
+		/\[data-composer-card\]:has\(\.dsh-purifier-flow\)\s*\[class\*='_row'\]\s*\{[^}]*padding-right: 8px/.test(css))
+	// The pointer's answer, which is the whole of what says "this is the button":
+	// the ground steps, on the same box rather than on a new shape.
+	check('the pointer is answered on the strip itself',
+		/\.dsh-purifier-flow:hover\s*\{/.test(css) && /\.dsh-purifier-flow:active\s*\{/.test(css))
+	// The edge is drawn only while a turn is out, so it has no idle state to dress:
+	// a rule for one would be the idle edge coming back.
+	check('the sheet dresses no idle edge',
+		rules.every(rule => !rule.includes('aria-disabled') && !rule.includes('data-running')),
+		rules.filter(rule => rule.includes('aria-disabled') || rule.includes('data-running')).map(rule => rule.slice(0, rule.indexOf('{')).trim()).join(' | '))
+	check('the strip keeps the shell\'s own focus ring',
+		/\.dsh-purifier-flow:focus-visible\s*\{/.test(css))
+	// The light runs down the edge, on keyframes of its own: the running glow's sweep
+	// travels a gradient across a row, and a shape this tall needs its own direction.
+	const light = rules.filter(rule => rule.includes('-light')).join('\n')
+	check('the light is the accent the running glow is drawn in',
+		light.includes('var(--dsw-alias-state-business-primary, #4176e6)') && light.includes('background-image: linear-gradient('))
+	check('the light travels down the edge on the knob\'s clock',
+		/animation:\s*dsh-purifier-flow-edge\s+2\.4s/.test(light), (light.match(/animation:[^;]*/) ?? ['none'])[0])
+	check('and the travel is the vertical one, not the row glow\'s',
+		/@keyframes dsh-purifier-flow-edge\s*\{\s*from \{ background-position: 50% 0%; \}\s*to \{ background-position: 50% 100%; \}/.test(css.replace(/\s+/g, ' ').replace(/\} /g, '}\n')))
+	check('the travel is offered only where motion is welcome',
+		/@media \(prefers-reduced-motion: no-preference\)[\s\S]{0,400}dsh-purifier-flow-edge/.test(css))
+	// The glyph that says what the press does — the arrow that sends, or the square
+	// that stops. It is in the strip and is not a control of its own.
+	const stop = rules.filter(rule => rule.includes('-stop')).join('\n')
+	// The strip itself declares the mark the arrow paints, so the arrow's own rule is
+	// told apart by its selector rather than by a mention.
+	const send = rules.filter(rule => rule.slice(0, rule.indexOf('{')).includes('-send')).join('\n')
+	check('the arrow that sends is the composer\'s own mark, painted in currentColor',
+		/--dsh-purifier-flow-send-mark:\s*url/.test(send) === false
+		&& send.includes('mask: var(--dsh-purifier-flow-send-mark)')
+		&& send.includes('background: currentColor')
+		&& strip.includes('--dsh-purifier-flow-send-mark: url("data:image/svg+xml,'),
+		send.replace(/\s+/g, ' ').slice(0, 120))
+	check('and it is printed at the edge\'s scale rather than the disc\'s',
+		send.includes('width: 18px') && send.includes('height: 18px'))
+	// No clock: the light says the turn is still going, and nothing on the edge is
+	// text to stop and read. A rule that set a duration down the strip would be the
+	// clock coming back.
+	check('the edge carries no clock',
+		rules.every(rule => !rule.includes('-text') && !rule.includes('writing-mode')),
+		rules.filter(rule => rule.includes('-text') || rule.includes('writing-mode')).map(rule => rule.slice(0, rule.indexOf('{')).trim()).join(' | '))
+	check('the square that says "stop" is the accent, drawn rather than shipped',
+		stop.includes('border-radius: 3px') && stop.includes('var(--dsw-alias-state-business-primary, #4176e6)'))
+	// The shell's own disc, stood down. Hidden by ink rather than removed: the 28px
+	// box the composer sheet seats in the card's corner is left where it stands, so
+	// the two sheets never disagree about a button that is not drawn.
+	const hidden = readRules(css)
+		.filter(rule => rule.text.includes(`[class*='_primary']`))
+		.map(rule => rule.text)
+		.filter(rule => !rule.slice(0, rule.indexOf('{')).includes('> svg') && /visibility:\s*hidden/.test(rule.slice(rule.indexOf('{'))))
+	check('the shell\'s own disc is hidden rather than unmounted',
+		hidden.length === 2 && hidden.every(rule => rule.includes('[data-composer-card]')),
+		`${hidden.length} rule(s)`)
+	check('and the hidden disc is given no pointer to answer',
+		hidden.every(rule => rule.includes('pointer-events: none')))
+	// The strip is drawn on every composer that has a Session, but not on one that
+	// has none, and not at all with the switch off: hiding the shell's disc for as
+	// long as this sheet is loaded would leave those cards with no way to send. Both
+	// rules are therefore gated on the strip, which is what ':has()' is for.
+	check('and the disc is stood down only while the strip is there to replace it',
+		hidden.every(rule => rule.includes(':has(.dsh-purifier-flow)')),
+		hidden.map(rule => rule.slice(0, rule.indexOf('{')).trim()).join(' | ').slice(0, 120))
+	// The line of blue text after the transcript. Its time is the strip's now, and
+	// what it keeps is the shell's own live-region contract — and it comes back with
+	// the shell's discs when the strip is switched off, so it is gated the same way.
+	check('the running line after the transcript is hidden while the strip is up, not dropped',
+		/html:has\(\[data-composer-card\] \.dsh-purifier-flow\) \[data-chat-running\]\s*\{[^}]*display: none/.test(css))
+	check('and no rule hides it for as long as the sheet is loaded',
+		/(^|\n)html \[data-chat-running\]\s*\{/.test(css) === false)
+	check('the run edge borrows the shell\'s tokens',
+		rules.every(rule => !/(background|background-image|color|box-shadow):\s*(#|rgb|rgba)/.test(rule)))
+}
+
 function checkCommandSheet(css) {
 	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
 	const hint = /\.dsh-purifier-cmd-hint\s*\{([^}]*)\}/.exec(bare)?.[1] ?? ''
@@ -3116,7 +3594,7 @@ function checkCaret(css, effect, runtime, run) {
 	const knobs = readClientKnobs()
 	// One rule, all three fields, and only behind the attribute the script writes:
 	// a caret that cannot be placed is the browser's rather than none at all.
-	const down = /html \[data-composer-input\]\[data-purifier-caret='on'\],\s*html \.dsh-purifier-config-input\[data-purifier-caret='on'\],\s*html \.dsh-purifier-wordmark-editing\[data-purifier-caret='on'\]\s*\{([^}]*)\}/.exec(bare)?.[1] ?? ''
+	const down = /html \[data-composer-input\]\[data-purifier-caret='on'\],\s*html \.dsh-purifier-config-input\[data-purifier-caret='on'\],\s*html \.dsh-purifier-config-searchBox\[data-purifier-caret='on'\],\s*html \.dsh-purifier-wordmark-editing\[data-purifier-caret='on'\]\s*\{([^}]*)\}/.exec(bare)?.[1] ?? ''
 	check('the field\'s own caret stands down behind the script\'s attribute', down.includes('caret-color: transparent'), down.replace(/\s+/g, ' '))
 	check('the caret is decoration over the field',
 		/\.dsh-purifier-caret\s*\{([^}]*)\}/.exec(bare)?.[1].includes('pointer-events: none') === true)
@@ -3425,18 +3903,30 @@ function checkBot(runtime, BrandBot, projected, subscribers) {
 }
 
 /**
- * Assert the logo, which is not this package's own drawing.
+ * Assert the package mark, which is this package's own drawing.
  *
- * It is purifier's — the project this bundle is named after, and the one the orb
- * loader's particle model is borrowed from. That checkout keeps two files under
- * `assets/`: a square mark, which its own site serves as the favicon, and the
- * lockup its README opens with. This package copies the first to `icon.svg`,
- * which the manifest names and the shell's plugin inventory draws at 30px in a
- * 40px tile, and the second to `docs/logo.svg`, which the README opens with.
+ * The project this bundle is named after — and whose particle model the orb
+ * loader borrows — keeps a mark of its own under `assets/`: a two-shell core
+ * clamped around a mint crystal, which its own site serves as the favicon. This
+ * package shipped a byte-for-byte copy of it as `icon.svg`, the file the
+ * manifest names and the shell's plugin inventory draws at 30px in a 40px tile.
  *
- * A copy is a fork, and a silent one keeps shipping the old mark. So both are
- * held against that checkout when it is reachable, the way the parser check is,
- * and the run says so when it is not; `--sync-logo` copies them again.
+ * That copy is now a **redraw**. The old mark was two heavy shells around a
+ * small crystal: at 30px the shells dominated and the charge between them read
+ * as a dark speck, and two shells is a shape about *containment* — the opposite
+ * of what a purifier does. The mark here is one vertical channel broken around
+ * a single mint rhombus, which is the charge and the line the purified air
+ * travels in the same stroke.
+ *
+ * A redraw is what the provenance check has to be told about, so it changed
+ * with the drawing. What replaced the byte comparison is the drawing's own
+ * contract: it stands on the family tile that all seven preset marks share, it
+ * is one channel broken around one charge, and it says in its `<desc>` what it
+ * reads as. The upstream checkout is still read when it is reachable, but only
+ * to *report* the divergence rather than to fail on it — and the two files here
+ * are held to each other, because a mark and its lockup drifting apart is the
+ * one thing this package can still get wrong on its own. `--sync-logo` is gone
+ * with the copies: there is nothing left to re-copy.
  * @param source - the purifier checkout's `assets/` directory.
  */
 function checkLogoAssets(source) {
@@ -3460,29 +3950,68 @@ function checkLogoAssets(source) {
 		fs.existsSync(iconAt) ? `${fs.statSync(iconAt).size} bytes of ${256 * 1024}` : 'missing')
 	check('the README shows a logo file too', fs.existsSync(at('docs/logo.svg')))
 
-	// The provenance, when the checkout is here. `--sync-logo` copies instead.
-	const pairs = [['assets/icon.svg', 'icon.svg'], ['assets/logo.svg', 'docs/logo.svg']]
-	if (process.argv.includes('--sync-logo')) {
-		if (!fs.existsSync(source)) {
-			check('the purifier checkout is reachable to copy from', false, source)
-			return
-		}
-		for (const [from, to] of pairs) {
-			fs.copyFileSync(path.join(source, path.basename(from)), at(to))
-			check(`${to} copied from purifier's ${path.basename(from)}`, true, source)
-		}
-		return
-	}
+	// The drawing's own contract. The tile is the one all seven preset marks
+	// stand on, so the package mark sits in that family rather than beside it;
+	// the channel is two bars on one x, the charge is a rhombus between them, and
+	// the seam is the gap the rhombus is given. Those four are what the mark *is*,
+	// and a redraw that loses one of them is a different drawing, not a new one.
+	const mark = fs.readFileSync(iconAt, 'utf8')
+	const TILE = '<rect width="256" height="256" rx="56" fill="#111516"/>'
+	/** The bars and the rhombus, in the order the file draws them. */
+	const bars = [...mark.matchAll(/<path d="M(\d+) (\d+)h(\d+)v(\d+)h-\3z" fill="#(?:F1F5F2|C8D0CD)"\/>/g)]
+		.map(([, x, y, w, h]) => ({ x: Number(x), y: Number(y), w: Number(w), h: Number(h) }))
+	const charge = /<path d="m128 82 32 46-32 46-32-46Z" fill="#5EEAA0"\/>/.test(mark)
+	check('the package mark stands on the family tile', mark.includes(TILE), TILE)
+	check('the package mark is one channel: two bars of one width on one x',
+		bars.length === 2 && bars[0].w === bars[1].w && bars[0].x === bars[1].x && bars[0].w >= 10,
+		bars.map(bar => `${bar.w}px at x${bar.x}`).join(' / ') || 'no channel')
+	check('the channel is broken around the charge rather than run through it',
+		bars.length === 2 && bars[1].y > bars[0].y + bars[0].h && bars[0].y + bars[0].h < 128 && bars[1].y > 128,
+		bars.length === 2 ? `gap ${bars[0].y + bars[0].h}–${bars[1].y}` : 'no channel')
+	check('the charge is a mint rhombus centred in that gap',
+		charge && bars.length === 2 && bars[0].x + bars[0].w / 2 === 128,
+		charge ? 'the rhombus, on the channel' : 'no rhombus')
+	check('the package mark says what it reads as',
+		/<title id="title">Purifier icon<\/title>/.test(mark) && /<desc id="desc">[^<]{20,}<\/desc>/.test(mark),
+		String(/<desc id="desc">([^<]*)<\/desc>/.exec(mark)?.[1]))
+	// And the one other home the drawing has: the literal the browser half draws
+	// in this bundle's row of the Settings navigation. It is written from this
+	// file by `mark-table.mjs`, so a redraw reaches the row with the file and a
+	// hand edit here is a red check rather than a second drawing.
+	const carried = readSettingsMark()
+	check('the browser half carries the package mark, whole',
+		carried !== '' && carried === mark.trimEnd(),
+		`${carried.length} vs ${mark.trimEnd().length} byte(s)`)
+
+	// The lockup, held to the same channel and charge at its own scale: the two
+	// files are one drawing at two sizes, and nothing else in this package would
+	// notice them drifting apart.
+	const lockup = fs.readFileSync(at('docs/logo.svg'), 'utf8')
+	const lockBars = [...lockup.matchAll(/<path d="M(\d+) (\d+)h(\d+)v(\d+)h-\3z" fill="#(?:F1F5F2|C8D0CD)"\/>/g)].map(([, , , w]) => Number(w))
+	const lockCharge = /<path d="m64 44 20 26-20 26-20-26Z" fill="#5EEAA0"\/>/.test(lockup)
+	const lockTile = /<rect width="400" height="128" rx="16" fill="#111516"\/>/.test(lockup)
+	// The channel narrows with the lockup — the mark there is drawn around a
+	// quarter of the height rather than the square's full 256 — but the *shape*
+	// is the same drawing, so the proportions are what is held, not the numbers.
+	check('the lockup is the same channel and charge as the mark',
+		lockTile && lockBars.length === 2 && lockBars[0] === lockBars[1] && lockCharge,
+		lockBars.join(' / ') || 'no channel')
+	check('the lockup names the same drawing',
+		String(/<desc id="desc">([^<]*)<\/desc>/.exec(lockup)?.[1]) === String(/<desc id="desc">([^<]*)<\/desc>/.exec(mark)?.[1]),
+		String(/<desc id="desc">([^<]*)<\/desc>/.exec(lockup)?.[1]))
+
+	// The upstream checkout, read only to say so. Its mark is the two-shell core
+	// this one replaced; if that project redraws again, this line is where the
+	// reader finds out — and the decision to follow it is a redraw here, not a
+	// copy, so there is no `--sync-logo` to reach for.
 	if (!fs.existsSync(source)) {
-		lines.push(`skip  the logo is purifier's own drawing — no checkout at ${source}`)
+		lines.push(`skip  the package mark is this package's own redraw — no checkout at ${source}`)
 		return
 	}
-	for (const [from, to] of pairs) {
-		const upstream = fs.readFileSync(path.join(source, path.basename(from)))
-		const copy = fs.existsSync(at(to)) ? fs.readFileSync(at(to)) : Buffer.alloc(0)
-		check(`${to} is purifier's ${path.basename(from)}, unedited`, copy.equals(upstream),
-			copy.equals(upstream) ? `${upstream.length} bytes` : 'the copy has drifted — rerun with --sync-logo')
-	}
+	const upstream = fs.readFileSync(path.join(source, 'icon.svg'))
+	check('the package mark is this package\'s own redraw, not a copy of the checkout\'s',
+		!fs.readFileSync(iconAt).equals(upstream),
+		`the checkout's mark is ${upstream.length} bytes; this one is ${fs.statSync(iconAt).size}`)
 }
 
 /**
@@ -4263,6 +4792,119 @@ function checkVim(runtime, install, ctx, settings, seat) {
 	check('l goes into the stop', cursor?.style.transform === 'translate(60px, 420px)', String(cursor?.style.transform))
 	runtime.key('KeyH')
 	check('h comes back out', cursor?.style.transform === 'translate(40px, 400px)', String(cursor?.style.transform))
+
+	// And the walk never presses. `l` on a control with nothing inside it used to
+	// do what `enter` does, which made a movement key a button: the level ends
+	// there, the line says so, and the click stays the one `enter` makes.
+	runtime.key('KeyL')
+	const atLeaf = runtime.key('KeyL')
+	check('l on a stop with nothing inside it says where the level ends',
+		atLeaf.defaultPrevented === true && inner.clicks === 0
+			&& String(detail?.textContent).includes('nothing to go into'),
+		`${inner.clicks} click(s) / ${String(detail?.textContent)}`)
+	check('and it leaves the cursor on the stop it could not go into',
+		cursor?.style.transform === 'translate(60px, 420px)', String(cursor?.style.transform))
+	runtime.key('Enter')
+	check('the press is enter\'s: it clicks the control under the cursor',
+		inner.clicks === 1, String(inner.clicks))
+	runtime.key('KeyH')
+	check('and the walk comes back out with the level where it was',
+		cursor?.style.transform === 'translate(40px, 400px)', String(cursor?.style.transform))
+
+	// An input method composing owns the keyboard. The keystrokes that build a
+	// candidate arrive as ordinary keydowns, so the layer reads the event's own
+	// answer — and a prefix already open must not be spent on one either.
+	runtime.key('KeyG')
+	const composing = runtime.key('KeyJ', { isComposing: true })
+	check('a composing key is left to the input method, prefix and all',
+		composing.defaultPrevented === false && cursor?.style.transform === 'translate(40px, 400px)',
+		`${composing.defaultPrevented} / ${cursor?.style.transform}`)
+
+	// Escape belongs to the shell — the two presses that stop a running turn —
+	// so a prefix waiting for its second key hands it back rather than eating it.
+	const escapePending = runtime.key('Escape')
+	check('a pending prefix does not swallow Escape',
+		escapePending.defaultPrevented === false && modeChip?.textContent === 'NORMAL',
+		`${escapePending.defaultPrevented} / ${modeChip?.textContent}`)
+
+	// A modal on top takes the keyboard: the layer stands down, and keeps only
+	// the command line, which is how the menu is dismissed. The layer reads the
+	// modal off the DOM at every level read — this page installs no observer for
+	// it — so `r` is what puts the served menu in front of the next key.
+	const menu = stop(200, 200, 1, 'A menu')
+	menu.setAttribute('role', 'menu')
+	runtime.serve('[role="dialog"][aria-modal="true"], [role="menu"]', [menu])
+	runtime.key('KeyR')
+	const behindModal = runtime.key('KeyJ')
+	check('a modal on top takes the keys the layer would spend behind it',
+		behindModal.defaultPrevented === false && cursor?.style.transform === 'translate(40px, 400px)',
+		`${behindModal.defaultPrevented} / ${cursor?.style.transform}`)
+	const colon = runtime.key('Semicolon', { shiftKey: true, key: ':' })
+	check('the command line still opens while a modal is up',
+		colon.defaultPrevented === true && modeChip?.textContent === 'COMMAND',
+		`${colon.defaultPrevented} / ${modeChip?.textContent}`)
+	runtime.key('Escape')
+	runtime.serve('[role="dialog"][aria-modal="true"], [role="menu"]', [])
+	runtime.key('KeyR')
+	check('the keyboard comes back when the modal goes', runtime.key('KeyJ').defaultPrevented === true)
+
+	// NORMAL owns the keys, and the field the shell left focused does not get
+	// the ones that would write into it: a draft changing under a cursor drawn
+	// somewhere else is the hazard the blur on leaving INSERT exists to prevent.
+	const focused = document.createElement('div')
+	focused.closest = (selector) => (selector === '.xterm' ? null : focused)
+	const erased = runtime.key('Backspace', { target: focused })
+	check('NORMAL answers Backspace rather than editing the field behind it',
+		erased.defaultPrevented === true, String(erased.defaultPrevented))
+	check('and says how the field is meant to be reached',
+		String(detail?.textContent ?? '').includes('press i to type'), String(detail?.textContent))
+
+	// A count on a movement, and the one jump that takes one: `3G` is the third
+	// stop of what is being read, which is the number the status line counts.
+	const seatNow = () => {
+		const match = /^(\d+)\/(\d+) · /.exec(String(detail?.textContent ?? ''))
+		return match === null ? null : { at: Number(match[1]), of: Number(match[2]) }
+	}
+	runtime.key('KeyG', { shiftKey: true })
+	const lastSeat = seatNow()
+	check('a bare G goes to the last stop of what is being read',
+		lastSeat !== null && lastSeat.at === lastSeat.of, JSON.stringify(lastSeat))
+	runtime.key('Digit3')
+	runtime.key('KeyG', { shiftKey: true })
+	const thirdSeat = seatNow()
+	check('and a count on G names the stop by number', thirdSeat !== null && thirdSeat.at === 3, JSON.stringify(thirdSeat))
+
+	// `zt` and `zb` are the window's own alignment — the layer asks for it rather
+	// than computing a scroll of its own, and until now only `zz` asked.
+	const aligned = []
+	const alignStop = stop(400, 500, 1, 'Aligned')
+	alignStop.scrollIntoView = (options) => aligned.push(options?.block ?? 'none')
+	const far = []
+	for (let i = 1; i <= 8; i += 1) far.push(stop(800, 500 + i * 450, 1, `Far ${i}`))
+	// The aligned stop goes last, because `G` is how the check lands on it.
+	stops.push(...far, alignStop)
+	runtime.key('KeyR')
+	runtime.key('KeyG', { shiftKey: true })
+	runtime.key('KeyZ')
+	runtime.key('KeyT')
+	check('zt asks the window to put the stop at the top', aligned.at(-1) === 'start', JSON.stringify(aligned))
+	runtime.key('KeyZ')
+	runtime.key('KeyB')
+	check('and zb asks for the foot of it', aligned.at(-1) === 'end', JSON.stringify(aligned))
+
+	// A count on the screen jumps: `3d` is three half screens, not one.
+	runtime.key('KeyG')
+	runtime.key('KeyG')
+	runtime.key('KeyD')
+	const oneStep = seatNow()
+	runtime.key('KeyG')
+	runtime.key('KeyG')
+	runtime.key('Digit3')
+	runtime.key('KeyD')
+	const threeSteps = seatNow()
+	check('a count on a half page moves that many of them',
+		oneStep !== null && threeSteps !== null && threeSteps.at > oneStep.at,
+		`1d to ${JSON.stringify(oneStep)}, 3d to ${JSON.stringify(threeSteps)}`)
 
 	// The knob is the other writer of `live`: a projection that turns the layer
 	// off has to stop it taking keys at once, not on the next mount.
@@ -5045,26 +5687,30 @@ async function checkCoreBoard(runtime, claim, deps) {
 /**
  * The side conversation, driven through everything it contributes: the row the
  * shell's slash menu lists, the trigger source that carries the argument form,
- * the fork and the question those run, the line the dock draws, and the Escape
- * that puts it away.
+ * the resource address the child Session is read through, the right column's
+ * page type and its two seats, the fork and the question those run, and the line
+ * the dock draws when a side conversation did not happen.
  *
- * The two refusals worth driving are the ordinary ones. A conversation with no
- * completed turn has nothing to cut at, and a side conversation already open is
- * not a second one — both are said, and neither cuts anything.
+ * The refusals worth driving are the ordinary ones. A conversation with no
+ * completed turn has nothing to cut at, a side conversation already standing in
+ * the column is revealed where it is rather than cut twice, the switch takes the
+ * whole feature away, and a page that never saw its tab close does not refuse
+ * the next one on the strength of a record nothing is showing.
  * @param runtime - the stubbed React and DOM.
  * @param effect - the builder the feature installed under.
  * @param occupant - the seat the bundle registers in the composer dock.
  * @param deps - the stubs every step is read back from.
  */
 async function checkSide(runtime, effect, occupant, deps) {
-	const { run, serve, installed, commands, triggers, opened, archived, forks, asks, selection, nextFork } = deps
+	const { run, serve, installed, waits, claimed, commands, triggers, archived, forks, asks, nextFork,
+		sideResources, sideTypes, panes, sideOpen, sideHandlers, retained, projected, subscribers } = deps
 	const document = runtime.document
 	/** Let the promises the feature chains run; nothing here waits on a clock. */
 	const settle = () => new Promise((resolve) => { setImmediate(resolve) })
-	/** Move the shell's own selection, the way a session row does. */
-	const select = (sessionId) => {
-		selection.snapshot = { sessionId }
-		for (const listener of [...selection.listeners]) listener()
+	/** Move one knob the way the Configure form does. */
+	const project = (values) => {
+		projected.value = { ...(projected.value ?? {}), ...values }
+		for (const listener of [...subscribers]) listener()
 	}
 	/** The declarations the route received, in order. */
 	const declared = []
@@ -5073,17 +5719,19 @@ async function checkSide(runtime, effect, occupant, deps) {
 		return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, action: 'open' }) })
 	}
 	/** One render pass over the seat, hooks reset the way React starts one. */
-	const render = () => {
+	const render = (sessionId) => {
 		runtime.resetHooks()
-		return occupant({ sessionId: selection.snapshot.sessionId })
+		return occupant({ sessionId })
 	}
 	/** The seat as the dock would show it: mount, run the effect that fills the
 	 * line, then read back what the state became. */
-	const seatLine = () => {
-		render()
+	const seatLine = (sessionId) => {
+		render(sessionId)
 		runtime.effects.at(-1)()
-		return render()
+		return render(sessionId)
 	}
+	/** What the line says in one Session's dock, or null when it says nothing. */
+	const lineText = (sessionId) => seatLine(sessionId)?.props?.children?.props?.children ?? null
 
 	// The services this feature is built from belong to peer plugins, so it waits
 	// for them; this is that arrival, the same way the checks serve the provider
@@ -5091,9 +5739,15 @@ async function checkSide(runtime, effect, occupant, deps) {
 	// the stub records effects rather than running them, so `serve` runs them.
 	const installedAt = installed.length
 	const stop = effect()
+	/** Whether the column was waited for as one arrival: the pane stands on all
+	 * five faces or on none, so the inject names them together. Read before
+	 * `serve`, which is what consumes the waits. */
+	const paneWaited = waits.some(wait => wait.deps.join(',') === 'slots,resources,sessions,sidebarRightTabs,sidebarRight')
 	serve()
 	/** The effects this feature registered on the services it waited for. */
 	const inner = installed.slice(installedAt)
+	check('the pane waits for the whole column as one arrival — its slots, its resource model, its tab types and its navigation',
+		paneWaited, JSON.stringify(waits.map(wait => wait.deps)))
 	check('the slash menu gains one client-owned row named side',
 		commands.length === 1 && commands[0].name === 'side' && commands[0].ui?.kind === 'action'
 		&& commands[0].label() === 'Side conversation',
@@ -5120,6 +5774,65 @@ async function checkSide(runtime, effect, occupant, deps) {
 		document.body.children.some(node => String(node.className).endsWith('dsh-purifier-side-fallback')),
 		document.body.children.map(node => String(node.className)).join(', '))
 
+	// What the column was handed: one protocol to read a side conversation
+	// through, one page type to dispatch it with, and the two seats the pane's
+	// body needs — the tab body itself, which declares the conversation seat it
+	// hosts, and the seat under the provider, which is where the framework hands
+	// the *child's* standard props and the shell's own conversation is assembled.
+	check('the column gains one resource protocol for the side conversation',
+		sideResources.length === 1 && sideResources[0].protocol === 'purifierside',
+		JSON.stringify(sideResources.map(provider => provider.protocol)))
+	const type = sideTypes[0]
+	check('and one page type, claimed by that protocol and titled after the thread it was cut from',
+		sideTypes.length === 1 && type?.id === 'dsh-purifier/side' && type?.kind === 'purifier-side'
+		&& type.patterns?.length === 1 && type.patterns[0] === 'dsh-resource://purifierside/session/**'
+		&& type.canOpen('dsh-resource://purifierside/session/side-9?parent=session-main') === true
+		&& type.canOpen('dsh-resource://purifierside/nothing') === false
+		&& type.canOpen('dsh-resource://file/session/main/a.txt') === false
+		&& type.title('dsh-resource://purifierside/session/side-9?parent=session-main') === 'Side from the main thread'
+		&& type.title('dsh-resource://purifierside/session/side-9') === 'Side conversation',
+		JSON.stringify({ id: type?.id, kind: type?.kind, patterns: type?.patterns, canOpen: type?.canOpen('dsh-resource://purifierside/session/side-9') }))
+	const bodyClaim = claimed.find(claim => claim.registration?.options?.key === 'dsh-purifier/side')
+	check('the pane\'s body is dispatched by that type, and declares the conversation seat under it',
+		bodyClaim?.key === 'sidebar.right.pane.tab' && typeof bodyClaim?.registration?.occupant === 'function'
+		&& bodyClaim?.registration?.options?.children?.['purifier.side.conversation']?.kind === 'single'
+		&& bodyClaim?.registration?.options?.children?.['purifier.side.conversation']?.scope === 'session',
+		JSON.stringify(bodyClaim?.registration?.options))
+	const panelClaim = claimed.find(claim => claim.key === 'purifier.side.conversation')
+	check('and the seat itself is claimed, which is where the child Session\'s props arrive',
+		panelClaim?.registration?.options?.name === 'purifier.side.conversation'
+		&& typeof panelClaim?.registration?.occupant === 'function',
+		JSON.stringify(panelClaim?.registration?.options))
+	check('a tab of that kind being closed is answered for, which is how the fork is put away',
+		typeof sideHandlers.get('purifier-side') === 'function', String(typeof sideHandlers.get('purifier-side')))
+
+	// The protocol, driven the way the pane drives it: an address in, the child
+	// Session's reference out, and the reference let go when the last reader goes.
+	// The Session is a borrow from beginning to end — nothing here closes one.
+	const provider = sideResources[0]
+	const reader = new AbortController()
+	const frames = provider.open('dsh-resource://purifierside/session/side-9?parent=session-main', { signal: reader.signal })
+	const first = await frames.next()
+	check('an address resolves to the child Session, retained the way the column\'s own chat retains one',
+		first.done !== true && first.value?.ok === true && first.value.value?.parent === 'session-main'
+		&& first.value.value?.reference === retained.at(-1)
+		&& retained.at(-1)?.sessionId === 'side-9' && retained.at(-1)?.options?.source === 'purifierSide'
+		&& retained.at(-1)?.options?.signal === reader.signal,
+		JSON.stringify({ retained: retained.at(-1)?.sessionId, parent: first.value?.value?.parent }))
+	reader.abort()
+	const ended = await frames.next()
+	check('and letting the last reader go releases the reference, never the Session',
+		ended.done === true && retained.at(-1)?.releases === 1,
+		JSON.stringify({ ended, releases: retained.at(-1)?.releases }))
+	let refusedAddress = null
+	try {
+		await provider.open('dsh-resource://purifierside/nothing', { signal: new AbortController().signal }).next()
+	} catch (error) {
+		refusedAddress = error
+	}
+	check('an address that is not a side conversation is refused where it is read',
+		String(refusedAddress).includes('not a side conversation'), String(refusedAddress))
+
 	const session = { sessionId: 'session-main' }
 	check('/sidebar is not /side, and a bare /side keeps the argument hint',
 		triggers[0].matchEnter(session, '/sidebar anything', undefined, { attachments: 0 }) === undefined
@@ -5131,7 +5844,6 @@ async function checkSide(runtime, effect, occupant, deps) {
 	check('an argued /side line claims the token rather than becoming a prompt',
 		argued?.name === 'side' && argued?.token === '/side ', JSON.stringify(argued))
 
-	select('session-main')
 	nextFork.error = Object.assign(new Error('session fork failed: session/fork-unavailable: no completed turn'), {
 		rpcError: { code: 'session/fork-unavailable' },
 	})
@@ -5145,12 +5857,15 @@ async function checkSide(runtime, effect, occupant, deps) {
 	check('the fork is cut from the Session on screen, at its last completed turn',
 		forks.length === 2 && forks[1].sessionId === 'session-main' && forks[1].increaseTitle === false,
 		JSON.stringify(forks[1]))
-	check('the child is declared to the host half before it is used',
+	check('the child is declared to the host half before anything is opened for it',
 		declared.length === 1 && declared[0].url === '/purifier/side' && declared[0].body.action === 'open'
 		&& declared[0].body.session === 'session-side-2' && declared[0].body.parent === 'session-main',
 		JSON.stringify(declared[0]))
-	check('the child is opened through the shell\'s own navigation',
-		opened.includes('session-side-2'), JSON.stringify(opened))
+	check('the side conversation is opened in the column, at its own address, in a pane of its own',
+		panes.length === 1
+		&& panes[0].address === 'dsh-resource://purifierside/session/session-side-2?parent=session-main'
+		&& panes[0].options?.kind === 'purifier-side' && panes[0].options?.preferNewPane === true,
+		JSON.stringify(panes))
 	check('the inline question is queued into the side Session',
 		asks.at(-1)?.sessionId === 'session-side-2' && asks.at(-1)?.content?.[0]?.text === 'what changed?'
 		&& asks.at(-1)?.mode === 'queue',
@@ -5158,67 +5873,81 @@ async function checkSide(runtime, effect, occupant, deps) {
 	check('the claim settles as a success, so the composer clears the line',
 		settled?.kind === 'success', JSON.stringify(settled))
 
-	select('session-side-2')
-	const line = seatLine()
-	check('the dock says where the side conversation came from and how to leave it',
-		String(line?.props?.className).endsWith('dsh-purifier-side')
-		&& line?.props?.children?.props?.children === 'Side from the main thread · Esc to return',
-		JSON.stringify(line?.props?.children?.props?.children))
-	check('the line is a gesture only while it is the side conversation\'s own',
-		line?.props?.['data-return'] === 'true', String(line?.props?.['data-return']))
-
-	// The composer is empty, so Escape is the side conversation's.
-	const editable = runtime.node('div')
-	editable.textContent = ''
-	runtime.serve('[data-composer-input]', [editable])
-	const key = runtime.key('Escape')
-	await settle()
-	check('Escape leaves the side conversation and takes the key with it',
-		key.defaultPrevented === true && key.stopped === true, `${key.defaultPrevented} / ${key.stopped}`)
-	check('the shell is sent back to where the side conversation was cut from',
-		opened.at(-1) === 'session-main', JSON.stringify(opened))
-	check('the side Session is put away with its running work stopped',
-		archived.at(-1)?.id === 'session-side-2' && archived.at(-1)?.options?.stopActivity === true,
-		JSON.stringify(archived.at(-1)))
-	check('the host half is told the guardrails are no longer needed',
-		declared.at(-1)?.body?.action === 'close' && declared.at(-1)?.body?.session === 'session-side-2',
-		JSON.stringify(declared.at(-1)))
-	select('session-main')
-	check('the line is gone once the side conversation is', seatLine() === null)
-
-	// A second side conversation, this time bare, and the two refusals that
-	// follow from having one open: the menu row, and the command line that the
-	// row would have answered.
+	// The column is the authority on what is open, not this half's memory: a tab
+	// already standing there is revealed where it is rather than cut a second
+	// time, and the row stays offered — the refusal is what tells the reader why
+	// nothing new was cut.
+	sideOpen.push({
+		sessionId: 'session-main',
+		tabId: 'tab-side',
+		kind: 'purifier-side',
+		contentId: 'dsh-resource://purifierside/session/session-side-2?parent=session-main',
+	})
 	commands[0].ui.run(session)
 	await settle()
-	check('the bare command starts a side conversation with no question',
-		forks.length === 3 && asks.length === 1, `${forks.length} fork(s), ${asks.length} ask(s)`)
-	check('the row is taken out of the menu while a side conversation is open',
-		commands[0].available(session) === false)
-	select('session-side-3')
-	editable.textContent = 'half a thought'
-	const held = runtime.key('Escape')
-	check('a key the composer can use is left to the composer',
-		held.defaultPrevented === false && archived.length === 1, `${held.defaultPrevented} / ${archived.length} archived`)
-	editable.textContent = ''
-	const inside = { sessionId: 'session-side-3' }
-	const unanswered = triggers[0].matchEnter(inside, '/side', undefined, { attachments: 0 })
-	await settle()
-	check('a second /side is refused rather than cut', unanswered === 'handled' && forks.length === 3, String(unanswered))
-	check('the refusal is said on the line',
-		String(seatLine()?.props?.children?.props?.children).includes('already open'),
-		JSON.stringify(seatLine()?.props?.children?.props?.children))
+	check('a side conversation already standing in the column is revealed, not cut again',
+		forks.length === 2 && panes.length === 2 && panes[1].address === panes[0].address
+		&& panes[1].options?.kind === 'purifier-side',
+		JSON.stringify({ forks: forks.length, panes: panes.map(pane => pane.address) }))
+	check('and the refusal is said on the line of the Session that asked for it',
+		String(lineText('session-main')).includes('already open'), JSON.stringify(lineText('session-main')))
+	check('nothing is said in another Session\'s dock', lineText('session-other') === null, JSON.stringify(lineText('session-other')))
+	const line = seatLine('session-main')
+	check('the line is a sentence, never a gesture: the pane is where a side conversation is closed',
+		line?.props?.onMouseDown === undefined && line?.props?.['data-return'] === undefined
+		&& typeof line?.props?.children?.props?.children === 'string',
+		JSON.stringify(Object.keys(line?.props ?? {})))
+	check('the row is still offered while one stands, because the reveal is the answer',
+		commands[0].available(session) === true, String(commands[0].available(session)))
 
-	// Navigating away is what the shell does on its own, and it puts the side
-	// conversation away the way Escape does.
-	select('session-other')
+	// A page that never saw its tab close — another window's column, a layout this
+	// half did not mint — does not refuse the next one on the strength of a record
+	// nothing is showing: the column says nothing is open, and the next /side cuts.
+	sideOpen.length = 0
+	commands[0].ui.run(session)
 	await settle()
-	check('navigating away puts the side conversation away',
-		archived.at(-1)?.id === 'session-side-3' && archived.length === 2, JSON.stringify(archived))
+	check('a record with no tab behind it does not refuse the next side conversation',
+		forks.length === 3 && panes.length === 3, `${forks.length} fork(s), ${panes.length} pane(s)`)
+
+	// Closing the pane's tab is what puts the fork away: the declaration is
+	// retracted, and the Session archived with its running work stopped. A fork is
+	// durable, so the archive is the closest thing this shell has to discarding one.
+	const handler = sideHandlers.get('purifier-side')
+	handler?.('session-main', { contentId: 'dsh-resource://purifierside/session/session-side-3?parent=session-main' })
+	await settle()
+	check('closing the tab retracts the declaration and archives the fork with its running work stopped',
+		declared.at(-1)?.body?.action === 'close' && declared.at(-1)?.body?.session === 'session-side-3'
+		&& archived.at(-1)?.id === 'session-side-3' && archived.at(-1)?.options?.stopActivity === true,
+		JSON.stringify({ declared: declared.at(-1), archived: archived.at(-1) }))
+	handler?.('session-main', { contentId: 'dsh-resource://file/session/main/a.txt' })
+	await settle()
+	check('a tab of another kind is none of this feature\'s business',
+		archived.length === 1 && declared.length === 3, JSON.stringify({ archived: archived.length, declared: declared.length }))
+
+	// The switch takes the whole feature away, in words rather than in silence,
+	// and cuts nothing while it is off.
+	project({ sideEnabled: 0 })
+	await settle()
+	commands[0].ui.run(session)
+	await settle()
+	check('the switch off is a refusal that names itself, and cuts nothing',
+		forks.length === 3 && String(lineText('session-main')).includes('switched off'), JSON.stringify(lineText('session-main')))
+	check('and the row is not offered while it is off', commands[0].available(session) === false, String(commands[0].available(session)))
+	project({ sideEnabled: 1 })
+	await settle()
+
+	// The bare command line, handled where the row would have answered it.
+	const bare = triggers[0].matchEnter(session, '/side', undefined, { attachments: 0 })
+	await settle()
+	check('a bare /side line is handled rather than sent as an ordinary prompt', bare === 'handled', String(bare))
+	check('and it starts a side conversation with no question in it',
+		forks.length === 4 && asks.length === 1 && panes.length === 4, `${forks.length} fork(s), ${asks.length} ask(s)`)
+
 	for (const entry of inner) entry.dispose?.()
 	stop()
-	check('disposing the feature takes its row and its source back out',
-		commands.length === 0 && triggers.length === 0, `${commands.length} row(s), ${triggers.length} source(s)`)
+	check('disposing the feature takes its row, its source, its protocol, its type and its seats back out',
+		commands.length === 0 && triggers.length === 0 && sideResources.length === 0 && sideTypes.length === 0
+		&& sideHandlers.size === 0, `${commands.length} row(s), ${triggers.length} source(s), ${sideResources.length} protocol(s), ${sideTypes.length} type(s)`)
 	runtime.hooks.length = 0
 }
 
@@ -5875,6 +6604,14 @@ function checkSelectors(bundlesPath) {
 		check(`${suffix} still names one package for the rail`, holders.length === 1, holders.map(at => at.replace(/^.*node_modules\//, '')).join(', ') || 'none')
 		check(`the rail's ${suffix} is still owned by ${owner.replace('@deepseek-ai/', '')}`, holders.length === 0 || holders[0].includes(owner), holders[0] ?? 'none')
 	}
+	// The settings mark's own name, asked the same two questions: the script has
+	// to carry the cell it marks, and the panel has to still own that local name.
+	for (const [suffix, owner] of SETTINGS_SCRIPT_SUFFIXES) {
+		check(`the settings mark reaches ${suffix}`, railClient.includes(`[class*='${suffix}']`))
+		const holders = [...bundles.entries()].filter(([, text]) => text.includes(suffix)).map(([at]) => at)
+		check(`${suffix} still names one package for the settings mark`, holders.length === 1, holders.map(at => at.replace(/^.*node_modules\//, '')).join(', ') || 'none')
+		check(`the settings mark's ${suffix} is still owned by ${owner.replace('@deepseek-ai/', '')}`, holders.length === 0 || holders[0].includes(owner), holders[0] ?? 'none')
+	}
 	// The vim layer's own names. The stylesheet checks above ask what a rule
 	// selects; these ask what the layer's `:` commands reach for, which lives in
 	// the script rather than in a rule — so a shell rename there is silent too.
@@ -5890,6 +6627,15 @@ function checkSelectors(bundlesPath) {
 		const holders = [...bundles.entries()].filter(([, text]) => text.includes(hook)).map(([at]) => at)
 		check(`${hook} is still rendered by ${owner.replace('@deepseek-ai/', '')}`, holders.some(at => at.includes(owner)), holders.map(at => at.replace(/^.*node_modules\//, '')).join(', ') || 'none')
 	}
+	// The layer's own overlay stands inside the tree its observer watches, and
+	// every paint rewrites the mode chip and the detail line — so a record has to
+	// be read for who wrote it before it is believed. Without that question every
+	// keystroke re-read the whole document: the flag the observer sets was set by
+	// the layer's own last paint. A browser drive measures the cost; what this
+	// pins is that the question is still asked.
+	check('the vim layer reads a mutation\'s author before believing it',
+		client.includes('const ownNode = (node) =>') && client.includes('records.every((record) => ownNode(record.target))'),
+		'the observer that only sets a flag')
 	// The running-group pass's own name, beside the rail's: the tree it reads is
 	// the markup the shell renders, so a rename there would silently unhook the
 	// nesting and leave a folded group's parent unlit.

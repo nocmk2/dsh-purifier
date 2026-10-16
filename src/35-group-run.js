@@ -8,7 +8,8 @@
 		 * the glow, the orb and the dot leave the document with it, leaving the
 		 * group's own row as the only thing on screen that could answer "is it
 		 * still going?". That is where the answer goes — one mark on that row, and
-		 * `130-group-run.css` lights the glyph inside it.
+		 * `130-group-run.css` says it on the glyph inside it: the breath where one
+		 * can run, the accent held where none can.
 		 *
 		 * The document cannot answer the question either, for the same reason, so
 		 * the state comes from the two snapshots the workspace browser itself
@@ -30,6 +31,16 @@
 		const GROUP_SECTION = "[class*='_groupSection']"
 		/** The mark this pass writes on a group row with live work under it. */
 		const GROUP_MARK = 'data-purifier-running'
+		/**
+		 * The glyphs the marked row is dressed by, as the stylesheet names them: the
+		 * folder the row leads with, and the chevron that stands in its place under
+		 * the pointer. The two local names are shared — a conversation's folder chip
+		 * and every disclosure chevron in the shell declare them too — so the pair
+		 * stands behind the row this pass owns and nowhere else. The sheet reads the
+		 * pair from here rather than spelling it twice, since both of the shapes it
+		 * draws on them are drawn on the same two slots.
+		 */
+		const GROUP_GLYPH = `html [class*='_projectRow'][data-purifier-running] :is([class*='_folder'], [class*='_chevron'])`
 		/** The prefix a group's row key is spelled with; a Session row spells `session:`. */
 		const GROUP_KEY = 'workspace:'
 		/** The ungrouped bucket's key, which is the shell's own `UNGROUPED_KEY`. */

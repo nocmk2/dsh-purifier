@@ -35,8 +35,8 @@ html [class*='_sessionRow']:has([data-state='ongoing']):not([class*='_dropBefore
   /* The still value: just under the breath's own midpoint — the two ends are
      0.14 and 0.34, which would put the middle at 0.24 — so a viewer who asked
      for reduced motion sees the light the animation spends its time near, held
-     a touch below the middle. The group's halo and the rail's tile read the
-     same sentence: theirs is the exact midpoint of their own two ends. */
+     a touch below the middle. The rail's tile reads the same sentence: its still
+     value is the exact midpoint of its own two ends. */
   opacity: 0.22;
   pointer-events: none;
 }

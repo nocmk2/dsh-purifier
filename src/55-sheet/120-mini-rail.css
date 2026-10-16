@@ -537,10 +537,11 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running]::
 
 /* The card a tile shows when the pointer rests on it: everything one character
    cannot say — the whole title, whether the Session is running, how long ago it
-   last moved and the folder it lives in. It stands beside the rail rather than
-   over it, and it never takes the pointer: the card is shown while the pointer
-   is on the tile, so a card the pointer could enter would take that hover off
-   the tile that raised it. */
+   last moved, the folder it lives in, and a line on what the Session is
+   actually working on. It stands beside the rail rather than over it, and it
+   never takes the pointer: the card is shown while the pointer is on the tile,
+   so a card the pointer could enter would take that hover off the tile that
+   raised it. */
 html[data-purifier-rail='mini'] .dsh-purifier-rail-card {
   position: fixed;
   top: 0;
@@ -551,9 +552,17 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-card {
   flex-direction: column;
   gap: 1px;
   width: max-content;
-  max-width: 264px;
+  /* Wide enough for the summary to be a paragraph rather than a column of two
+     words a line. It is a card beside a 40px rail, not a panel: past this the
+     pointer's own tile is far enough away that the card stops reading as
+     attached to it. */
+  max-width: 300px;
   padding: 7px 10px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  /* No stroke of its own. The card already carries the surface to stand on and
+     the shadow to sit above it, and a hairline on a box this small is read as a
+     rule drawn down its edge rather than as the edge of a card: the shadow says
+     where the card ends, and the surface says what it is standing on. */
+  border: 0;
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-base));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
@@ -586,6 +595,27 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-card-where {
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The summary the model writes: the one line on the card that is not a fact
+   from the Session list, so it is set apart from them — a hairline above, the
+   card's own gutter, and body ink rather than the tertiary the metadata takes,
+   because it is what the card is for. It wraps to four lines and stops there:
+   the card stands beside a tile, and a paragraph the height of the window is
+   no longer a hover card. The hairline is drawn on the line itself rather than
+   as a separator element, so a card whose summary never arrives — switched off,
+   offline, a Session too new to read — carries no rule with nothing under it. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+  font-size: 12px;
+  line-height: 17px;
 }
 
 /* The state dot is the shell's own running cue, the one the expanded list hangs

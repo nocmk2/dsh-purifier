@@ -1,14 +1,15 @@
-/* The caret this bundle draws, in the composer and in the two inputs it owns —
-   the box the form's sliders are typed into, on the Plugins page, and the
-   wordmark's own editor in the sidebar. It is decoration over a field the shell
-   owns: fixed, placed from a measured box rather than by layout, and out of the
-   pointer's path.
+/* The caret this bundle draws, in the composer and in the three inputs it owns —
+   the box the form's sliders are typed into, the search box the settings page
+   draws over that form, and the wordmark's own editor in the sidebar. It is
+   decoration over a field the shell owns: fixed, placed from a measured box
+   rather than by layout, and out of the pointer's path.
 
    The field's own caret is taken down only while the overlay is up — the
    attribute is written by the script, and removed the moment the overlay stands
    down — so a caret that cannot be placed is the browser's rather than none. */
 html [data-composer-input][data-purifier-caret='on'],
 html .${CONFIG_CLASS}-input[data-purifier-caret='on'],
+html .${CONFIG_CLASS}-searchBox[data-purifier-caret='on'],
 html .dsh-purifier-wordmark-editing[data-purifier-caret='on'] {
   caret-color: transparent;
 }

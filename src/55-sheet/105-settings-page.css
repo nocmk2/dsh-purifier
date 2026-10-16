@@ -1,0 +1,35 @@
+/* The bundle's own page in the shell's Settings panel.
+ *
+ * The panel supplies the frame — the navigation of sections, the header with
+ * its close control, and the scrolling content column — while a section draws
+ * its own heading, which is the only reason these two rules exist at all. They
+ * are written to the measurements the shipped Plugins section uses, so one page
+ * of the panel reads like the next: a semibold heading, and one quiet sentence
+ * under it before the content starts.
+ *
+ * The form below the note is the occupant the Plugins page mounts, unchanged,
+ * card idiom included. The content column is narrower than the Plugins card the
+ * form is used to — the panel is 800px wide with a 188px navigation and 24px of
+ * padding either side — which is what the form's own auto-fit field grid is
+ * for: it lands on two columns here and reflows by itself below that. */
+.${SETTINGS_PAGE_CLASS} {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.${SETTINGS_PAGE_CLASS}-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.${SETTINGS_PAGE_CLASS}-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}

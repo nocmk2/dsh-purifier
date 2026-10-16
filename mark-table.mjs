@@ -1,17 +1,20 @@
 /**
- * Purifier — the mode-mark table.
+ * Purifier — the mark table.
  *
- * The client half draws each preset's mark from a literal it carries, because a
- * browser bundle cannot read a file: `MODE_MARKS` in `src/66-mode-mark.js` holds
- * every drawing twice, whole for a list row's badge and as its ink alone for the
- * chip and the session header. Hand-copying seven drawings into a fragment is a
- * transcription waiting to go wrong, so the table is written from the drawings
- * themselves — `lib/presets/<mode>/icon.svg`, the one home each has.
+ * The client half draws each mark from a literal it carries, because a browser
+ * bundle cannot read a file: `MODE_MARKS` in `src/66-mode-mark.js` holds every
+ * preset drawing twice, whole for a list row's badge and as its ink alone for the
+ * chip and the session header, and `SETTINGS_MARK_ICON` in
+ * `src/73-settings-mark.js` holds the package's own mark, which is what this
+ * bundle's row wears in the Settings panel's navigation. Hand-copying eight
+ * drawings into a fragment is a transcription waiting to go wrong, so every one
+ * of them is written from the drawing itself — `lib/presets/<mode>/icon.svg` for
+ * the seven, `icon.svg` for the package — the one home each has.
  *
- * `verify.mjs` holds the table to those files from the other side: the literal
- * it finds in `lib/client.js` has to be the file's own text, and the glyph has
- * to be the ink inside it. This script is how a drawing is changed without
- * breaking that: edit the SVG, run this, assemble.
+ * `verify.mjs` holds the literals to those files from the other side: the text it
+ * finds in `lib/client.js` has to be the file's own, and a preset's glyph has to
+ * be the ink inside it. This script is how a drawing is changed without breaking
+ * that: edit the SVG, run this, assemble.
  *
  * Usage:
  *   node mark-table.mjs
@@ -26,6 +29,10 @@ const HERE = fileURLToPath(new URL('.', import.meta.url))
 const FRAGMENT = `${HERE}src/66-mode-mark.js`
 /** The opening of the block, which is also how it is found again. */
 const OPEN = 'const MODE_MARKS = [\n'
+/** The fragment the package's own mark is drawn from. */
+const ICON_FRAGMENT = `${HERE}src/73-settings-mark.js`
+/** The opening of that literal, and the backtick that closes it. */
+const ICON_OPEN = 'const SETTINGS_MARK_ICON = `'
 
 /**
  * Every mode in the picker's order, and the names the shell's own four are
@@ -94,3 +101,17 @@ if (from < 0 || to < 0) {
 const table = ROSTER.map(([id, names]) => recordOf(id, names)).join('\n')
 fs.writeFileSync(FRAGMENT, `${source.slice(0, from)}${OPEN}${table}\n\t\t]${source.slice(to + 4)}`)
 console.log(`wrote the marks for ${ROSTER.length} modes into src/66-mode-mark.js from lib/presets/<mode>/icon.svg`)
+
+// The package's own mark, in the one place the client draws it. A drawing holds
+// no backtick and no `${`, so the literal it stands in is opened and closed by
+// this script rather than escaped by it.
+const iconFile = fs.readFileSync(`${HERE}icon.svg`, 'utf8').trimEnd()
+const iconSource = fs.readFileSync(ICON_FRAGMENT, 'utf8')
+const iconFrom = iconSource.indexOf(ICON_OPEN)
+const iconTo = iconSource.indexOf('`', iconFrom + ICON_OPEN.length)
+if (iconFrom < 0 || iconTo < 0) {
+	console.error('mark-table: the SETTINGS_MARK_ICON literal is not where this script expects it')
+	process.exit(1)
+}
+fs.writeFileSync(ICON_FRAGMENT, `${iconSource.slice(0, iconFrom + ICON_OPEN.length)}${iconFile}${iconSource.slice(iconTo)}`)
+console.log(`wrote the package mark into src/73-settings-mark.js from icon.svg — ${iconFile.length} bytes`)

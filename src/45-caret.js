@@ -445,10 +445,12 @@
 			}
 			// This bundle's own boxes, and only those: the classes are ours, so
 			// the caret never lands in a field whose caret index cannot be read.
-			// They report the same way — both are `<input>`s — and the two are
-			// the box the form's sliders are typed into and the wordmark's own
-			// editor.
+			// They report the same way — all three are `<input>`s — and they are
+			// the box the form's sliders are typed into, the wordmark's own editor,
+			// and the search box the settings page draws over the form: a page whose
+			// one text field kept the browser's caret would read as a seam.
 			if (active.matches(`.${CONFIG_CLASS}-input`)) return { element: active, editable: false }
+			if (active.matches(`.${CONFIG_CLASS}-searchBox`)) return { element: active, editable: false }
 			if (active.matches(`.${WORDS_CLASS}-editing`)) return { element: active, editable: false }
 			return null
 		}

@@ -1,81 +1,50 @@
-/* A Workspace group with live work inside: the glyph on its own row goes lit
-   and breathes, which is the one place that state can stand — a folded group
-   renders none of its Session rows, so the running glow, the orb and the dot
-   are all unmounted with them.
+/* A Workspace group with live work inside: the glyph on its own row says so, and
+   that row is the one place the state can stand — a folded group renders none of
+   its Session rows, so the running glow, the orb and the dot are all unmounted
+   with them.
 
-   The mark is written by the group-run script (src/35-group-run.js), which is
-   the only thing that can know: it reads the shell's own Session list rather
-   than this document, because a folded group has no rows left to read. Every
-   rule below is scoped to that mark, so a group without live work is untouched
-   and the row keeps the shell's own glyph, chevron and hover behaviour.
+   The mark is written by the group-run script (src/35-group-run.js), which is the
+   only thing that can know: it reads the shell's own Session list rather than this
+   document, because a folded group has no rows left to read. Every rule below is
+   scoped to that mark, so a group without live work is untouched and the row keeps
+   the shell's own glyph, chevron and hover behaviour.
 
-   The light is the running glow's, one level up and smaller: the same accent,
-   the same breath, a soft halo behind the glyph. It rides the slot's ::before,
-   which is generated before the glyph, so the halo sits under the icon instead
-   of washing over it. The _folder local name is declared by three packages, so
-   it is only ever named behind the row that owns it here.
+   The state is said once, in one of two shapes, and never twice. Where a breath can
+   run — the glow switch on, the platform not asking for less motion — the glyph
+   keeps the ink the shell gave it and only its opacity moves, so a lit group is the
+   same folder in the same colour, breathing. Where no breath can run, the glyph
+   takes the accent and holds it: that is the ink the shell reserves for work in
+   progress, and it is what a reader who turned the light off, or who asked their
+   system for less motion, is left with.
 
-   The glowEnabled switch takes the halo and the swing, and keeps the colour:
-   a running group is still a glyph in the activity accent, which says the state
-   on its own, where the halo was only ever how it moved. */
+   Two gates choose between the two shapes, and the sheet is built rather than
+   filtered at runtime, so exactly one of them is ever in it: the switch is read as
+   the breath's iteration count and as the still rule's presence (src/07-glow.js,
+   glowStill), and the platform's own request is the reduce query that rule stands
+   behind. The accent is named for the viewer who gets no breath and for no one
+   else — where the breath runs, this sheet names no colour at all, which is what
+   leaves the shell's ink its own.
 
-html [class*='_projectRow'][data-purifier-running] :is(
-  [class*='_folder'],
-  [class*='_chevron']
-) {
-  position: relative;
-  /* The lit value, and the one a viewer who asked for reduced motion keeps: a
-     glyph in the activity accent, which still says "running" on its own. */
-  color: var(--dsw-alias-state-business-primary, #4176e6);
-}
+   The glyphs themselves are named once, in the script that marks the row, because
+   both shapes are drawn on the same two slots. */
 
-html [class*='_projectRow'][data-purifier-running] :is(
-  [class*='_folder'],
-  [class*='_chevron']
-)::before {
-  content: ${glowLight()};
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  /* A circle inscribed in the box, dying out before its edge: the light is
-     round around a glyph the slot centres, and a stop at the edge would read as
-     a soft square behind it. */
-  background: radial-gradient(
-    circle closest-side,
-    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 80%, transparent),
-    transparent 74%
-  );
-  filter: blur(4px);
-  /* The still value is the row glow's own resting value — 0.22, which that sheet
-     holds just under its midpoint of 0.24 — so the two lights read as the same
-     light at their resting opacity. This halo's own ends are 0.14 and 0.34, so
-     0.22 is its midpoint too, and the number is written out rather than mixed so
-     the three lights can be read against each other at a glance. */
-  opacity: 0.22;
-  pointer-events: none;
-}
-
-/* The halo borrows the running row's keyframes outright — one light, drawn at
-   two sizes — while the glyph itself only leans with them: a 16px icon that
-   swings as far as a whole row does reads as a flicker, not as a pulse. */
+/* The breath. It declares no opacity of its own: the trough belongs to the
+   keyframes below, and the switch is read as this rule's iteration count — a light
+   that is off runs no frame at all, which leaves the glyph at full ink for the
+   still rule to colour. */
 @media (prefers-reduced-motion: no-preference) {
-  html [class*='_projectRow'][data-purifier-running] :is(
-    [class*='_folder'],
-    [class*='_chevron']
-  ) {
+  ${GROUP_GLYPH} {
     animation: dsh-purifier-group-breathe ${TUNING.glowBreath}s ease-in-out ${glowCycles()};
   }
-
-  html [class*='_projectRow'][data-purifier-running] :is(
-    [class*='_folder'],
-    [class*='_chevron']
-  )::before {
-    animation: dsh-purifier-breathe ${TUNING.glowBreath}s ease-in-out infinite;
-  }
 }
 
-/* The glyph's own swing, narrow on purpose: the halo carries the pulse, and the
-   icon is what the eye lands on — it stays legible at every point of the cycle. */
+/* The still mark: the accent, held, for whichever of the two gates this viewer
+   arrived by. */
+${glowStill(GROUP_GLYPH)}
+
+/* The glyph's own swing, narrow on purpose: the icon is what the eye lands on, and
+   it stays legible at every point of the cycle. The breath is the whole of the
+   state here, which is why it is the animation and not a decoration on one. */
 @keyframes dsh-purifier-group-breathe {
   0%, 100% { opacity: 0.72; }
   50% { opacity: 1; }

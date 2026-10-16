@@ -1,18 +1,42 @@
-/* The side conversation's line: where /side says that this Session is a side
-   conversation and how to leave it, and where a /side that did not happen says
-   why. It is not a bubble: it wears the shell's own quiet type, and the only
-   surface it ever has is the row it stands in — the composer dock, beside the
-   turn stats, exactly like the vim layer's status line. A blank Session renders
-   no dock, and there the line parks in the frame's bottom-right corner as the
-   same quiet text. */
+/* Sidebar column: no fill of its own, so whatever the frame paints behind it —
+   on macOS the window's vibrancy material — is the surface the sidebar sits on. */
+html [class*='_sidebarCol'] {
+  background: transparent;
+}
+
+/* macOS paints a tint and two blue washes over that material, in a light and a
+   dark variant, and again under Reduce Transparency. These outrank all three. */
+html[data-platform='darwin'] [class*='_sidebarCol'],
+html[data-platform='darwin'] body[data-ds-dark-theme] [class*='_sidebarCol'] {
+  background: transparent;
+}
+
+/* The sidebar's own column paints the fill everywhere except macOS, where the
+   shell already leaves it transparent; it is the frame column's only child, so
+   the direct-child step keeps this off nested components that share the local
+   name. */
+html:not([data-platform='darwin']) [class*='_sidebarCol'] > [class*='_root'] {
+  background: transparent;
+}
+
+/* The side conversation's two lines: where /side says that a side conversation
+   did not happen, and where the pane says that the conversation it holds could
+   not be read. The conversation itself is not drawn here — it is the shell's own
+   conversation, in a tab of the right column — so the only surface this bundle
+   paints is text.
+   
+   The refusal wears the shell's own quiet type in the row it stands in: the
+   composer dock, beside the turn stats, exactly like the vim layer's status
+   line. A blank Session renders no dock, and there the line parks in the frame's
+   bottom-right corner as the same quiet text. */
 .dsh-purifier-side,
 .dsh-purifier-side * {
   box-sizing: border-box;
 }
 
 /* The seat the shell's composer dock renders: one item of that row, and nothing
-   of its own. It is a gesture while it is the side conversation's own line, and
-   a sentence while it is a refusal. */
+   of its own. A refusal is a sentence and never a gesture: there is nothing to
+   click, because the thing that did not happen left nothing behind to click. */
 .dsh-purifier-side {
   display: flex;
   align-items: center;
@@ -23,16 +47,6 @@
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
   cursor: default;
-}
-
-/* Leaving is a gesture, so it reads as one — and only the line that has
-   somewhere to go does. */
-.dsh-purifier-side[data-return='true'] {
-  cursor: pointer;
-}
-
-.dsh-purifier-side[data-return='true']:hover {
-  color: var(--dsw-alias-label-secondary, #cfd3d6);
 }
 
 /* A refusal is said, read, and gone: it is the one thing here that is ever
@@ -66,4 +80,20 @@
 
 .dsh-purifier-side-fallback:empty {
   display: none;
+}
+
+/* The pane's own notice, when the address behind the tab has no conversation to
+   resolve to. It is the tab body's whole content in that case, so it centres in
+   the pane the way the shell's own empty-pane notices do, in the column's type. */
+.dsh-purifier-side-pane {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 20px;
+  color: var(--dsw-alias-label-tertiary, #8a8a8a);
+  font-family: var(--dsw-font-family, inherit);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: 1.5;
+  text-align: center;
 }
