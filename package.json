@@ -9,7 +9,7 @@
   "scripts": {
     "board": "node board.test.mjs",
     "build": "node assemble.mjs",
-    "check": "node assemble.mjs --check && node verify.mjs && node verify.browser.mjs && node head.browser.mjs && node wordmark.browser.mjs && node complete.test.mjs && node side.test.mjs && node command.test.mjs && node board.test.mjs && node explain.test.mjs && node import.test.mjs && node cindy.test.mjs",
+    "check": "node assemble.mjs --check && node verify.mjs && node verify.browser.mjs && node head.browser.mjs && node wordmark.browser.mjs && node complete.test.mjs && node next.test.mjs && node side.test.mjs && node command.test.mjs && node board.test.mjs && node explain.test.mjs && node import.test.mjs && node cindy.test.mjs",
     "check:all": "npm run check && npm run core && npm run probe && npm run imports && npm run form && npm run icons && npm run logo",
     "cindy": "node cindy.test.mjs",
     "command": "node command.test.mjs",
@@ -22,6 +22,7 @@
     "imports": "node import.probe.mjs",
     "logo": "node icon-tiles.browser.mjs",
     "marks": "node mark-table.mjs && node assemble.mjs",
+    "next": "node next.test.mjs",
     "probe": "node probe.mjs",
     "side": "node side.test.mjs",
     "wordmark": "node wordmark.browser.mjs"

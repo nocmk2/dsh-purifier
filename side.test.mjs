@@ -274,8 +274,12 @@ const { apply, Config } = await import(pathToFileURL(path.join(here, 'lib/index.
 		field?.meta?.volatile === true && field.meta.min === 0 && field.meta.max === 1
 		&& typeof field.meta.description === 'string', JSON.stringify(field?.meta))
 	const order = Object.keys(Config.dict)
-	check('the form carries the knob right after the completion it sits beside',
-		order.indexOf('sideEnabled') === order.indexOf('completeTimeoutMs') + 1, order.join(', '))
+	// Where the row stands among the composer's features rather than which row comes
+	// next to it: the completion, the next prompts and the command line are declared
+	// side by side, and a feature added between two of them is not this knob moving.
+	check('the form carries the knob among the composer features it sits beside',
+		order.indexOf('sideEnabled') > order.indexOf('completeEnabled')
+		&& order.indexOf('sideEnabled') < order.indexOf('cmdEnabled'), order.join(', '))
 }
 
 console.log(lines.join('\n'))

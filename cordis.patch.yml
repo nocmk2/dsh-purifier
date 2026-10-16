@@ -65,6 +65,10 @@
         completeMaxTokens: 48
         # Deadline for one completion call, in milliseconds (500–20000).
         completeTimeoutMs: 5000
+        # Three things to say next, on a tab at the composer's edge once a turn
+        # has ended: Tab opens them, Enter puts one in the draft, and nothing is
+        # ever sent for you. 0 takes the tab away and asks the model nothing.
+        nextEnabled: 1
         # The /side command: cut a side conversation from the one on screen,
         # ask a question there under the host half's read-only guardrails, and
         # open it in a pane of the right column beside the conversation it came

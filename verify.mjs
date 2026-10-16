@@ -520,9 +520,9 @@ async function checkImportRoute() {
 		process.env.HOME = fixtureRoot
 		const listed = await ask({ action: 'list' })
 		const agents = listed.body?.agents ?? []
-		check('a listing answers for nine agents', agents.length === 9, agents.map((agent) => agent.id).join(', '))
+		check('a listing answers for every agent this build reads', agents.length === 11, agents.map((agent) => agent.id).join(', '))
 		check('every agent that has sessions is marked available',
-			agents.filter((agent) => agent.available).length === 9, agents.map((agent) => `${agent.id}:${agent.available}`).join(', '))
+			agents.filter((agent) => agent.available).length === 11, agents.map((agent) => `${agent.id}:${agent.available}`).join(', '))
 		check('the listing counts what is there',
 			agents.find((agent) => agent.id === 'codex')?.found === 2 && agents.find((agent) => agent.id === 'claude-code')?.found === 1,
 			agents.map((agent) => `${agent.id}:${agent.found}`).join(', '))
@@ -943,7 +943,7 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the side conversation, the command line, the core board, the run edge, the mode marks, the settings mark, the fleet door and the orb painter', installed.length === 16, installed.map(e => e.label).join(', '))
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the mode marks, the settings mark, the fleet door and the orb painter', installed.length === 17, installed.map(e => e.label).join(', '))
 	// The claimed keys are compared for the seats this bundle owns by name, and
 	// for the rest as a shape: another session's feature claims its own slot in
 	// this same list, and a count-only check would go stale every time one lands.
@@ -951,8 +951,8 @@ async function checkBrowserHalf() {
 	// the order the files declare them, with nothing lost between.
 	const claimedKeys = claimed.map(claim => claim.key).join(',')
 	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats, the composer overlays, the approval card\'s detail and a seat in the session head',
-		claimed.length === 10
-			&& claimedKeys.startsWith('sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.approval.detail,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions,')
+		claimed.length === 11
+			&& claimedKeys.startsWith('sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.input.overlay,conversation.approval.detail,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions,')
 			&& claimedKeys.endsWith(',conversation.composer.dock'),
 		claimedKeys)
 	check('the wordmark is registered below the shipped name', claimed[0]?.registration?.options?.priority === -1, String(claimed[0]?.registration?.options?.priority))
@@ -971,6 +971,10 @@ async function checkBrowserHalf() {
 	check('the command line seats itself in the card\'s overlay, after the completion ghost',
 		commandSeat?.registration?.options?.order === 11 && commandSeat?.registration?.options?.name === 'conversation.input.overlay',
 		JSON.stringify(commandSeat?.registration?.options))
+	const nextSeat = claimed.find(claim => claim.registration?.options?.id === 'purifier-next')
+	check('the next-prompts tab seats itself in the card\'s overlay, after the completion ghost',
+		nextSeat?.registration?.options?.order === 15 && nextSeat?.registration?.options?.name === 'conversation.input.overlay',
+		JSON.stringify(nextSeat?.registration?.options))
 	const yoloSeat = claimed.find(claim => claim.registration?.options?.id === 'purifier-yolo')
 	check('the yolo switch seats itself in the composer dock, after the side conversation\'s line',
 		yoloSeat?.registration?.options?.order === 12 && yoloSeat?.registration?.options?.name === 'conversation.composer.dock',
@@ -1046,6 +1050,7 @@ async function checkBrowserHalf() {
 	checkGroupRun(runtime, run, installed.find(entry => entry.label === 'purifier: running groups'), installed, serve, sources)
 	checkNotices(runtime, { run, serve, installed, status, sources, opened, projected, subscribers, locale: localeFace })
 	await checkCompletion(runtime, claimed[3].registration.occupant, { projected, subscribers })
+	await checkNext(runtime, nextSeat.registration.occupant, { projected, subscribers })
 	await checkCommand(runtime, run, installed, commandSeat?.registration?.occupant, { projected, subscribers })
 	await checkApprovalNote(runtime, claimed.find(claim => claim.key === 'conversation.approval.detail'), { projected, subscribers, locale: localeFace })
 	const boardSeat = claimed.find(claim => claim.registration?.options?.id === 'purifier-core-board')
@@ -1058,8 +1063,8 @@ async function checkBrowserHalf() {
 	// a host that never serves `purifier` shows no configure control at all.
 	check('the settings watch follows the namespace the host half declares', watches[0]?.namespaces?.join(',') === 'purifier', JSON.stringify(watches[0]?.namespaces))
 	check('nothing further is registered before the namespace is served',
-		claimed.length === 12
-		&& claimed.slice(10).map(claim => claim.key).join(',') === 'sidebar.right.pane.tab,purifier.side.conversation',
+		claimed.length === 13
+		&& claimed.slice(11).map(claim => claim.key).join(',') === 'sidebar.right.pane.tab,purifier.side.conversation',
 		claimed.map(c => c.key).join(', '))
 	const releasedAt = released.length
 	const stopWatch = watches[0].register(new Set(['purifier']))
@@ -3694,8 +3699,10 @@ function checkCaret(css, effect, runtime, run) {
 }
 
 /**
- * Assert the activity orb: the shipped ring must be hidden, and the painter must
- * actually draw a depth-shaded sphere that turns.
+ * Assert the activity orb: the shipped ring must be hidden, the painter must
+ * actually draw a depth-shaded sphere that turns, and the canvas must stay over
+ * its loader when the list moves it — the mutation a reorder is, the glide the
+ * shell answers it with, and the still screen that costs one measure and no more.
  *
  * The canvas stub records every arc, so a frame is read back as geometry: where
  * the particles landed, how large they were, and how bright each one was drawn.
@@ -3708,7 +3715,16 @@ function checkCaret(css, effect, runtime, run) {
 function checkOrb(css, effect, runtime, projected, subscribers) {
 	check('the shipped ring gives way to the orb', css.includes(`[class*='_spinnerTrack']`) && css.includes(`[class*='_spinnerArc']`) && css.includes('display: none'))
 	check('the orb canvas is decoration, fixed over the loader', css.includes('.dsh-purifier-orb') && css.includes('pointer-events: none'))
+	// The painter watches the column the rows are rendered in, so the observer
+	// class and a column to watch are published around this effect the way the
+	// rail's and the running groups' checks publish them: the stub hands
+	// MutationObserver to a check that reads one, and to no other.
+	const column = runtime.node('div')
+	runtime.serve("[class*='_sidebarCol']", [column])
+	const watched = runtime.observers.length
+	globalThis.MutationObserver = runtime.mutationObserver
 	const cleanup = effect()
+	const orbWatches = runtime.observers.slice(watched)
 	runtime.tick(0)
 	const canvas = runtime.document.body.children.find(el => el.tagName === 'canvas')
 	check('one canvas per visible loader', runtime.document.body.children.filter(el => el.tagName === 'canvas').length === 1, String(runtime.document.body.children.length))
@@ -3776,8 +3792,57 @@ function checkOrb(css, effect, runtime, projected, subscribers) {
 	runtime.tick(runtime.now)
 	check('a loader that comes back gets its canvas back', runtime.document.body.children.filter(el => el.tagName === 'canvas').length === 1, String(runtime.document.body.children.length))
 
+	// The list moves under the orb, and the painter's own second is far too slow
+	// for it. A row that changed place is a mutation in the column the rows are
+	// rendered in, and the row the shell then glides carries an animation of its
+	// own — so the box is read on every frame of that glide and on no other. The
+	// loader counts its own box reads, which is where the budget is read from.
+	check('the painter watches the column the rows are rendered in',
+		orbWatches.length === 1 && orbWatches[0].targets[0]?.target === column
+			&& orbWatches[0].targets[0]?.options?.subtree === true,
+		`${orbWatches.length} watch(es), ${JSON.stringify(orbWatches[0]?.targets?.[0]?.options)}`)
+
+	runtime.window.emit('scroll', {})
+	const stillReads = runtime.loader.rects
+	runtime.tick(runtime.now)
+	runtime.tick(runtime.now)
+	check('a screen where nothing moves is measured once, not per frame',
+		runtime.loader.rects - stillReads === 1, `${runtime.loader.rects - stillReads} measures over two frames`)
+
+	// The halo this bundle paints animates the row's `::before`, and it runs for as
+	// long as the Session does: a painter that counted it as motion would measure
+	// for ever.
+	runtime.orbRow.animations = [{ effect: { pseudoElement: '::before' } }]
+	runtime.window.emit('scroll', {})
+	const haloReads = runtime.loader.rects
+	runtime.tick(runtime.now)
+	runtime.tick(runtime.now)
+	check('and the halo\'s own breath is not motion',
+		runtime.loader.rects - haloReads === 1, `${runtime.loader.rects - haloReads} measures over two frames`)
+
+	runtime.orbRow.animations = [{ effect: { pseudoElement: null } }]
+	runtime.window.emit('scroll', {})
+	const glideReads = runtime.loader.rects
+	runtime.tick(runtime.now)
+	runtime.tick(runtime.now)
+	check('a row the shell is gliding is followed frame by frame',
+		runtime.loader.rects - glideReads === 2, `${runtime.loader.rects - glideReads} measures over two frames`)
+
+	// The glide ends, the follow ends with it, and the reorder itself is what wakes
+	// the next pass: a mutation in that column measures on the frame after it.
+	runtime.orbRow.animations = []
+	runtime.tick(runtime.now)
+	runtime.tick(runtime.now)
+	const settled = runtime.loader.rects
+	orbWatches[0]?.emit()
+	runtime.tick(runtime.now)
+	check('a mutation in that column measures on the next frame',
+		runtime.loader.rects - settled === 1, `${runtime.loader.rects - settled} measures after the mutation`)
+
 	cleanup()
 	check('unmounting removes the canvases and the animation', runtime.document.body.children.length === 0, String(runtime.document.body.children.length))
+	check('and drops the watch it took on the rows', orbWatches[0]?.targets.length === 0, String(orbWatches[0]?.targets.length))
+	delete globalThis.MutationObserver
 }
 
 /**
@@ -5077,6 +5142,182 @@ async function checkCompletion(runtime, seat, settings) {
 }
 
 /**
+ * Drive the next-prompts tab against the stub page.
+ *
+ * React is not rendered here either, but the seat's five effects are real, and so
+ * are the key listener, the settle it schedules and the request that follows.
+ * The host half is stubbed at `window.fetch`, the shell at `inputActions`, and the
+ * turn at the Session hook: what the checks read back is when the question is
+ * asked, what it carries, what the panel draws, and what a key does to it — Tab
+ * taken by someone else above all, which is the one way this feature could take a
+ * keystroke that belongs to the completion.
+ * @param runtime - the stubbed DOM.
+ * @param seat - the occupant the bundle registers in the composer's overlay slot.
+ * @param settings - the settings projection, so the knobs can be moved under it.
+ */
+async function checkNext(runtime, seat, settings) {
+	const { projected, subscribers } = settings
+	const document = runtime.document
+	/** Let the answer's own promises run; nothing here waits on a real clock. */
+	const settle = () => new Promise((resolve) => { setImmediate(resolve) })
+
+	/** The composer's editable, which is where the tab's Tab is read from. */
+	const editable = runtime.node('div')
+	editable.matches = (selector) => selector === '[data-composer-input]'
+	editable.contains = (node) => node === editable
+	runtime.serve('[data-composer-input]', [editable])
+	document.activeElement = editable
+
+	const answers = []
+	const asked = []
+	runtime.window.fetch = (url, init) => {
+		asked.push({ url, init })
+		const answer = answers.shift() ?? { prompts: [{ title: 'First', text: 'one' }] }
+		return Promise.resolve({ ok: true, json: () => Promise.resolve(answer) })
+	}
+	const inserted = []
+	const inputActions = {
+		captureInsertion: () => ({ draftRev: 3 }),
+		insertText: (text, span) => { inserted.push({ text, span }); return true },
+	}
+	const THREE = [
+		{ title: 'First', text: 'run the tests that failed' },
+		{ title: 'Second', text: 'fix the fixture path' },
+		{ title: 'Third', text: 'show me what changed' },
+	]
+
+	/**
+	 * One render pass, and the effects it pushed in the order the seat declares
+	 * them: the seat's registration, the turn it follows, the panel it closes, the
+	 * listener it installs, and the measurement it takes.
+	 */
+	const draw = (draft, running, phase = 'plain') => {
+		runtime.resetHooks()
+		const tree = seat({
+			sessionId: 'sess-1',
+			useInput: (select) => select({ draft, phase }),
+			useSession: (select) => select({ running }),
+			inputActions,
+		})
+		return { tree, effects: runtime.effects.splice(0, runtime.effects.length) }
+	}
+	/** Move the knobs the way the Configure form moves them. */
+	const project = (values) => {
+		projected.value = { ...(projected.value ?? {}), ...values }
+		for (const listener of subscribers) listener()
+	}
+
+	// The effects of every drive before this one are still in the stub's list —
+	// nothing splices them but a drive that reads its own — so the ones this seat
+	// pushes are counted from an empty list rather than found at the end of a full one.
+	runtime.effects.length = 0
+	const mounted = draw('', false)
+	check('the tab seat draws nothing over an idle Session with no answer yet',
+		mounted.tree === null, JSON.stringify(mounted.tree))
+	// A canary rather than a claim about the feature: the drive below reads the
+	// effects by position, so one added to the seat has to be read here first.
+	check('the seat declares the five effects this drive reads by position',
+		mounted.effects.length === 5, String(mounted.effects.length))
+	const stop = mounted.effects[3]()
+	mounted.effects[1]()
+
+	// The turn goes out, and then it ends: the flag dropping is the whole of what
+	// this feature is about, so it is what the effects are driven with.
+	draw('', true).effects[1]()
+	const ended = draw('', false)
+	ended.effects[1]()
+	check('a turn that has just ended waits out the settle before asking',
+		asked.length === 0, `${asked.length} request(s)`)
+	runtime.advance(399)
+	check('a settle that has not passed asks nothing', asked.length === 0, `${asked.length} request(s)`)
+	answers.push({ prompts: [], reason: 'unfinished' }, { prompts: THREE })
+	runtime.advance(1)
+	await settle()
+	check('the settle asks the host for three things to say next',
+		asked.length === 1 && asked[0].url === '/purifier/next', `${asked.length} request(s) at ${asked[0]?.url}`)
+	const first = JSON.parse(String(asked[0]?.init?.body))
+	check('the request names the Session, the language and nothing already offered',
+		first.session === 'sess-1' && (first.language === 'en' || first.language === 'zh')
+		&& Array.isArray(first.avoid) && first.avoid.length === 0,
+		JSON.stringify(first))
+	check('a log that has not committed the answer yet is asked about once more',
+		asked.length === 1 && asked[0].init?.body !== undefined && String(asked[0].init.body).includes('sess-1'))
+	runtime.advance(1400)
+	await settle()
+	check('and the retry is what draws the three', asked.length === 2, `${asked.length} request(s)`)
+
+	const ready = draw('', false).tree
+	check('the tab is drawn on the composer card once the three have arrived',
+		ready !== null && String(ready.props.className).endsWith('dsh-purifier-next')
+		&& ready.props['data-state'] === 'ready' && ready.props['data-open'] === 'false',
+		`${ready?.props?.className} ${ready?.props?.['data-state']} ${ready?.props?.['data-open']}`)
+	const panel = ready?.props?.children?.[0]
+	const rows = panel?.props?.children?.[0]?.props?.children ?? []
+	check('the panel carries one row per message, in the order they were offered',
+		rows.length === 3 && rows[0]?.props?.children?.[0]?.props?.children?.[1]?.props?.children === THREE[0].text,
+		JSON.stringify(rows.map(row => row?.props?.['data-active'])))
+	check('the first row is the one picked, and the tab names the key that opens it',
+		rows[0]?.props?.['data-active'] === 'true' && rows[0]?.props?.['aria-selected'] === 'true'
+		&& ready?.props?.children?.[1]?.props?.children?.[0]?.props?.children === 'Tab',
+		JSON.stringify(ready?.props?.children?.[1]?.props?.children?.map(child => child?.props?.children)))
+
+	// Tab, which is the whole of the gesture — and the first thing checked is what
+	// happens when another listener has already answered it, because the completion
+	// takes the same key for the same reason one state earlier.
+	const claimed = runtime.key('Tab', { target: editable, defaultPrevented: true })
+	check('a Tab another listener has already answered is left to it',
+		draw('', false).tree?.props?.['data-open'] === 'false', String(claimed.defaultPrevented))
+	const opened = runtime.key('Tab', { target: editable })
+	check('Tab is consumed, so the shell\'s focus gesture never sees it',
+		opened.defaultPrevented === true && opened.stopped === true, `${opened.defaultPrevented} / ${opened.stopped}`)
+	const shown = draw('', false).tree
+	check('and the panel opens on the first of the three',
+		shown?.props?.['data-open'] === 'true' && shown?.props?.children?.[0]?.props?.['aria-hidden'] === 'false',
+		String(shown?.props?.['data-open']))
+
+	runtime.key('ArrowDown', { target: editable })
+	const moved = draw('', false).tree?.props?.children?.[0]?.props?.children?.[0]?.props?.children ?? []
+	check('the arrow walks the three, and the walk wraps',
+		moved[1]?.props?.['data-active'] === 'true' && moved[0]?.props?.['data-active'] === 'false',
+		JSON.stringify(moved.map(row => row?.props?.['data-active'])))
+	const digit = runtime.key('Digit3', { target: editable })
+	check('a row\'s own digit takes it, through the shell\'s own insertion',
+		digit.defaultPrevented === true && inserted.length === 1
+		&& inserted[0].text === THREE[2].text && inserted[0].span?.draftRev === 3,
+		JSON.stringify(inserted))
+	check('and taking one puts the panel away',
+		draw('', false).tree?.props?.['data-open'] === 'false')
+
+	// The other control: three others, asked for by naming what was offered.
+	runtime.key('Tab', { target: editable })
+	const foot = draw('', false).tree?.props?.children?.[0]?.props?.children?.[1]
+	foot?.props?.children?.[1]?.props?.onClick()
+	await settle()
+	check('asking again names the three already offered',
+		asked.length === 3 && JSON.parse(String(asked[2].init.body)).avoid.join(' ') === THREE.map(one => one.text).join(' '),
+		String(asked[2]?.init?.body))
+
+	// A draft in the field is the completion's moment, and the tab goes with it.
+	check('a draft typed in the field takes the tab away',
+		draw('run the tests', false).tree === null)
+	check('and a turn that is out takes it away too', draw('', true).tree === null)
+
+	project({ nextEnabled: 0 })
+	check('the switch off draws nothing over the same three',
+		draw('', false).tree === null)
+	const quiet = asked.length
+	project({ nextEnabled: 1 })
+	runtime.advance(4000)
+	await settle()
+	check('and the switch off asks the host nothing more', asked.length === quiet, `${asked.length} request(s)`)
+
+	stop()
+	// The stub keeps one hook table for every component it renders, so the seat's
+	// state slots are the next occupant's unless they are dropped here.
+	runtime.hooks.length = 0
+}
+
+/**
  * Drive the command line against the stub page.
  *
  * React is not rendered here either, but the seat's two effects are real, and so
@@ -6194,10 +6435,22 @@ function createRuntime() {
 	const body = element('body')
 	/** One recorded orb frame: the arcs drawn, and the colour each was drawn in. */
 	const orbFrames = []
+	/**
+	 * The row the loader stands on, which is what the painter asks whether the
+	 * shell is moving it: `animations` is what a check puts there. A row mid-glide
+	 * carries the shell's own keyframe animation, and the halo this bundle paints
+	 * animates the row's `::before` for as long as the Session runs — which is
+	 * reported on the row's subtree, not on the row itself, exactly as an engine
+	 * reports it.
+	 */
+	const orbRow = { animations: [], getAnimations: () => orbRow.animations }
 	const loader = {
 		className: 'R0W1x_sessionRow',
 		isConnected: true,
-		getBoundingClientRect: () => ({ left: 120, top: 60, width: 14, height: 14 }),
+		closest: () => orbRow,
+		/** Counted: a glide is followed frame by frame and a still row is not. */
+		rects: 0,
+		getBoundingClientRect: () => { loader.rects += 1; return { left: 120, top: 60, width: 14, height: 14 } },
 	}
 
 	const target = (name, extra = {}) => ({
@@ -6330,6 +6583,8 @@ function createRuntime() {
 	/** Drain every queued callback, as one browser frame would. */
 	runtime.tick = (now) => { for (const callback of frames.splice(0, frames.length)) callback(now) }
 	runtime.loader = loader
+	/** The row under that loader, for the checks that move it. */
+	runtime.orbRow = orbRow
 	/** The observers the features installed, so a check can fire one by hand. */
 	runtime.observers = observers
 	/** The observer class itself, for the check that publishes it. */

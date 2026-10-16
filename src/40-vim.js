@@ -62,6 +62,15 @@
 		const VIM_PANES = ["[class*='_sidebarCol']", "[class*='_centerCol']", '[data-rightbar-col]']
 		/** The composer: `i` puts the caret here, and `l` goes into it. */
 		const VIM_COMPOSER = '[data-composer-input]'
+		/** The composer's card, the surface its own action disc is drawn on. */
+		const VIM_CARD = '[data-composer-card]'
+		/**
+		 * The card's own action disc — the arrow while there is something to send,
+		 * the square while a turn is out. Narrowed the way the composer's sheet
+		 * narrows it: `primary` is a local name several packages declare, and only a
+		 * button that follows the controls row in the trailing group is this one.
+		 */
+		const VIM_DISC = "[class*='_standardControls'] ~ [class*='_primary']"
 		/** Where the shell renders a conversation's live turn. `:stop` targets it. */
 		const VIM_CONVERSATION = '[data-conversation-region]'
 		/**
@@ -1589,6 +1598,21 @@
 			}
 
 			/**
+			 * Whether a turn is out on the composer on screen, read from the shell's
+			 * own action disc: while a turn runs, that disc holds the stop glyph —
+			 * the square the shell draws inside it — and nothing else the card holds
+			 * does. It is the same read the run edge makes of the same button, kept
+			 * here because the release below has to make its decision inside the key
+			 * that raised it, where no subscription can answer.
+			 * @returns whether the shell's disc says a turn is running.
+			 */
+			const composerRunning = () => {
+				const card = document.querySelector?.(VIM_CARD)
+				if (card === null || card === undefined || typeof card.querySelectorAll !== 'function') return false
+				return [...card.querySelectorAll(VIM_DISC)].some((disc) => disc.querySelector(':scope > svg > rect') !== null)
+			}
+
+			/**
 			 * Hand the keyboard back to the layer. INSERT is the only mode that
 			 * types, and the field it typed into is the shell's, not this layer's:
 			 * left focused, it keeps every key that arrives next — a control key is
@@ -1596,21 +1620,42 @@
 			 * over the conversation, so the eye and the keyboard are in two places
 			 * at once. The text stays; the selection it held does not, which is what
 			 * vim does to a visual selection when it returns to NORMAL.
+			 *
+			 * A turn that is out is the one time the field is *kept*. The shell stops
+			 * a running turn on two Escape presses, and it reads each press against
+			 * the key's own target — the first element in the composed path, which is
+			 * the field the key was delivered to. Released here, while the first of
+			 * the two is still travelling, the field stops being that target before
+			 * the shell's own listener runs: the composer counts once, the body
+			 * counts never, the two presses are not the same press, and the stop is
+			 * dropped with nothing on screen saying so. Held, both presses resolve to
+			 * the field, and the release happens on the next Escape — by which time
+			 * there is no run left to protect.
 			 */
-			const releaseField = () => {
+			const releaseField = (held) => {
+				if (held === true && composerRunning()) return true
 				const active = document.activeElement
-				if (active === null || active === undefined) return
-				if (typeof active.closest !== 'function') return
-				if (active.closest(VIM_EDITABLE) === null) return
+				if (active === null || active === undefined) return false
+				if (typeof active.closest !== 'function') return false
+				if (active.closest(VIM_EDITABLE) === null) return false
 				if (typeof active.blur === 'function') active.blur()
+				return false
 			}
+
+			/**
+			 * A field the release has kept for a turn that is out. The mode has
+			 * already moved on — the layer is in NORMAL and the reader is reading —
+			 * so what this holds is only the promise to hand the field back, which
+			 * the next key that leaves it alone keeps.
+			 */
+			let heldField = false
 
 			/** Take a mode, and undo whatever the last one had put on screen. */
 			const setMode = (next) => {
 				if (mode === next) return
 				const previous = mode
 				mode = next
-				if (previous === 'insert') releaseField()
+				if (previous === 'insert') heldField = releaseField(true)
 				if (previous === 'hint') { hintTargets = []; trimPool(badgePool, 0) }
 				if (previous === 'visual' && next !== 'visual') trimPool(markPool, 0)
 				if (previous === 'help' && next !== 'help') helpBox.style.display = 'none'
@@ -2013,6 +2058,17 @@
 				// carry it, and the ones that arrive alone are the glue between them.
 				if (VIM_MODIFIERS.has(event.code)) return
 				if (event.metaKey) return
+				// A field the release kept for a turn that was out is handed back on
+				// the first key that reaches the layer after it — Escape included, so
+				// long as the shell's disc no longer holds a stop for it, because then
+				// the press is a stop again and the target has to stay where it is.
+				// That is one rule rather than two: the field is released when nothing
+				// is running, and kept while something is, which is exactly what the
+				// shell's own count is made of.
+				if (heldField && (event.code !== 'Escape' || !composerRunning())) {
+					heldField = false
+					releaseField(false)
+				}
 				const target = event.composedPath?.()[0] ?? event.target
 				const element = target instanceof Element ? target : null
 				if (mode === 'insert') {

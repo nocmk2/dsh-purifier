@@ -1,0 +1,365 @@
+/* The next prompts: a tab sitting on the composer card's top edge, and the panel
+   it unfolds.
+
+   The tab is the whole of the collapsed feature, and it is drawn as what it is: a
+   tab, the shape a folder wears when something is filed behind it, standing on the
+   card's own edge directly above the first character of the draft. It takes the
+   card's fill and the card's hairline, drawn on the three sides that are not the
+   card — the fourth side is where the two surfaces meet, and a line there would be
+   the one thing that made two boxes of one card. It is hung one pixel over the
+   card's own top edge so its fill covers that hairline where the two meet, which is
+   what makes the silhouette continuous across the seam.
+
+   The panel is the shell's own menu dress — the surface, the blur, the elevation —
+   because what it is is a list of choices, and the composer already has one of
+   those hanging above it in the same dress. It hangs above the tab rather than
+   replacing it: the tab stays where the reader last saw it, keeps the count of
+   what is behind it, and is the control that puts the panel away.
+
+   Both are children of a zero-height box pinned to the card's top-left corner.
+   'top: 0' is the same line whether the shell's zero-height overlay anchor is the
+   containing block or the card itself is, which is what keeps the pair in place
+   when the run edge stands the anchor down to 'display: contents' (see the flow
+   sheet). */
+
+html [data-composer-card] .dsh-purifier-next {
+  /* Where the card's text column starts: the seat measures the field's own left
+     edge and padding and writes it here, and the fallback is the composer sheet's
+     own 14px, so the tab is on the column even before the first measurement. */
+  --dsh-purifier-next-inset: 14px;
+  /* The tab's own height, named once: the panel is hung clear of it by this much
+     plus a breath, and a height that moved without the panel moving would put the
+     two in each other's way. */
+  --dsh-purifier-next-tab: 20px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  /* Above the field and the shell's own popups that sit in this slot, below the
+     shell's menus, which claim 100 in the same stack. */
+  z-index: 3;
+}
+
+/* The tab. */
+html [data-composer-card] .dsh-purifier-next-tab {
+  position: absolute;
+  box-sizing: border-box;
+  /* The one pixel the tab puts over the card's own top edge: the fill covers the
+     hairline the card draws there, so the two surfaces read as one silhouette with
+     a tab standing on it rather than as a chip laid against a line. */
+  bottom: -1px;
+  left: var(--dsh-purifier-next-inset);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--dsh-purifier-next-tab);
+  max-width: calc(100% - var(--dsh-purifier-next-inset) - 12px);
+  margin: 0;
+  padding: 0 8px 0 5px;
+  border: 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  border-right: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  border-left: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  border-radius: 8px 8px 0 0;
+  background: var(--dsw-specific-input-major, #fff);
+  color: var(--dsw-alias-label-secondary, #61666b);
+  font-family: var(--dsw-font-family);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  /* The pointer's answer, and the whole of what says this is a control: the fill
+     steps toward the label ink, so the tab does not move under the hand. */
+  transition: background-color 0.14s ease;
+}
+
+/* Open, the tab takes the panel's own surface: the two stand five pixels apart, and
+   a tab that kept the card's fill while the list above it wore the menu's would
+   read as two things that happen to be near each other. The keycap says what the
+   press does; the fill says which surface the press belongs to. */
+html [data-composer-card] .dsh-purifier-next[data-open='true'] .dsh-purifier-next-tab {
+  background: var(--dsw-alias-menu-group-header-fill, #f8f9faf0);
+}
+
+html [data-composer-card] .dsh-purifier-next-tab:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1b1b1b) 5%, var(--dsw-specific-input-major, #fff));
+}
+
+html [data-composer-card] .dsh-purifier-next[data-open='true'] .dsh-purifier-next-tab:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1b1b1b) 6%, var(--dsw-alias-menu-group-header-fill, #f8f9faf0));
+}
+
+html [data-composer-card] .dsh-purifier-next-tab:active {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1b1b1b) 9%, var(--dsw-specific-input-major, #fff));
+}
+
+html [data-composer-card] .dsh-purifier-next-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* While the three are being written. The tab cannot be pressed — there is nothing
+   behind it yet — so the pointer is told that, and the label says what is
+   happening. */
+html [data-composer-card] .dsh-purifier-next-tab[data-busy='true'] {
+  cursor: default;
+}
+
+html [data-composer-card] .dsh-purifier-next-tab[data-busy='true']:hover {
+  background: var(--dsw-specific-input-major, #fff);
+}
+
+/* The key that opens the tab, in the composer's own small-chip dress — the same
+   chip the completion's ghost ends with, because it is the same key doing the same
+   kind of thing one state earlier. */
+html [data-composer-card] .dsh-purifier-next-key {
+  flex: none;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: var(--dsw-radius-xs, 6px);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  color: var(--dsw-alias-label-tertiary, #979da6);
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+}
+
+html [data-composer-card] .dsh-purifier-next-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The light: the tab's own band of accent while the answer is out, the same light
+   the run edge and the running row carry, at the one angle this shape has room
+   for. The accent is the shell's own token and is not named again here — a literal
+   beside it would be a second place the colour is decided, which the group's own
+   sheet is read for and this one has no reason to spend. It is drawn inside the tab's own radius by an inset overlay rather than as
+   a border, so the label stays legible over it in both themes. */
+html [data-composer-card] .dsh-purifier-next-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 32%,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 38%, transparent) 44%,
+    var(--dsw-alias-state-business-primary) 50%,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 38%, transparent) 56%,
+    transparent 68%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html [data-composer-card] .dsh-purifier-next-light {
+    animation: dsh-purifier-next-think 1.8s ease-in-out infinite alternate;
+  }
+}
+
+/* A reader who asked for less motion keeps the sentence and loses the band: an
+   ellipsis already says "not yet", and a gradient held still on a 20px tab is a
+   stripe rather than a light. */
+@media (prefers-reduced-motion: reduce) {
+  html [data-composer-card] .dsh-purifier-next-light {
+    display: none;
+  }
+}
+
+@keyframes dsh-purifier-next-think {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+/* The panel: the shell's menu dress, hung clear of the tab's own top edge. */
+html [data-composer-card] .dsh-purifier-next-panel {
+  position: absolute;
+  box-sizing: border-box;
+  bottom: calc(var(--dsh-purifier-next-tab) + 4px);
+  left: var(--dsh-purifier-next-inset);
+  /* A menu, not a page: wide enough for a message and a title beside it, and never
+     wider than the card it hangs from. */
+  width: min(520px, calc(100% - var(--dsh-purifier-next-inset) - var(--dsh-purifier-next-inset)));
+  padding: 6px;
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-specific-menu, #f8f9faf0);
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
+  box-shadow: var(--dsw-elevation-panel);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  color: var(--dsw-alias-label-primary, #1b1b1b);
+  font-family: var(--dsw-font-family);
+  font-size: 12px;
+  /* Closed, the panel is out of the way in every sense: no pointer, no keys, and
+     nothing inside it on the tab order. Visibility is what does the last of
+     those — the rows are not focusable but the control in the foot is, and a button
+     a Tab can reach inside a panel nobody can see is a focus the reader loses. It
+     is stepped rather than faded: the fade is given its own duration to finish in,
+     and only then does the panel go. */
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(6px) scale(0.995);
+  transform-origin: bottom left;
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.18s;
+}
+
+html [data-composer-card] .dsh-purifier-next[data-open='true'] .dsh-purifier-next-panel {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  /* Open, the panel is visible from the first frame: only the closing transition
+     waits for the fade it is leaving behind. */
+  transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0, 0, 1), visibility 0s;
+}
+
+/* A reader who asked for less motion gets the panel without the rise: the fade is
+   what says something arrived, and the movement is the part that is not needed. */
+@media (prefers-reduced-motion: reduce) {
+  html [data-composer-card] .dsh-purifier-next-panel {
+    transform: none;
+    transition: opacity 0.12s linear;
+  }
+}
+
+html [data-composer-card] .dsh-purifier-next-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* One of the three. The row is the target, the whole of it, including the space
+   the keycap sits in: the pointer aims at a sentence, not at a line of it. */
+html [data-composer-card] .dsh-purifier-next-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 7px 8px 8px 10px;
+  border-radius: var(--dsw-radius-md, 12px);
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+html [data-composer-card] .dsh-purifier-next-row[data-active='true'] {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+}
+
+/* The move the message makes, in the shell's own title weight — the line a reader
+   scans to choose, with the message itself under it to read once chosen. */
+html [data-composer-card] .dsh-purifier-next-title {
+  display: block;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary, #1b1b1b);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The message, at two lines and never more: a suggestion that has to be scrolled
+   to be read is longer than a suggestion, and the reader can open the whole of it
+   by taking it into the draft. */
+html [data-composer-card] .dsh-purifier-next-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary, #61666b);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+html [data-composer-card] .dsh-purifier-next-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* The digit that takes the row, at the trailing edge the way the shell's own menus
+   put a shortcut there. */
+html [data-composer-card] .dsh-purifier-next-index {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  padding: 0 4px;
+  border-radius: var(--dsw-radius-xs, 6px);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  color: var(--dsw-alias-label-caption, #adb2b8);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+html [data-composer-card] .dsh-purifier-next-row[data-active='true'] .dsh-purifier-next-index {
+  background: var(--dsw-alias-interactive-bg-active, rgba(38, 49, 72, 0.1));
+  color: var(--dsw-alias-label-secondary, #61666b);
+}
+
+/* The foot: what the keys do, and the one control that asks for three others. It
+   is a hairline under the rows rather than a second surface, because it belongs to
+   the list rather than sitting beside it. */
+html [data-composer-card] .dsh-purifier-next-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 7px 8px 2px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.04));
+  color: var(--dsw-alias-label-caption, #adb2b8);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+html [data-composer-card] .dsh-purifier-next-hints {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+html [data-composer-card] .dsh-purifier-next-kbd {
+  padding: 0 4px;
+  border-radius: var(--dsw-radius-xs, 6px);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  color: var(--dsw-alias-label-tertiary, #979da6);
+  font-size: 10px;
+  line-height: 15px;
+}
+
+/* Ask for three others: a text control rather than a disc, because what it does is
+   named better than it is drawn, and it is the one thing in the panel that is not
+   one of the three. */
+html [data-composer-card] .dsh-purifier-next-again {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #61666b);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  appearance: none;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+html [data-composer-card] .dsh-purifier-next-again:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  color: var(--dsw-alias-label-primary, #1b1b1b);
+}

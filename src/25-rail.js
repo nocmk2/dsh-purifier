@@ -667,8 +667,8 @@
 		const RAIL_CARD_NOTE_LIMIT = 32
 		/** What the card calls a Session's two states, in the reader's language. */
 		const RAIL_CARD_WORDS = {
-			zh: { running: '运行中', idle: '空闲' },
 			en: { running: 'Running', idle: 'Idle' },
+			zh: { running: '运行中', idle: '空闲' },
 		}
 		/** The units a "how long ago" is told in, largest first. */
 		const RAIL_CARD_UNITS = [

@@ -395,11 +395,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 }
 
 /**
- * The page the orb is read on: one session row with a loader in it, in the
- * shell's own shape — the row and the `ongoing` dot are what the painter looks
- * for — and a business accent nothing else on the page carries, so a pixel that
- * holds it can only have come through the probe element the accent is resolved
- * with.
+ * The page the orb is read on: the sidebar column holding two session rows, with
+ * a loader in the lower one, in the shell's own shape — the column, the row and
+ * the `ongoing` dot are what the painter looks for — and a business accent
+ * nothing else on the page carries, so a pixel that holds it can only have come
+ * through the probe element the accent is resolved with.
+ *
+ * `__reorder` moves the running row to the top of the list the way the shell
+ * reorders it, and starts the glide the shell answers a reorder with, held paused
+ * so a check can stand at a chosen moment of it rather than wherever the machine's
+ * clock happened to be.
  * @returns the HTML.
  */
 function orbFixture() {
@@ -408,12 +413,38 @@ function orbFixture() {
 <style>
 :root { --dsw-alias-state-business-primary: #12ab34; --dsw-alias-label-primary: #0f1115; }
 body { margin: 0; background: #101014; }
+.L_sidebarCol__b { width: 240px; }
 [class*='_sessionRow'] { display: flex; align-items: center; gap: 8px; padding: 6px 10px; color: #d6dae0; font: 13px/20px system-ui; }
 [class*='_sessionRow'] [data-state='ongoing'] { display: block; width: 24px; height: 24px; flex: none; }
 </style>
 </head>
 <body>
+<div class="L_sidebarCol__b"><div class="W_list__l">
+<div class="W_sessionRow__idle"><span class="W_title__t">A quiet task</span></div>
 <div class="W_sessionRow__run"><span class="W_title__t">A running task</span><svg data-state="ongoing" class="W_dot__d" viewBox="0 0 24 24"><circle class="W_spinnerTrack__k" cx="12" cy="12" r="10" fill="none" stroke="#888"></circle><path class="W_spinnerArc__a" d="M12 2a10 10 0 0 1 10 10" fill="none" stroke="#888"></path></svg></div>
+</div></div>
+<script>
+/* The shell's own reorder, in the shell's own numbers: AnimatedRows reads the
+   running row's box before the commit, moves the row, and glides it from the box
+   it held over 200ms. The glide is paused here so a check can stand at a chosen
+   moment of it rather than wherever the machine's clock happened to be. */
+window.__glide = null
+window.__reorder = () => {
+  const list = document.querySelector("[class*='_sessionRow']").parentElement
+  const running = document.querySelector("[class*='_sessionRow']:has([data-state='ongoing'])")
+  const before = running.getBoundingClientRect().top
+  list.insertBefore(running, list.firstElementChild)
+  const after = running.getBoundingClientRect().top
+  const glide = running.animate([
+    { transform: 'translate(0px, ' + String(before - after) + 'px)' },
+    { transform: 'translate(0, 0)' },
+  ], { duration: 200, easing: 'ease-out' })
+  glide.pause()
+  glide.currentTime = 0
+  window.__glide = glide
+}
+window.__glideTo = (at) => { window.__glide.currentTime = at }
+</script>
 </body></html>`
 }
 
@@ -931,6 +962,59 @@ try {
 	seen = await state()
 	check('Escape leaves INSERT', seen.mode === 'NORMAL', String(seen.mode))
 	check('and gives the keyboard back to the page', seen.focus === 'BODY', String(seen.focus))
+
+	// Leaving INSERT is what the shell's two-press stop is read against, and the
+	// release is what can break it. That stop counts Escape by resolving each key's
+	// own target — the first element in the composed path — and both presses have to
+	// resolve to the same one, so a field blurred while the first press is still
+	// travelling moves the target out from under it: the composer counts once, the
+	// body counts never, and the stop is dropped in silence, with nothing on screen
+	// saying so. While a turn is out the field is therefore kept, and it is let go by
+	// the next key that leaves it alone — after the stop has had its two presses.
+	// The turn is stood up the way the shell stands it up, by the stop glyph in its
+	// own action disc, and the fixture's disc is put in and taken out around the keys.
+	// What is read is what the shell reads: the target each press resolves to.
+	const runDisc = () => tab.evaluate(() => {
+		document.querySelector('button[aria-label="Send"] svg')?.insertAdjacentHTML('afterbegin', '<rect width="10" height="10"></rect>')
+	})
+	const restDisc = () => tab.evaluate(() => {
+		document.querySelector('button[aria-label="Send"] svg rect')?.remove()
+	})
+	await runDisc()
+	await tab.keyboard.press('i')
+	await new Promise((resolve) => setTimeout(resolve, 40))
+	await tab.evaluate(() => {
+		window.__escapes = []
+		const composer = document.querySelector('[data-composer-input]')
+		composer.addEventListener('keydown', (event) => {
+			if (event.code !== 'Escape') return
+			window.__escapes.push(event.composedPath()[0] === composer)
+		})
+	})
+	await tab.keyboard.press('Escape')
+	await new Promise((resolve) => setTimeout(resolve, 40))
+	const keptFocused = await tab.evaluate(() => document.activeElement === document.querySelector('[data-composer-input]'))
+	await tab.keyboard.press('Escape')
+	await new Promise((resolve) => setTimeout(resolve, 40))
+	const heldField = await tab.evaluate(() => ({
+		seen: window.__escapes.slice(),
+		mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
+		focused: document.activeElement === document.querySelector('[data-composer-input]'),
+	}))
+	check('a turn that is out keeps the field, so both presses resolve to the composer as their target',
+		keptFocused === true && heldField.seen.length === 2 && heldField.seen.every((one) => one === true)
+			&& heldField.mode === 'NORMAL' && heldField.focused === true,
+		`${JSON.stringify(keptFocused)} / ${JSON.stringify(heldField)}`)
+	await restDisc()
+	await tab.keyboard.press('Escape')
+	await new Promise((resolve) => setTimeout(resolve, 40))
+	const releasedAfter = await tab.evaluate(() => ({
+		mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
+		focused: document.activeElement === document.querySelector('[data-composer-input]'),
+	}))
+	check('and the release lands on the next key, once there is no turn left to protect',
+		releasedAfter.mode === 'NORMAL' && releasedAfter.focused === false,
+		JSON.stringify(releasedAfter))
 
 	await tab.keyboard.press('j')
 	seen = await state()
@@ -2418,6 +2502,262 @@ try {
 	check('and the late answer is not drawn as a ghost for the draft that is there now',
 		lateGhost.named === '', JSON.stringify(lateGhost))
 	await tab.evaluate(() => { window.fetch = window.__goodFetch })
+
+	// The next-prompts tab. It is the other half of the same key one state later:
+	// over an empty draft, after a turn has ended, Tab opens three things to say
+	// rather than taking a continuation. Half of what is checked here is geometry —
+	// the tab has to land on the composer's own text column and stand on the card's
+	// edge, and the panel has to hang above the tab rather than over the field — and
+	// the other half is the key: a Tab another listener has already answered belongs
+	// to that listener, which is the arrangement the completion and the vim layer
+	// both depend on.
+	await tab.evaluate(() => window.__project({ vimEnabled: 0 }))
+	await new Promise((resolve) => setTimeout(resolve, 120))
+	const NEXT_PROMPTS = [
+		{ title: 'Run the tests', text: 'run the tests that came back failed' },
+		{ title: 'Fix the path', text: 'the fixture path needs the new entry point' },
+		{ title: 'Show the diff', text: 'show me which files changed and why' },
+	]
+	const mountedNext = await tab.evaluate(async (list) => {
+		const claim = window.__claims.find(entry => entry.key === 'conversation.input.overlay' && entry.options?.id === 'purifier-next')
+		const card = document.querySelector('[data-composer-card]')
+		const composer = document.querySelector('[data-composer-input]')
+		composer.blur()
+		composer.innerHTML = '<p><br></p>'
+		composer.focus()
+		const holder = document.createElement('div')
+		holder.style.cssText = 'position:absolute;top:0;left:0;right:0;height:0'
+		card.insertBefore(holder, card.firstChild)
+		window.__next = { running: false, draft: '' }
+		window.__nextInserted = []
+		window.__nextAsked = []
+		window.__nextGoodFetch = window.fetch
+		window.fetch = (url, init) => {
+			window.__nextAsked.push({ url, body: String(init?.body ?? '') })
+			return Promise.resolve({ ok: true, json: () => Promise.resolve({ prompts: list }) })
+		}
+		const props = () => ({
+			sessionId: 'session:1',
+			useInput: (select) => select({ draft: window.__next.draft, phase: 'plain' }),
+			useSession: (select) => select({ running: window.__next.running }),
+			inputActions: {
+				captureInsertion: () => ({ draftRev: 4 }),
+				insertText: (text, span) => { window.__nextInserted.push({ text, rev: span.draftRev }); return true },
+			},
+		})
+		/** Build one tree the way React would have built it, refs and keys aside. */
+		const build = (node) => {
+			if (node === null || node === undefined || node === false) return null
+			if (typeof node !== 'object') return document.createTextNode(String(node))
+			const el = document.createElement(node.type)
+			for (const [key, value] of Object.entries(node.props ?? {})) {
+				if (key === 'children' || key === 'ref' || key === 'key') continue
+				if (key === 'className') el.className = value
+				else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value)
+				else if (value !== undefined && value !== null) el.setAttribute(key, String(value))
+			}
+			if (node.props?.ref !== undefined && node.props?.ref !== null) node.props.ref.current = el
+			for (const child of [].concat(node.props?.children ?? [])) {
+				const one = build(child)
+				if (one !== null) el.appendChild(one)
+			}
+			return el
+		}
+		/** One render pass, painted into the holder the way React patches the DOM. */
+		window.__nextPaint = () => {
+			const tree = window.__render(claim.occupant, props())
+			holder.textContent = ''
+			if (tree === null) return null
+			const node = build(tree)
+			holder.appendChild(node)
+			return node
+		}
+		// Mounted on an idle Session: nothing is drawn, and every effect is installed.
+		window.__nextPaint()
+		for (const effect of window.__effects.splice(0)) effect()
+		const idle = holder.children.length
+		// A turn goes out and then it ends, which is the transition the tab is about.
+		window.__next.running = true
+		window.__nextPaint()
+		for (const effect of window.__effects.splice(0)) effect()
+		const during = holder.children.length
+		window.__next.running = false
+		window.__nextPaint()
+		// The turn effect is the second of the five the render pushed, and the settle
+		// it schedules runs on the page's own clock.
+		window.__effects.splice(0)[1]()
+		await new Promise((resolve) => setTimeout(resolve, 800))
+		const node = window.__nextPaint()
+		const box = (child) => { const at = child.getBoundingClientRect(); return { left: at.left, right: at.right, top: at.top, bottom: at.bottom, width: at.width, height: at.height } }
+		const tabNode = node.querySelector('.dsh-purifier-next-tab')
+		return {
+			idle, during,
+			asked: window.__nextAsked.map(one => one.body),
+			tab: box(tabNode),
+			label: node.querySelector('.dsh-purifier-next-label').textContent,
+			key: node.querySelector('.dsh-purifier-next-key').textContent,
+			field: box(composer),
+			card: box(card),
+			focused: document.activeElement === composer,
+		}
+	}, NEXT_PROMPTS)
+	check('a turn that ends leaves a tab on the composer card, and a seat mounted idle draws nothing',
+		mountedNext.idle === 0 && mountedNext.during === 0 && mountedNext.tab.height === 20,
+		JSON.stringify({ idle: mountedNext.idle, during: mountedNext.during, height: mountedNext.tab.height }))
+	check('the settle asks the host once, naming the Session',
+		mountedNext.asked.length === 1 && JSON.parse(mountedNext.asked[0]).session === 'session:1', JSON.stringify(mountedNext.asked))
+	check('the tab stands on the card\'s own top edge, one pixel into it',
+		Math.abs(mountedNext.tab.bottom - (mountedNext.card.top + 1)) <= 1,
+		`tab bottom ${mountedNext.tab.bottom} vs card top ${mountedNext.card.top}`)
+	check('and starts where a draft would: the field\'s own text column',
+		Math.abs(mountedNext.tab.left - (mountedNext.field.left + 14)) <= 1.5,
+		`tab left ${mountedNext.tab.left} vs field ${mountedNext.field.left}`)
+	check('the tab names the key that opens it and what is behind it',
+		mountedNext.key === 'Tab' && mountedNext.label === 'Next steps' && mountedNext.focused === true,
+		`${mountedNext.key} / ${mountedNext.label} / focused ${mountedNext.focused}`)
+
+	await tab.keyboard.press('Tab')
+	const openedNext = await tab.evaluate(() => {
+		const node = window.__nextPaint()
+		const composer = document.querySelector('[data-composer-input]')
+		const box = (child) => { const at = child.getBoundingClientRect(); return { left: at.left, right: at.right, top: at.top, bottom: at.bottom, height: at.height } }
+		const panel = node.querySelector('.dsh-purifier-next-panel')
+		const rows = [...node.querySelectorAll('.dsh-purifier-next-row')]
+		const style = getComputedStyle(panel)
+		return {
+			open: node.getAttribute('data-open'),
+			focused: document.activeElement === composer,
+			tab: box(node.querySelector('.dsh-purifier-next-tab')),
+			panel: box(panel),
+			field: box(composer),
+			radius: style.borderTopLeftRadius,
+			surface: style.backgroundColor,
+			blur: style.backdropFilter || style.webkitBackdropFilter,
+			rows: rows.map(row => ({
+				title: row.querySelector('.dsh-purifier-next-title').textContent,
+				text: row.querySelector('.dsh-purifier-next-text').textContent,
+				active: row.getAttribute('data-active'),
+				fill: getComputedStyle(row).backgroundColor,
+				index: row.querySelector('.dsh-purifier-next-index').textContent,
+			})),
+			keycap: node.querySelector('.dsh-purifier-next-key').textContent,
+		}
+	})
+	check('Tab opens the three and leaves the caret in the composer',
+		openedNext.open === 'true' && openedNext.focused === true && openedNext.keycap === 'Esc',
+		`${openedNext.open} / focused ${openedNext.focused} / ${openedNext.keycap}`)
+	check('the panel hangs above the tab and clear of the field',
+		openedNext.panel.bottom <= openedNext.tab.top && openedNext.panel.bottom < openedNext.field.top,
+		`panel bottom ${openedNext.panel.bottom} vs tab top ${openedNext.tab.top} / field top ${openedNext.field.top}`)
+	check('and it is drawn in the shell\'s menu dress, at the menu step',
+		openedNext.radius === '16px' && openedNext.surface === 'rgba(248, 249, 250, 0.94)' && openedNext.blur.includes('blur(40px)'),
+		`${openedNext.radius} / ${openedNext.surface} / ${openedNext.blur}`)
+	check('the three are drawn with their titles, their messages and their digits',
+		openedNext.rows.length === 3
+		&& openedNext.rows.every((row, at) => row.title === NEXT_PROMPTS[at].title && row.text === NEXT_PROMPTS[at].text && row.index === String(at + 1)),
+		JSON.stringify(openedNext.rows.map(row => `${row.index} ${row.title}`)))
+	check('and the first is the one picked',
+		openedNext.rows[0]?.active === 'true' && openedNext.rows[0]?.fill === 'rgba(38, 49, 72, 0.06)'
+		&& openedNext.rows[1]?.fill === 'rgba(0, 0, 0, 0)',
+		JSON.stringify(openedNext.rows.map(row => row.fill)))
+
+	await tab.keyboard.press('ArrowDown')
+	const walked = await tab.evaluate(() => {
+		window.__nextPaint()
+		return [...document.querySelectorAll('.dsh-purifier-next-row')].map(row => row.getAttribute('data-active'))
+	})
+	check('the arrow walks the three', walked.join(',') === 'false,true,false', JSON.stringify(walked))
+	await tab.keyboard.press('Enter')
+	const entered = await tab.evaluate(() => {
+		window.__nextPaint()
+		return { inserted: window.__nextInserted, open: document.querySelector('.dsh-purifier-next')?.getAttribute('data-open') ?? null }
+	})
+	check('Enter takes the picked message through the shell\'s own insertion, and puts the panel away',
+		entered.inserted.length === 1 && entered.inserted[0].text === NEXT_PROMPTS[1].text && entered.inserted[0].rev === 4
+		&& entered.open === 'false',
+		JSON.stringify(entered))
+
+	// The pointer's own way in: a row is a target, and pressing one takes it without
+	// the mousedown ever moving the caret out of the field it is about to fill.
+	await tab.keyboard.press('Tab')
+	const clicked = await tab.evaluate(() => {
+		window.__nextPaint()
+		const row = document.querySelectorAll('.dsh-purifier-next-row')[2]
+		const at = row.getBoundingClientRect()
+		row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: at.left + 10, clientY: at.top + 8 }))
+		row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX: at.left + 10, clientY: at.top + 8 }))
+		row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: at.left + 10, clientY: at.top + 8 }))
+		// The paint that follows the press is the one the reader sees: a click writes
+		// the record and asks for a render, and only the render moves the panel.
+		window.__nextPaint()
+		return {
+			inserted: window.__nextInserted,
+			focused: document.activeElement === document.querySelector('[data-composer-input]'),
+			open: document.querySelector('.dsh-purifier-next')?.getAttribute('data-open') ?? null,
+		}
+	})
+	check('a click on a row takes that one, and the field keeps the caret',
+		clicked.inserted.length === 2 && clicked.inserted[1].text === NEXT_PROMPTS[2].text
+		&& clicked.focused === true && clicked.open === 'false',
+		JSON.stringify(clicked))
+
+	// The key another listener has already answered. In NORMAL mode the vim layer
+	// binds Tab to a stop and consumes it, and its listener is installed ahead of
+	// this seat's — so the panel must stay shut, and the layer's own move must be
+	// what happens. The layer's status line is the witness that it was NORMAL that
+	// answered the key rather than this seat.
+	await tab.evaluate(() => window.__project({ vimEnabled: 1 }))
+	await new Promise((resolve) => setTimeout(resolve, 150))
+	await tab.keyboard.press('Escape')
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	const beforeVimTab = await tab.evaluate(() => {
+		window.__nextPaint()
+		return { mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null, open: document.querySelector('.dsh-purifier-next')?.getAttribute('data-open') ?? null }
+	})
+	await tab.keyboard.press('Tab')
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	const afterVimTab = await tab.evaluate(() => {
+		window.__nextPaint()
+		return { mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null, open: document.querySelector('.dsh-purifier-next')?.getAttribute('data-open') ?? null }
+	})
+	check('a Tab the vim layer has already answered in NORMAL keeps the panel shut',
+		beforeVimTab.mode === 'NORMAL' && beforeVimTab.open === 'false' && afterVimTab.open === 'false',
+		JSON.stringify({ before: beforeVimTab, after: afterVimTab }))
+	await tab.keyboard.press('i')
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	await tab.keyboard.press('Tab')
+	const afterInsertTab = await tab.evaluate(() => {
+		window.__nextPaint()
+		return { mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null, open: document.querySelector('.dsh-purifier-next')?.getAttribute('data-open') ?? null }
+	})
+	check('and gives the key back in INSERT, where the panel is this seat\'s to open',
+		afterInsertTab.open === 'true', JSON.stringify(afterInsertTab))
+	// Put the page back the way this drive found it: the layer's own key handling,
+	// the fixture's recording fetch, no panel of this seat's left open, and the
+	// keyboard in INSERT where the next section expects the composer to be. The
+	// panel is closed through its own control, because an Escape would be answered
+	// by the layer first — which is exactly what the check above says.
+	const restored = await tab.evaluate(() => {
+		window.__nextPaint()
+		document.querySelector('.dsh-purifier-next-tab')?.click()
+		// The paint that follows the press, and the last one: what the reader sees,
+		// and the last write into the stub's hook table.
+		window.__nextPaint()
+		window.fetch = window.__nextGoodFetch
+		window.__project({ vimEnabled: 1 })
+		// The stub keeps one hook table for every occupant it renders, so this seat's
+		// three state slots would be the next drive's unless they are dropped here
+		// last: the command line reads its own second slot as the run it draws, and
+		// a `false` there is a run it would try to print.
+		window.__hooks.length = 0
+		return {
+			open: document.querySelector('.dsh-purifier-next')?.getAttribute('data-open') ?? null,
+			mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
+		}
+	})
+	await new Promise((resolve) => setTimeout(resolve, 120))
+	check('and the drive leaves the page as it found it: no panel, the layer back on',
+		restored.open === 'false' && restored.mode === 'INSERT', JSON.stringify(restored))
 
 	// The composer card is a stop of the layer's own, and the layer is drawn over the
 	// whole window with a fixed overlay: a box on the card must not stand between the
@@ -3952,6 +4292,21 @@ try {
 		directory.tiles.find(tile => tile.id === 's4')?.mark === '·',
 		JSON.stringify(directory.tiles.find(tile => tile.id === 's4')?.mark))
 
+	// The card's foot asks the host for a line about the Session it stands over
+	// — `/purifier/brief` — and this page is a file:// document with no host
+	// behind it: left alone, that fetch is a console error, and this tab's
+	// quiet is read at the end of the run. So the route is stubbed the way the
+	// composer's own are, answered the way a host without a model answers —
+	// with no line — and recorded, because the ask itself is what the drive
+	// can witness without one.
+	await tab.evaluate(() => {
+		window.__railAsks = []
+		window.fetch = (url, init) => {
+			window.__railAsks.push({ url, body: String(init?.body ?? '') })
+			return Promise.resolve({ ok: true, json: () => Promise.resolve({ brief: '', reason: 'empty' }) })
+		}
+	})
+
 	// The card: the whole of what a one-character tile cannot say. The pointer has
 	// to rest on a tile for it — the rail's own delay — so the event is real.
 	const cardOver = async (index) => {
@@ -3976,6 +4331,12 @@ try {
 		})
 	}
 	const runningCard = await cardOver(1)
+	const railAsks = await tab.evaluate(() => window.__railAsks ?? [])
+	check('the card asks the host for a line about the Session it stands over',
+		railAsks.length >= 1 && railAsks[0].url === '/purifier/brief'
+			&& JSON.parse(railAsks[0].body).session === 's2'
+			&& JSON.parse(railAsks[0].body).language === 'zh',
+		`${railAsks.length} ask(s); first: ${JSON.stringify(railAsks[0] ?? null)}`)
 	// The other language, on a page whose shell reads Chinese. The card's own two words
 	// and the "how long ago" it adds are the only strings this bundle writes for the
 	// rail, and the language is read from the shell's service at the moment the card is
@@ -6457,8 +6818,35 @@ try {
 			&& orbStillLit.accent === orbLit.accent && orbStillLit.canvas?.backing === orbLit.canvas?.backing,
 		`${orbLit.pixels}px ${JSON.stringify(orbLit.accent)} -> ${orbStillLit.pixels}px ${JSON.stringify(orbStillLit.accent)}`)
 
+	// The list moves under the orb, which is what a Session that just did
+	// something does: the rows are ordered by recency, and the shell glides a row
+	// that changed place from the box it held before the commit (`AnimatedRows`,
+	// 200ms). The painter is woken by the mutation that reorder is rather than by
+	// its own second, and then follows the glide frame by frame — so the canvas
+	// travels with the row instead of sitting where the row used to be. The glide
+	// stands paused at a chosen moment here, so the reading is of the painter's
+	// arithmetic and not of whatever the machine's clock was doing.
+	const orbBeforeMove = await orbRead()
+	await orb.evaluate(() => { window.__reorder() })
+	await orb.evaluate(() => window.__pump(2))
+	await orb.evaluate(() => { window.__glideTo(100) })
+	await orb.evaluate(() => window.__pump(2))
+	const orbMidGlide = await orbRead()
+	await orb.evaluate(() => { window.__glideTo(200) })
+	await orb.evaluate(() => window.__pump(3))
+	const orbMoved = await orbRead()
+	check('a row that changed place takes its orb to the place it ends at',
+		orbMoved.loader !== null && orbMoved.loader.t < orbBeforeMove.loader.t
+			&& JSON.stringify(orbMoved.canvas.box) === JSON.stringify(orbMoved.loader),
+		`${JSON.stringify(orbBeforeMove.canvas.box)} over ${JSON.stringify(orbBeforeMove.loader)} -> ${JSON.stringify(orbMoved.canvas.box)} over ${JSON.stringify(orbMoved.loader)}`)
+	check('and the orb rides the glide the shell moves the row with',
+		orbMidGlide.loader.t < orbBeforeMove.loader.t && orbMidGlide.loader.t > orbMoved.loader.t
+			&& JSON.stringify(orbMidGlide.canvas.box) === JSON.stringify(orbMidGlide.loader),
+		`${JSON.stringify(orbMidGlide.canvas.box)} over ${JSON.stringify(orbMidGlide.loader)}, between ${String(orbBeforeMove.loader.t)} and ${String(orbMoved.loader.t)}`)
+
 	// A loader that goes away takes its canvas with it: the measure runs on a
-	// scroll and on the painter's own second, never per frame.
+	// scroll, on a mutation in the column the rows live in, on the painter's own
+	// second and on the frames of a glide — never on a still screen.
 	await orb.evaluate(() => document.querySelector("[data-state='ongoing']").remove())
 	await orb.evaluate(() => { window.dispatchEvent(new Event('scroll')); window.__pump(2) })
 	const orbGone = await orbRead()

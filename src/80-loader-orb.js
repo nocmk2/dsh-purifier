@@ -1,7 +1,16 @@
 		/* ------------------------------------------------------------ the orb */
 
+		/** The row a loader is drawn on: the element the shell glides on a reorder. */
+		const ORB_ROW = "[class*='_sessionRow']"
 		/** The loaders this painter draws for: a running session's status dot. */
-		const ORB_SELECTOR = `[class*='_sessionRow'] [data-state='ongoing']`
+		const ORB_SELECTOR = `${ORB_ROW} [data-state='ongoing']`
+		/**
+		 * The column the rows are rendered in, and the only place a loader mounts.
+		 * A reorder is a mutation inside it and little else is, which is what makes
+		 * it the one subtree worth watching: a conversation streaming a message is
+		 * the column next door.
+		 */
+		const ORB_COLUMN = "[class*='_sidebarCol']"
 		/**
 		 * Particles behind this depth are dropped, as purifier drops them for a
 		 * small widget: at this size they read as noise around the ball.
@@ -147,12 +156,38 @@
 		}
 
 		/**
+		 * Whether the row under a loader is on its way somewhere.
+		 *
+		 * A row that changes place does not jump: the shell measures its box before
+		 * the commit and glides it from there over 200ms (`AnimatedRows`), and a box
+		 * an animation is moving is read where the animation has it. A canvas
+		 * measured once after a reorder would therefore sit where the row used to
+		 * be, for the whole of the glide — which is what the animation on the row
+		 * itself answers. The halo this bundle paints breathes on the row's
+		 * `::before`, and that is not motion, so the animations are asked of the row
+		 * alone and a pseudo-element's is passed over: one that targeted the row
+		 * would keep the painter measuring for as long as the Session ran.
+		 * @param element - a loader the painter is drawing for.
+		 * @returns whether the row above it is gliding.
+		 */
+		function rowGliding(element) {
+			const row = typeof element.closest === 'function' ? element.closest(ORB_ROW) : null
+			if (row === null || typeof row.getAnimations !== 'function') return false
+			for (const animation of row.getAnimations()) {
+				if ((animation.effect?.pseudoElement ?? null) === null) return true
+			}
+			return false
+		}
+
+		/**
 		 * Draw an orb for every visible loader, and keep each one over its box.
 		 *
 		 * The canvases belong to this plugin: they live in the body and are moved
 		 * by transform, so the rows React owns are never touched. Boxes are
-		 * re-measured on scroll, on resize and on a slow tick rather than per
-		 * frame, and the animation stops outright when no loader is on screen.
+		 * re-measured on scroll, on resize, on a slow tick and on the frame after
+		 * the rows change — and, for as long as a row is gliding to the place a
+		 * reorder gave it, on every frame, which is the one motion the slow paths
+		 * cannot land on.
 		 * @returns disposer removing every canvas and listener.
 		 */
 		function installOrbPainter() {
@@ -221,7 +256,9 @@
 				}
 				accent = readAccent()
 				const dpr = window.devicePixelRatio || 1
+				let gliding = false
 				for (const element of live) {
+					if (rowGliding(element)) gliding = true
 					const box = element.getBoundingClientRect()
 					const side = Math.max(6, Math.round(Math.min(box.width, box.height)))
 					let orb = orbs.get(element)
@@ -244,15 +281,58 @@
 					orb.canvas.style.transform = `translate(${Math.round(box.left + (box.width - side) / 2)}px, ${Math.round(box.top + (box.height - side) / 2)}px)`
 				}
 				start()
+				// The row that asked for this pass is still moving: a reorder glides
+				// it from the box it held before the commit, so the frames after this
+				// one follow it to the place the shell is taking it. The chain ends by
+				// itself — the last frame of a glide leaves the row with nothing
+				// animating — and a still screen never enters it.
+				if (gliding) requestSync()
 			}
 
-			/** A scroll or a resize moves the boxes; re-measure on the next frame. */
+			/** A scroll, a resize or a row that moved: re-measure on the next frame. */
 			const requestSync = () => {
 				if (pending !== 0) return
 				pending = requestAnimationFrame(() => {
 					pending = 0
 					sync()
 				})
+			}
+
+			/**
+			 * Watch where the rows are, so one that moves is measured on the next
+			 * frame rather than on the next tick.
+			 *
+			 * The state this answers is the shell's own: a row that changes place is
+			 * a mutation first and a glide after it — React moves the row's own
+			 * element, and the animation starts from the box the row held before the
+			 * commit — so the frame a mutation wakes is the frame the glide begins
+			 * on, and the follow above takes it the rest of the way. The column the
+			 * rows are rendered in is what is watched, for the reason the running
+			 * groups watch it: a conversation streaming a message is not a row
+			 * moving, and a pass per token would measure the sidebar for nothing.
+			 * That column is not in the document on a cold boot, so the body is
+			 * watched only until it is.
+			 */
+			let columnWatch = null
+			let bootWatch = null
+			const watchColumn = (column) => {
+				columnWatch?.disconnect()
+				columnWatch = null
+				if (typeof MutationObserver !== 'function' || column === null) return
+				columnWatch = new MutationObserver(requestSync)
+				columnWatch.observe(column, { childList: true, subtree: true })
+			}
+			const findColumn = () => {
+				const column = document.querySelector(ORB_COLUMN)
+				if (column === null) return false
+				bootWatch?.disconnect()
+				bootWatch = null
+				watchColumn(column)
+				return true
+			}
+			if (!findColumn() && typeof MutationObserver === 'function') {
+				bootWatch = new MutationObserver(() => { findColumn() })
+				bootWatch.observe(document.body, { childList: true, subtree: true })
 			}
 
 			sync()
@@ -263,6 +343,10 @@
 				stop()
 				clearInterval(ticker)
 				if (pending !== 0) cancelAnimationFrame(pending)
+				bootWatch?.disconnect()
+				columnWatch?.disconnect()
+				bootWatch = null
+				columnWatch = null
 				window.removeEventListener('scroll', requestSync, { capture: true })
 				window.removeEventListener('resize', requestSync)
 				for (const orb of orbs.values()) orb.canvas.remove()

@@ -134,10 +134,18 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   asked to continue the composer's draft, and the continuation is drawn after the
   caret in the shell's own caption grey with a `Tab` chip at its end. Tab takes
   it, through the shell's own asynchronous insertion; Escape, the next keystroke,
-  or a caret moved anywhere else puts it away. It is the one feature here that
-  talks to a model, so it also has the first of the four host routes this bundle
+  or a caret moved anywhere else puts it away. It is the first feature here that
+  talks to a model, so it also has the first of the host routes this bundle
   registers. See
   [The completion](#the-completion).
+- **Three things to say next.** A turn ends and the composer is empty, and that is
+  the moment the reader is deciding what to ask for: one ask to the model comes
+  back as three different kinds of move, drawn on a tab standing on the composer
+  card's top edge — above the very character a draft would begin at. Tab unfolds
+  them; `↑`/`↓`, `1`–`3`, `↵` or a click picks one, and a pick goes into the draft
+  and nowhere else, because the send is the reader's. It is asked on the turn
+  *ending*, never on opening a Session. See
+  [The next prompts](#the-next-prompts).
 - **A note under a command waiting for approval.** The approval card shows a
   command and two buttons, and `git clean -fdx` looks the same size as `ls` in
   a code face. The card's detail cell keeps the command and adds one sentence
@@ -392,8 +400,19 @@ That needs a canvas, so this is the one part of the bundle that runs per frame:
 - **The canvases belong to the plugin.** They live in `document.body` and are moved
   over their loaders by `transform`, because the row's children are React's and
   injecting into them would fight reconciliation. One canvas per visible loader.
-- **Boxes are re-measured on scroll, on resize and on a 1s tick**, never per frame,
-  and each canvas is sized to the loader's box at `devicePixelRatio`.
+- **Boxes are re-measured on scroll, on resize, on a 1s tick and on the frame after
+  the rows change**, and each canvas is sized to the loader's box at
+  `devicePixelRatio`. Never per frame — except while a row is gliding to the place
+  a reorder gave it, which is the one motion the slow paths cannot land on. A
+  Session that just did something is ordered by recency, so its row *moves*, and
+  the shell answers a reorder by animating the row from the box it held before the
+  commit over 200ms (`AnimatedRows`). A box an animation is moving is read where
+  the animation has it, so a painter that measured once and then waited for its own
+  second would sit where the row used to be for the whole of the glide. The column
+  the rows are rendered in is watched instead — a mutation in it is what a reorder
+  is first — and the row's own animation, not the halo's `::before` breath, is what
+  the frames after it follow, so the canvas travels with the row and the per-frame
+  reads end when the glide does.
 - **The accent is resolved through a probe element** — reading a custom property
   returns its `var()` chain, not a colour — and only while an orb is on screen:
   that read forces a style resolution, so a plugin with nothing to draw does not
@@ -1208,6 +1227,68 @@ while an IME is composing, while the shell is drawing its own claim hint in the
 same place, while the caret is not at the end of the draft, while the draft is
 under `completeMinChars`, and outside the composer's `plain` phase — a slash
 command being typed belongs to the shell's own menu, not to a model.
+
+## The next prompts
+
+A turn ends and the composer is empty. That is the moment the reader is deciding
+what to ask for next, and the deciding costs more than the typing — which is what
+the completion above is for once there is something to continue. So when a turn
+that was out in this Session stops being out, the host is asked for three things
+the reader could send, and the answer is drawn as a tab standing on the composer
+card's top edge, directly above the first character of the draft it would become.
+Tab opens it; a pick puts one in the draft and nothing else.
+
+**What is drawn.** A tab, and the panel it unfolds. The tab is a tab in the plain
+sense: it takes the card's own fill and the card's own hairline on the three sides
+that are not the card, and it is hung one pixel over the card's top edge so its
+fill covers the hairline there and the two surfaces read as one silhouette. It
+starts where the text column starts — the seat measures the editable's own left
+edge and padding and writes it as `--dsh-purifier-next-inset`, with the composer
+sheet's 14px as the fallback — so the tab is above the character a draft would
+begin at whatever the shell's padding becomes. The panel is the shell's menu
+dress, the surface, the blur and the elevation the composer already hangs its own
+slash menu in, because what it is is a list of choices. Each row leads with the
+move it makes, in the shell's title weight, over the message itself in secondary
+ink at two lines and never more, with the digit that takes it at the trailing
+edge where the shell's own menus put a shortcut. A foot carries the three keys and
+the one control that asks for three others. Both are children of a zero-height box
+pinned to the card's top-left corner, so `top: 0` is the same line whether the
+shell's zero-height overlay anchor is the containing block or the card itself is.
+
+**What is asked of the host.** One route, `POST /purifier/next`, behind the same
+trust fence as the completion's, answered by one `ctx.llm.stream` call on the
+model the composition already selects. What it is given is not the hover card's
+transcript: a summary is written from what was *said*, while what to do next is
+decided at least as much by what was *done*, so the digest keeps the last sixteen
+things that happened — each message, and each tool call as the one argument that
+names it, with `(failed)` written onto a call that came back an error, which is
+where the most useful next message usually comes from. The reply is asked for as
+JSON and parsed as JSON, and a fenced or numbered list is read line by line behind
+that rather than refused; a sentence of prose is not a list and is answered as
+empty, because a model that says "you should run the tests" is giving advice, and
+taken as a prompt it would put its words in the reader's mouth. Three at most, no
+two the same, each cut between words. Everything the host cannot do — no model, no
+default route, the switch off — is a `200` with an empty list and a reason.
+
+**What Tab does.** It opens the three over an empty draft, and it never sends
+anything: a pick goes through the same `captureInsertion()` / `insertText()` pair
+the completion takes with, so the message lands in the field the reader types in,
+one undo step, with the caret after it and the send still theirs. Inside the
+panel, `↑`/`↓` and Tab walk the rows, `↵` takes the picked one, `1`–`3` take one
+directly, `esc` puts the panel away and `换一批`/`More` asks the host for three
+others — naming what was already offered so the answer is different. `A tab the
+vim layer has already answered in NORMAL mode keeps the key: a key another
+listener has consumed is not this one's to answer, which is also what keeps it out
+of the completion's way when a ghost is on the line.
+
+**When it stays quiet.** It is asked for on the turn *ending*, never on opening a
+Session, so browsing a sidebar costs no model call — the tab is about the turn the
+reader just watched finish. It is drawn only over an empty draft, in the composer's
+`plain` phase, with no turn out; a draft typed while it is open puts the panel away
+with it. A turn that starts makes the answer stale and it is dropped, along with
+the ask still out for it. The log is read once more if the host says the turn was
+not committed yet (`unfinished`), because the assistant message is written after
+the running flag drops — that is the one retry, and there is no third.
 
 `verify.mjs` drives the wiring against the stub page: the debounce, the request
 and its body, the drawn continuation and its chip, Tab's write through the
@@ -2060,6 +2141,21 @@ typed stays; a selection over it does not, which is what vim does to one on
 returning to NORMAL. The browser drive pins both, and that the next key reaches
 the stop under the cursor.
 
+The one exception is a turn that is out, and it is the shell's own stop that asks
+for it. That stop counts a sequence of two Escape presses, and it resolves each
+press against the key's own target — the first element in the composed path,
+which is the field the key was delivered to. Blurred on the way out of INSERT,
+the field stops being that target before the shell's listener runs: the first
+press is counted against the composer and the second is delivered to the body,
+the two are not the same press, and the stop is dropped in silence, with nothing
+on screen saying so. So while the shell's action disc holds the stop glyph — the
+square it draws while a turn runs, the same read the run edge makes of the same
+button — the field is kept, and both presses resolve to it. The release lands on
+the next key that leaves the field alone, or on an Escape once the disc no longer
+holds a stop, which is one rule stated twice: the field is let go when nothing is
+running and kept while something is. The drive stands the stop glyph up in the
+fixture and reads back the target each press resolved to.
+
 NORMAL keeps that rule from the other side as well. The composer is the one
 field a click leaves in NORMAL — `i` is how it is meant to be reached — and
 while it holds the focus it does not get the keys that would write into it:
@@ -2249,7 +2345,7 @@ what `src/` assembles to, and `src/` is what gets edited.
     `viewRail` knob writes, which is what tells the stylesheet which of its three
     heads to draw.
 - `30-bot.js`, `35-group-run.js`, `36-notify.js`, `40-vim.js`, `45-caret.js`,
-    `45-complete.js`, `46-explain.js`, `47-side.js`, `48-cmd.js`, `49-core-board.js`, `50-flow.js`,
+    `45-complete.js`, `45-next.js`, `46-explain.js`, `47-side.js`, `48-cmd.js`, `49-core-board.js`, `50-flow.js`,
     `50-yolo.js`, `65-mode-copy.js`,
     `66-mode-mark.js`, `70-config-form.js`, `71-import-panel.js`,
     `72-settings-page.js`, `73-settings-mark.js`, `74-fleet.js`,
@@ -2273,10 +2369,10 @@ what `src/` assembles to, and `src/` is what gets edited.
 - `assemble.mjs` — the assembler, with no dependencies. `node assemble.mjs`
   writes the artifact; `node assemble.mjs --check` writes nothing and fails when
   it is stale, which is the first thing `verify.mjs` runs.
-- `lib/index.js` — node half: the knobs' `Config`, and the seven routes the
-  browser half asks for — a completion, an approval note, a hover card's brief, a
-  side declaration, a command to run, a core board to read, and the import
-  surface. The import's own code lives beside it, so what stands here
+- `lib/index.js` — node half: the knobs' `Config`, and the eight routes the
+  browser half asks for — a completion, an approval note, a hover card's brief,
+  the three things to say next, a side declaration, a command to run, a core board
+  to read, and the import surface. The import's own code lives beside it, so what stands here
   is the route and the fence.
 - `lib/import/readers.js` — one reader per other agent: what it has, and what one
   of its sessions says, all of them answering the same two questions.
@@ -2423,6 +2519,10 @@ what `src/` assembles to, and `src/` is what gets edited.
   `docs/preset-icons.png`.
 - `complete.test.mjs` — the node half on its own: the completion route mounted
   into a stub composition, driven against a scripted `llm`.
+- `next.test.mjs` — the same, for the three things to say next: the route mounted
+  into a stub composition with a fixture Session log behind it, driven against a
+  scripted `llm` — what the digest keeps of that log, what it makes of a reply,
+  and every refusal.
 - `side.test.mjs` — the same, for the side conversation: the declaration route
   mounted into a stub composition, the section it turns on, the fence, each
   refusal, and the knob.
@@ -3066,7 +3166,7 @@ the working directory afterwards holds whatever the workers claim to have done.
 
 ## Knobs
 
-Thirty-four values are configurable, plus the wordmark; nothing else needs
+Forty-one values are configurable, plus the wordmark; nothing else needs
 editing. They live in the host half's `Config` and reach the browser through the
 settings projection, so the same fields are editable three ways, in this order
 of precedence:
@@ -3119,6 +3219,7 @@ trip, and its own three declarations are compared instead.
 | `completeMaxChars` | 80 | 16–240 | Longest continuation drawn; a longer one is cut between words |
 | `completeMaxTokens` | 48 | 8–256 | Token ceiling for the one completion call |
 | `completeTimeoutMs` | 5000 | 500–20000 | Deadline for that call; the model is abandoned when it passes |
+| `nextEnabled` | 1 | 0–1 | Three things to say next: 1 leaves a tab on the composer's top edge once a turn ends, Tab opens it and a pick goes into the draft; 0 takes the tab away and asks the model nothing |
 | `sideEnabled` | 1 | 0–1 | The `/side` command: cut a side conversation from the one on screen, ask a question there under the host half's guardrails, and open it in a pane of the right column; closing that tab puts the fork away |
 | `cmdEnabled` | 1 | 0–1 | The composer's `!` mode: 1 runs a draft that starts with the mark in the Session's own workspace, 0 leaves the mark as ordinary text |
 | `cmdTimeoutMs` | 20000 | 1000–120000 | Deadline for one `!` command; the command is stopped when it passes, and the console says so |
@@ -3198,7 +3299,7 @@ The control is chosen from the range the host declares rather than from taste:
 
 | Range | Control | Knobs |
 |---|---|---|
-| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled` |
+| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `nextEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled` |
 | a few named stops | a segmented control, each stop named and — for the caret — drawn | `railMarks`, `caretStyle`, `viewRail` |
 | anything else | a slider, with a box beside it for a typed value | the other twenty-two |
 
@@ -3210,7 +3311,7 @@ step the slider takes and held at the bound the field declares.
 
 A knob that has left the value this bundle ships says `已改` beside its name and
 offers `恢复`: one knob back to its shipped value, without touching the other
-thirty-four. Thirty-five knobs is a form where "which of these did I move?" is a
+forty. Forty-one knobs is a form where "which of these did I move?" is a
 question worth answering without a reload.
 
 The Settings seat is also the one that searches. `src/72-settings-page.js` mounts
