@@ -50,5 +50,5 @@ window.__ModuleLoader__.load({
 		var exports = module.exports
 		Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
 		const { jsx, jsxs } = require('react/jsx-runtime')
-		const { useEffect, useId, useRef, useState } = require('react')
+		const { useCallback, useEffect, useId, useRef, useState } = require('react')
 

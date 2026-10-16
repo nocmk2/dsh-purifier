@@ -33,3 +33,21 @@
   line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
 }
+
+/* The mark the page opens on: the reference glyph as a field of light, drawn by
+   src/76-flower.js. It is decoration in a page of words, so it takes the column
+   a heading takes and stands between the note and the form rather than beside
+   anything — and it is sized by its own box, which is why the canvas carries a
+   fixed square: the field is measured from the box's short side, so the mark
+   scales with the reader's zoom and keeps its proportions whatever the column
+   does.
+
+   The width is clamped to the column as well as set: a 148px box is the mark's
+   own size on a page, and the column it stands in is narrower than that on a
+   phone. */
+.dsh-purifier-mark {
+  display: block;
+  width: min(148px, 100%);
+  aspect-ratio: 1;
+  margin: 14px 0 2px;
+}

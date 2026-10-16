@@ -70,6 +70,9 @@
 				children: [
 					jsx('h2', { className: `${SETTINGS_PAGE_CLASS}-title`, children: copy.title }),
 					jsx('p', { className: `${SETTINGS_PAGE_CLASS}-note`, children: copy.note }),
+					// The page's mark, between its words and its controls: the one
+					// thing on this page that is not a knob.
+					jsx(PurifierFlower, {}, 'mark'),
 					jsx(PurifierConfig, { scope: props.scope, search: true }, 'form'),
 				],
 			})

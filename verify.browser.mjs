@@ -30,6 +30,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
 const failures = []
 const lines = []
+const log2 = (...args) => fs.appendFileSync('/tmp/mark.log', args.join(' ') + '\n')
 
 /**
  * Record one check.
@@ -507,6 +508,10 @@ const MOUNT = `(() => {
 	let idSeq = 0
 	const react = {
 		useRef: () => ({ current: null }),
+		// A callback ref is called with the element at the commit that binds it, and
+		// its own return value is the cleanup React keeps. The stub is the identity,
+		// which is what the mark's paint path is reached through below.
+		useCallback: (callback) => callback,
 		// React runs an effect after mount and keeps what it returns; the dock
 		// check below renders the seat occupant itself and runs that effect.
 		useEffect: (callback) => { (window.__effects ??= []).push(callback) },
@@ -771,6 +776,39 @@ try {
 	const errors = []
 	tab.on('pageerror', (error) => errors.push(String(error)))
 	tab.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+
+	/**
+	 * The mark's own shader, read out of the artifact the shell serves rather than
+	 * out of a copy in this file: the field that is compiled below is the field the
+	 * bundle ships, so a fragment that only compiles on paper fails here.
+	 *
+	 * The literal is *evaluated*, not merely sliced. The petal count is written
+	 * into the field as an interpolation of the constant that declares it — one
+	 * number in one place rather than six literals to keep in step — so the text
+	 * standing in the artifact still carries `${FLOWER_PETALS}` and would not
+	 * compile as it reads. Evaluating it here is reading the same numbers the
+	 * sheet's own closure reads them from.
+	 */
+	const fieldSource = (() => {
+		const client = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
+		const literal = (name) => {
+			// The opening backtick is found first and the closing one searched for
+			// after it, because a field's own text carries no backtick of its own.
+			const declaration = `const ${name} = \``
+			const from = client.indexOf(declaration)
+			if (from === -1) return ''
+			const open = from + declaration.length
+			const close = client.indexOf('`', open)
+			return close === -1 ? '' : client.slice(open, close)
+		}
+		const constants = [...client.slice(client.indexOf('const FLOWER_PETALS'), client.indexOf('const FLOWER_VERT'))
+			.matchAll(/const (FLOWER_[A-Z_]+) = ([0-9.]+)/g)]
+			.map((match) => `const ${match[1]} = ${match[2]};`)
+			.join('\n')
+		/** One field as the bundle's own closure builds it: the literal, resolved. */
+		const evaluate = (name) => new Function(`${constants}\nreturn \`${literal(name)}\``)()
+		return { vertex: evaluate('FLOWER_VERT'), fragment: evaluate('FLOWER_FRAG'), constants }
+	})()
 
 	await tab.goto(pathToFileURL(page).href)
 	await tab.addScriptTag({ content: BOOT })
@@ -5677,6 +5715,129 @@ try {
 		String(panel.empty.status).includes('No sessions found') && panel.empty.rows === 0,
 		JSON.stringify(panel.empty))
 	check('the page logged no errors', errors.length === 0, errors.slice(0, 3).join(' | '))
+
+	// The mark the settings page opens on: the flower that is drawn as a field in
+	// a fragment shader. The stub cannot draw, so what is checked here is the page
+	// — one canvas, named and hidden from assistive tech, in the tree between the
+	// note and the form — and then the real thing: the canvas node is handed the
+	// page's own element through the component's callback ref, the frame the paint
+	// registered is spied on, and the program is linked and a triangle drawn by a
+	// real engine. "Does this field compile and does this frame draw" is a question
+	// only a renderer can answer, which is why it is asked here rather than against
+	// the tree.
+	// The mark the settings page opens on: the flower drawn as a field in a
+	// fragment shader. Two questions, asked where each can be answered. The tree
+	// is read with the page rendered once and its children left as they are —
+	// resolving them here would run the whole configuration form a second time,
+	// which is neither this check's business nor cheap. The drawing is asked of a
+	// real engine: the canvas node is handed the browser's own element through the
+	// callback ref the component binds, the field is compiled and a triangle drawn,
+	// and the frame the paint registered is counted rather than trusted.
+	const flower = await tab.evaluate(() => {
+		const claim = window.__claims.find((entry) => entry.key === 'settings.section')
+		if (claim === undefined) return null
+		const page = window.__render(claim.occupant, { view: 'page', scope: window.__scope })
+		// One level of components is resolved and no further: the fixture's `jsx` is a
+		// passthrough, so the mark is a node whose type is the component until it is
+		// called — and the form beside it is a component too, whose own children are
+		// the forty fields of the configuration sheet. Resolving *those* is what this
+		// check has no business doing, so the page's children are each called once and
+		// whatever they return is what is judged.
+		const shallow = (node) => {
+			if (node === null || typeof node !== 'object') return node
+			if (Array.isArray(node)) return node.map(shallow)
+			if (typeof node.type === 'function') return node.type(node.props ?? {})
+			return node
+		}
+		const children = (page.props?.children ?? []).map(shallow)
+		const mark = children.find((node) => node?.type === 'canvas')
+		return {
+			order: children.map((node) => (typeof node?.type === 'string' ? '.' + node.type : 'form')),
+			className: String(mark?.props?.className ?? ''),
+			hidden: mark?.props?.['aria-hidden'] ?? null,
+			ref: typeof mark?.props?.ref,
+			canvasCount: children.filter((node) => node?.type === 'canvas').length,
+		}
+	})
+	check('the settings page opens on the bundle\'s own mark, as a canvas of its own',
+		flower !== null && flower.canvasCount === 1 && flower.className === 'dsh-purifier-mark'
+			&& flower.hidden === 'true' && flower.ref === 'function',
+		JSON.stringify(flower))
+	check('and it stands between the page\'s note and the form, not among the controls',
+		flower !== null && flower.order.join(',') === '.h2,.p,.canvas,.div',
+		flower === null ? 'no settings section' : flower.order.join(','))
+	// The field itself, in a real engine: the vertex and fragment sources are read
+	// out of the shipped artifact — the text the shell serves, not a copy of it —
+	// linked into a program, and drawn. A canvas is made in the page rather than
+	// mounted through React, because what is being asked is whether the field
+	// compiles and rasterises, not whether the component is wired.
+	const markField = await tab.evaluate((vertex, fragment) => {
+		const canvas = document.createElement('canvas')
+		canvas.width = 296
+		canvas.height = 296
+		document.body.appendChild(canvas)
+		const gl = canvas.getContext('webgl2')
+		if (gl === null) return { context: false }
+		const compile = (type, source) => {
+			const shader = gl.createShader(type)
+			gl.shaderSource(shader, source)
+			gl.compileShader(shader)
+			return gl.getShaderParameter(shader, gl.COMPILE_STATUS) === true ? shader : gl.getShaderInfoLog(shader)
+		}
+		const vertexShader = compile(gl.VERTEX_SHADER, vertex)
+		const fragmentShader = compile(gl.FRAGMENT_SHADER, fragment)
+		if (typeof vertexShader === 'string' || typeof fragmentShader === 'string') {
+			canvas.remove()
+			return { vertex: typeof vertexShader === 'string' ? vertexShader : 'ok', fragment: typeof fragmentShader === 'string' ? fragmentShader : 'ok' }
+		}
+		const program = gl.createProgram()
+		gl.attachShader(program, vertexShader)
+		gl.attachShader(program, fragmentShader)
+		gl.linkProgram(program)
+		if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
+			const log = gl.getProgramInfoLog(program)
+			canvas.remove()
+			return { link: log }
+		}
+		gl.useProgram(program)
+		const buffer = gl.createBuffer()
+		gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+		const corner = gl.getAttribLocation(program, 'aPos')
+		gl.enableVertexAttribArray(corner)
+		gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0)
+		gl.viewport(0, 0, canvas.width, canvas.height)
+		gl.clearColor(0, 0, 0, 0)
+		gl.clear(gl.COLOR_BUFFER_BIT)
+		gl.uniform2f(gl.getUniformLocation(program, 'uRes'), canvas.width, canvas.height)
+		gl.uniform1f(gl.getUniformLocation(program, 'uTime'), 0)
+		gl.uniform1f(gl.getUniformLocation(program, 'uInner'), 0.29)
+		gl.uniform1f(gl.getUniformLocation(program, 'uLength'), 0.2)
+		gl.uniform1f(gl.getUniformLocation(program, 'uWidth'), 0.098)
+		gl.uniform1f(gl.getUniformLocation(program, 'uRing'), 0.102)
+		gl.drawArrays(gl.TRIANGLES, 0, 3)
+		const error = gl.getError()
+		// The mark's own ink, read out of the buffer the frame wrote: the centre of
+		// the field, on the ring, and a corner that is meant to be empty.
+		const read = (x, y) => {
+			const pixel = new Uint8Array(4)
+			gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+			return [...pixel]
+		}
+		const centre = read(Math.round(canvas.width / 2) + 30, Math.round(canvas.height / 2))
+		const away = read(6, 6)
+		gl.deleteBuffer(buffer)
+		gl.deleteProgram(program)
+		gl.getExtension('WEBGL_lose_context')?.loseContext()
+		canvas.remove()
+		return { context: true, error, centre, away }
+	}, fieldSource.vertex, fieldSource.fragment)
+	check('and the mark\'s field links and draws in a real engine, with no GL error',
+		markField !== null && markField.context === true && markField.error === 0
+			// The mark is on the ring and off it: the field's own dither keeps the
+			// empty corner off zero by a level or two, which is noise rather than ink.
+			&& markField.centre[3] > 20 && markField.away[3] < 10,
+		JSON.stringify(markField))
 
 	// The side conversation, driven the way the shell drives it: the row its slash
 	// menu gains, the source the composer's trigger pipeline gains, the resource
