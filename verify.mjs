@@ -1027,6 +1027,7 @@ async function checkBrowserHalf() {
 	checkDragBeam(tag?.textContent ?? '')
 	checkNewSessionRow(tag?.textContent ?? '')
 	checkComposerCard(tag?.textContent ?? '')
+	checkComposerFocus(tag?.textContent ?? '')
 	checkComposerButton(tag?.textContent ?? '')
 	checkFlowSheet(tag?.textContent ?? '')
 	checkCommandSheet(tag?.textContent ?? '')
@@ -3242,6 +3243,49 @@ function checkComposerCard(css) {
 	check('both of the card\'s arcs take the conversation\'s step', rules.every(([, body]) => body.includes('border-radius: var(--dsw-radius-xl)')))
 	check('one rule is the card, the other the outline drawn on it', rules.some(([prelude]) => prelude.endsWith('::after')) && rules.some(([prelude]) => !prelude.endsWith('::after')))
 	check('the panel step is left to the dialogs that own it', bare.includes('--dsw-radius-panel') === false)
+}
+
+/**
+ * Assert the light on the composer card's top edge, and that the field's own
+ * focus is what lights it. The card is the width of the column and the one box
+ * a reader types into: the caret says where the next character lands, but
+ * nothing on the card says the card has the keyboard. The light hangs on the
+ * card's '::before' rather than on '::after', because the no-workspace state
+ * draws its dashed outline on '::after' at inset 0 — one pseudo, one thing — and
+ * it is gated on the field rather than on ':focus-within', because the controls
+ * this card holds keep their own rings and are not the draft.
+ * @param css - the stylesheet text the browser receives.
+ */
+function checkComposerFocus(css) {
+	// The card's own two rules, told apart from every other '::before' on the
+	// card: the button's mark and the run edge's light are their own features'
+	// and hang off children, so only a prelude that is the card — with the gate
+	// on it or without — is read here. Comments are blanked by the reader, so a
+	// colour named in prose is not read as a declaration either.
+	const own = readRules(css).filter(rule => /^html \[data-composer-card\](?::has\(\[data-composer-input\]:focus\))?::before\s*\{/.test(rule.text))
+	const still = own.filter(rule => !rule.text.includes(':has(')).map(rule => rule.text)
+	const lit = own.filter(rule => rule.text.includes(':has(')).map(rule => rule.text)
+	const edge = still[0] ?? ''
+	const gate = lit[0] ?? ''
+	check('the card carries a light of its own, one rule for the light and one for the state',
+		still.length === 1 && lit.length === 1, `${still.length} + ${lit.length} rule(s)`)
+	// The outline's pseudo is left to the outline: the light must not be drawn on
+	// it, or the no-workspace state would be lit by a second hand.
+	const outline = readRules(css).filter(rule => rule.text.includes('[data-composer-card]::after'))
+	check('the light does not land on the pseudo the dashed outline owns',
+		outline.length === 1 && !outline[0].text.includes('box-shadow'))
+	check('the light rides the card\'s top pixel, clear of both of its 20px corners',
+		edge.includes('top: 0;') && edge.includes('height: 1px') && edge.includes('left: 22px') && edge.includes('right: 22px'))
+	check('the edge is lit from the middle out, with both ends given back',
+		edge.includes('linear-gradient(') && edge.includes('color-mix(') && (edge.match(/17%/g) ?? []).length === 1 && (edge.match(/83%/g) ?? []).length === 1)
+	check('the light spills off the edge both ways instead of sitting on it as a rule',
+		edge.includes('0 -6px 18px -2px') && edge.includes('0 6px 16px -4px'))
+	check('the light is the shell\'s focus ink, at a weight that reads as light rather than as a border',
+		(edge.match(/var\(--dsw-alias-state-business-primary, #4176e6\)/g) ?? []).length === 4 && edge.includes('72%'))
+	check('an unfocused card holds the light dark, and the state is a fade rather than a cut',
+		edge.includes('opacity: 0') && edge.includes('transition: opacity 0.18s'))
+	check('the field itself is the gate, not every control the card holds',
+		gate.includes(':has([data-composer-input]:focus)') && gate.includes('opacity: 1') && !gate.includes('focus-within'))
 }
 
 /**

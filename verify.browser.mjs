@@ -3706,6 +3706,68 @@ try {
 	check('the drawn mark is masked, not painted as a box',
 		mark.content !== 'none' && mark.mask.includes('url(') && mark.mask.includes('svg') && mark.size === '15px 15px',
 		`${mark.content} / ${mark.size} / ${String(mark.mask).slice(0, 60)}`)
+	// The card's top edge, lit while the field is focused. The gate is a `:has`
+	// over the field's own focus and the state is a pseudo-element's opacity,
+	// which a stylesheet's text cannot answer: only an engine says whether the
+	// selector matches, and whether a control in the same card leaves it dark.
+	// The waits are the 180ms fade, given room to finish.
+	const edge = await tab.evaluate(async () => {
+		const card = document.querySelector('[data-composer-card]')
+		const input = card.querySelector('[data-composer-input]')
+		const control = card.querySelector("[class*='_primary']")
+		const read = () => {
+			const style = getComputedStyle(card, '::before')
+			return {
+				content: style.content,
+				opacity: style.opacity,
+				top: style.top,
+				height: style.height,
+				left: style.left,
+				right: style.right,
+				shadow: style.boxShadow,
+			}
+		}
+		const rest = () => new Promise((resolve) => setTimeout(resolve, 260))
+		// The fade is the sheet's, and a headless engine is free not to paint it:
+		// what this reads is the state, so the transition is stood down for the
+		// reading and the opacity is the one the gate declares. It is put back
+		// before the next state, so each read is the sheet's own answer.
+		const still = () => {
+			const style = document.createElement('style')
+			style.textContent = 'html [data-composer-card]::before { transition: none !important; }'
+			document.head.appendChild(style)
+			return () => { style.remove() }
+		}
+		const settle = async () => { const again = still(); const seen = read(); again(); return seen }
+		input.blur()
+		await rest()
+		const blurred = await settle()
+		input.focus()
+		await rest()
+		const focused = await settle()
+		control.focus()
+		await rest()
+		const onControl = await settle()
+		input.blur()
+		await rest()
+		const after = await settle()
+		return { blurred, focused, onControl, after }
+	})
+	check('the card carries no light while the field is not the one with the keyboard',
+		edge.blurred.opacity === '0' && edge.blurred.content !== 'none', JSON.stringify(edge.blurred.opacity))
+	check('and lights its top edge when the field takes the focus',
+		edge.focused.opacity === '1', String(edge.focused.opacity))
+	check('the light is the card\'s top pixel, from corner to corner',
+		edge.focused.top === '0px' && edge.focused.height === '1px' && edge.focused.left === '22px' && edge.focused.right === '22px',
+		`${edge.focused.top} ${edge.focused.height} ${edge.focused.left} ${edge.focused.right}`)
+	check('it spills off the edge rather than sitting on it as a rule',
+		edge.focused.shadow.includes('18px') && edge.focused.shadow.includes('16px'), String(edge.focused.shadow).slice(0, 80))
+	// A button in the same card is a focus of its own, with its own ring: the
+	// light is the field's, not the card's.
+	check('a control in the card is not the draft, and leaves the light dark',
+		edge.onControl.opacity === '0', String(edge.onControl.opacity))
+	check('and the light goes with the focus it came in with',
+		edge.after.opacity === '0', String(edge.after.opacity))
 	// The ink is the label's, thinned: the mark is printed rather than set, and
 	// the state rules are the only thing that colours it.
 	check('and the mark is inked by the state, not by a colour of its own',

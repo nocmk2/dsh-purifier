@@ -80,6 +80,13 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   it sits among is a step down: the bubbles and the attachment cards take 20px,
   the code blocks and menus 16px. It takes the conversation's 20px, and so does
   the dashed outline the no-workspace state draws on it.
+- **A light on the field's top edge while it has the keyboard.** The card is the
+  width of the column and the one box a reader types into, and nothing on the box
+  says the box is listening: the caret stands in the draft and the focus rings
+  around it belong to the controls. A 1px line of the accent rides the card's top
+  pixel, from corner to corner, with a halo thrown above and below it; it fades in
+  over 180ms on the field's own focus, and a button in the same card leaves it
+  dark. See [The focus light](#the-focus-light).
 - **A composer button drawn into the field.** The send arrow, and the stop
   square that takes its seat while a task runs, ship as a 34px disc in the info
   fill — the one blue left in a neutral composer — in a row of 28px controls it
@@ -895,6 +902,56 @@ while the outline kept the other would show two corners in that state.
 card itself, `::after` included, and both must carry the `xl` step. It also
 checks that the panel step is not named anywhere in the sheet, so that tier
 stays where it belongs — the dialogs'.
+
+## The focus light
+
+![The card with the field blurred and focused, in both themes](docs/composer-focus.png)
+
+The card is the width of the column and it is the one box a reader types into.
+Nothing on the box answers a focus. The caret stands in the draft, the shell's
+focus rings belong to the controls around it, and the field itself has no ring —
+the shell takes that off the editable, on the reasonable belief that the caret is
+enough for a text box. So the card is
+marked, in light rather than in a second outline: a ring around the roundest
+surface in the column would sit beside the card's own edge, while a light on that
+edge is the card changing what it is made of.
+
+The top edge is the one the card has free. The run edge owns the right-hand
+margin, and is drawn only while a turn is out; the next-prompts tab stands on the
+top edge above the first character of the draft, and is the only thing allowed to
+cover that hairline where the two meet; the command console hangs above the edge
+with a step of clear ground. None of them is a line *along* the edge, so the light
+takes that line — the card's top 1px, set 22px in at each end, which is the corner
+step plus the 2px the light needs to stand clear of both arcs, with both ends
+fading to nothing over the first sixth of the width so the line has nowhere to
+stop. It is drawn on
+`::before`, and has to be: `::after` is where the no-workspace state draws its
+dashed outline, and a light there would be two things on one pseudo.
+
+It is the accent — the ink the shell gives focus everywhere else. The line takes
+it at 72%, so it reads as light on an edge rather than as a border the card grew
+in a colour. The halo it throws, 18px above and 16px below, is the same colour at
+40% and 24%: the half above is what the reader sees against
+the transcript, and the half below is what makes it light rather than a lid,
+because it spills onto the card's own ground under the draft at an alpha the ink
+above it is not asked to compete with.
+
+The gate is the field's own focus, not `:focus-within`. The controls this card
+holds — the add button, the pickers, the action in the corner — keep their own
+rings, and a light that came on for any of them would be the card claiming a
+focus it does not have. It arrives and leaves on a 180ms opacity transition
+rather than a switch, long enough to read as one move and short enough to be lit
+before the first keystroke. There is no knob: this is a state the card is in, not
+a decoration a reader may want less of.
+
+`verify.mjs` reads the two rules back off the sheet — the light on the card's
+`::before`, the state on the same pseudo gated by `:has([data-composer-input]:focus)`,
+the accent with its fallback, the insets and the two shadows — and checks that
+nothing was hung on the outline's pseudo. The state itself is a `:has` match and
+a pseudo-element's opacity, which no stylesheet's text can answer, so
+`verify.browser.mjs` focuses the field in a real engine, reads the opacity at 0
+before and 1 after, checks that focusing a button in the same card leaves it at
+0, and that it goes back to 0 with the focus.
 
 ## The composer button
 

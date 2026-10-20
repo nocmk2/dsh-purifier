@@ -16,6 +16,68 @@ html [data-composer-card]::after {
   border-radius: var(--dsw-radius-xl);
 }
 
+/* The light on the card's top edge while the field is focused.
+
+   Nothing on the box says the box has focus. The caret this bundle draws stands
+   in the draft, and every ring around it belongs to a control; a reader looking
+   up from the keyboard has a card the width of the column and no way to tell,
+   from the card, whether the next key lands in the draft or nowhere. So the box is marked, once, on the
+   edge the eye meets first — and marked in light rather than in a ring, because
+   a ring around the roundest surface in the column would be a second outline
+   beside the card's own, while a light on the edge is the card changing what it
+   is made of.
+
+   The top edge is the one this bundle has free. The run edge owns the right-hand
+   margin and is drawn only while a turn is out; the next-prompts tab stands on
+   the top edge above the first character of the draft, and covers the hairline
+   where the two meet; the command console hangs above the top edge with a step
+   of clear ground. None of them is a line along the edge, so the light takes
+   that line — the card's top 1px, set 22px in at each end: the 20px corner plus
+   the 2px that keeps the line off both arcs. Both ends fade to nothing over the
+   first sixth of the width, so the line has nowhere to stop.
+
+   It is drawn on '::before', and has to be: '::after' on this card is the dashed
+   outline the no-workspace state draws at inset 0, and the outline's hover
+   already spends that pseudo's colour. The light is the accent, which is the ink
+   the shell gives focus everywhere else; the line takes it at 72% so it reads as
+   light on an edge and not as a border the card has grown, and the halo it
+   throws — 18px above, 16px below — is the same colour at 40% and 24%. The
+   below half is what makes it light rather than a lid: it spills onto the card's
+   own ground, under the draft, at an alpha the ink above it is not asked to
+   compete with.
+
+   The gate is the field's own focus, not ':focus-within': the shell's controls
+   in this card keep their own rings and a light that came on for the send button
+   would be the card claiming a focus it does not have. It is a transition rather
+   than a state so the light arrives and leaves with the focus, at 180ms — long
+   enough to be seen as one move, short enough to be there before the first
+   keystroke. */
+html [data-composer-card]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 72%, transparent) 17%,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 72%, transparent) 83%,
+    transparent
+  );
+  box-shadow:
+    0 -6px 18px -2px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 40%, transparent),
+    0 6px 16px -4px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 24%, transparent);
+  opacity: 0;
+  transition: opacity 0.18s var(--ds-ease-in-out, ease);
+  pointer-events: none;
+}
+
+html [data-composer-card]:has([data-composer-input]:focus)::before {
+  opacity: 1;
+}
+
 /* The composer's action button, drawn into the field instead of dropped beside
    it. It ships as a 34px disc in the info fill — a saturated blue, and the only
    chromatic control left on an otherwise neutral card — sitting in the controls
