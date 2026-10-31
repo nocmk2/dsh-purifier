@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="400" height="128" viewBox="0 0 400 128" role="img" aria-labelledby="title desc">
   <title id="title">Purifier</title>
-  <desc id="desc">A mint rhombus on one vertical channel broken around it: the charge, and the line the purified air travels.</desc>
+  <desc id="desc">Six petals around a ringed core: the fan that draws the air in, and the core it turns on.</desc>
 
   <rect width="400" height="128" rx="16" fill="#111516"/>
 
-  <g>
-    <path d="M60 10h8v30h-8z" fill="#F1F5F2"/>
-    <path d="M60 88h8v30h-8z" fill="#C8D0CD"/>
-    <path d="m64 44 20 26-20 26-20-26Z" fill="#5EEAA0"/>
-  </g>
+  <path d="M44.58 26.60A31.88 31.88 0 0 1 83.42 26.60A31.88 31.88 0 0 1 44.58 26.60Z" fill="none" stroke="#F1F5F2" stroke-width="3.25" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M86.68 28.48A31.88 31.88 0 0 1 106.10 62.12A31.88 31.88 0 0 1 86.68 28.48Z" fill="none" stroke="#F1F5F2" stroke-width="3.25" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M106.10 65.88A31.88 31.88 0 0 1 86.68 99.52A31.88 31.88 0 0 1 106.10 65.88Z" fill="none" stroke="#F1F5F2" stroke-width="3.25" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M83.42 101.40A31.88 31.88 0 0 1 44.58 101.40A31.88 31.88 0 0 1 83.42 101.40Z" fill="none" stroke="#F1F5F2" stroke-width="3.25" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M41.32 99.52A31.88 31.88 0 0 1 21.90 65.88A31.88 31.88 0 0 1 41.32 99.52Z" fill="none" stroke="#F1F5F2" stroke-width="3.25" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M21.90 62.12A31.88 31.88 0 0 1 41.32 28.48A31.88 31.88 0 0 1 21.90 62.12Z" fill="none" stroke="#F1F5F2" stroke-width="3.25" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="7.48" fill="none" stroke="#F1F5F2" stroke-width="3.25"/>
+  <circle cx="64" cy="64" r="12.32" fill="none" stroke="#F1F5F2" stroke-width="3.25"/>
 
   <text x="144" y="78" fill="#F1F5F2" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
         font-size="42" font-weight="700" letter-spacing="0">Purifier</text>
