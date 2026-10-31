@@ -26,6 +26,7 @@ import { pathToFileURL } from 'node:url'
  * @returns the file URL to load, or null.
  */
 export function toolsSource() {
+	if (process.env.PURIFIER_PORTABLE === '1') return null
 	try {
 		const override = process.env.DSH_PURIFIER_DSH_BIN
 		const bin = typeof override === 'string' && override !== ''

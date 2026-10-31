@@ -38,19 +38,8 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 const FIXTURE = join(here, 'test', 'cindy-fixture.mjs')
 chmodSync(FIXTURE, 0o755)
 
-const lines = []
-const failures = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './test/support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 /** A scratch directory the checks may write in, removed when they are done. */
 const scratch = mkdtempSync(join(tmpdir(), 'purifier-cindy-check-'))
@@ -224,11 +213,21 @@ async function bridge(mode, overrides = {}) {
 	// what arrives here is JSON Schema: `required` is a list beside `properties`,
 	// not a flag on each of them. Checking the compiled shape is the point — it
 	// is what proves the declaration this file wrote is one the registry accepts.
-	check('the task is required and the two overrides are not',
-		Array.isArray(tool.parameters.required) && tool.parameters.required.includes('task')
-		&& !tool.parameters.required.includes('workingDir') && !tool.parameters.required.includes('profile')
-		&& ['task', 'workingDir', 'profile'].every((name) => tool.parameters.properties?.[name] !== undefined),
-		JSON.stringify({ required: tool.parameters.required, properties: Object.keys(tool.parameters.properties ?? {}) }))
+	if (toolsSource() !== null) {
+		check('the task is required and the two overrides are not (compiled by the real registry)',
+			Array.isArray(tool.parameters.required) && tool.parameters.required.includes('task')
+			&& !tool.parameters.required.includes('workingDir') && !tool.parameters.required.includes('profile')
+			&& ['task', 'workingDir', 'profile'].every((name) => tool.parameters.properties?.[name] !== undefined),
+			JSON.stringify({ required: tool.parameters.required, properties: Object.keys(tool.parameters.properties ?? {}) }))
+	} else {
+		// The stub intentionally does not compile the DSL. Check the declaration,
+		// not a pretend JSON Schema; npm run cindy uses the real registry when available.
+		check('the raw DSL requires task and leaves both overrides optional (stub registry)',
+			tool.parameters.task?.required === true && tool.parameters.workingDir?.required !== true
+			&& tool.parameters.profile?.required !== true
+			&& ['task', 'workingDir', 'profile'].every(name => tool.parameters[name]?.type === 'string'),
+			JSON.stringify(tool.parameters))
+	}
 	check('the deadline the registry enforces is longer than the one headless holds',
 		Number.isFinite(tool.timeoutMs) && tool.timeoutMs > DEFAULT_TIMEOUT_MS,
 		String(tool.timeoutMs))
@@ -266,7 +265,7 @@ rmSync(scratch, { recursive: true, force: true })
 
 const source = toolsSource()
 console.log(lines.join('\n'))
-console.log(`\ndefineTool came from ${source === null ? 'the stub in test/ (no dsh on PATH)' : source}`)
+console.log(`\ndefineTool came from ${source === null ? 'the stub in test/ (portable or no dsh; real schema compilation is integration-only)' : source}`)
 console.log(failures.length === 0
 	? `\ncindy: all ${lines.length} checks passed`
 	: `\ncindy: ${failures.length} of ${lines.length} checks failed`)

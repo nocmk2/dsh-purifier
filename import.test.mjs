@@ -25,19 +25,8 @@ import { importEvents } from './lib/import/session.js'
 import { importSession, listSources } from './lib/import/index.js'
 import { writeFixtures } from './test/import-fixtures.js'
 
-const failures = []
-const lines = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './test/support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 /** The roles of a conversation, as one string, for comparing a whole thread. */
 const shape = (messages) => messages.map((message) => message.role[0]).join('')
@@ -50,7 +39,7 @@ const shape = (messages) => messages.map((message) => message.role[0]).join('')
 const texts = (messages) => messages.map((message) => message.text)
 
 /** What the recording persistence seam collected, filled by `recording()`. */
-const seam = { header: null, appended: [], flushed: 0, closed: 0, attached: false }
+const seam = { header: null, appended: [], flushed: 0, closed: 0, attached: false, warmed: [] }
 
 const root = mkdtempSync(join(tmpdir(), 'dsh-purifier-import-test-'))
 try {
@@ -61,7 +50,7 @@ try {
 	/* ------------------------------------------------------- what is listed */
 
 	const listing = listSources({ home: root, limit: 5 })
-	check('the listing answers for all eleven agents', listing.agents.length === 11, listing.agents.map((agent) => agent.id).join(', '))
+	check('the listing answers for all twelve agents', listing.agents.length === 12, listing.agents.map((agent) => agent.id).join(', '))
 	for (const [agent, want] of Object.entries(manifest.agents)) {
 		const found = listing.agents.find((entry) => entry.id === agent)
 		check(`${agent}: found count`, found?.found === want.found, `${found?.found} of ${want.found}`)
@@ -166,6 +155,25 @@ try {
 		purifier.cwd === manifest.project && purifier.model === 'purifier-fixture-1' && importTitle(purifier) === 'what does the entry point do',
 		`${purifier.cwd} / ${purifier.model} / ${importTitle(purifier)}`)
 
+	const cindy = byId.get('cindy').read('cindy-session-1')
+	check('cindy: the two speaking roles are the turns, and a question card, a rewound turn and the app resuming itself are not',
+		shape(cindy.messages) === 'uaaua', JSON.stringify(texts(cindy.messages)))
+	check('cindy: a turn of progress stays the several assistant rows the app wrote',
+		texts(cindy.messages)[1] === 'It watches the directory it writes to.' && texts(cindy.messages)[2] === 'The cache is keyed by time.',
+		JSON.stringify(texts(cindy.messages).slice(1, 3)))
+	check('cindy: a turn stored as a bare JSON string is unquoted',
+		texts(cindy.messages)[3] === 'and the build cache?', JSON.stringify(texts(cindy.messages)[3]))
+	check('cindy: the composer’s quote marker is not text',
+		texts(cindy.messages)[4] === 'It is keyed by time.\n> the old timer', JSON.stringify(texts(cindy.messages)[4]))
+	check('cindy: the title, model and directory are the session’s own row, and the newest copy of it wins',
+		importTitle(cindy) === 'Cindy fixture' && cindy.model === 'cindy-fixture-1' && cindy.cwd === manifest.project,
+		`${importTitle(cindy)} / ${cindy.model} / ${cindy.cwd}`)
+	const cleared = byId.get('cindy').read('cindy-session-2')
+	check('cindy: what the user cleared away is not imported',
+		texts(cleared.messages).join('|') === 'after the clear|a fresh start', texts(cleared.messages).join('|'))
+	check('cindy: a hidden, deleted or empty task is not offered',
+		['cindy-session-3', 'cindy-session-4', 'cindy-session-5'].every((id) => byId.get('cindy').read(id) === null))
+
 	/* ---------------------------------------------------- what is refused */
 
 	check('an unknown agent is refused', (await importSession(fake(), { agent: 'nope', id: 'x' }, { home: root })).reason === 'unknown-agent')
@@ -218,6 +226,14 @@ try {
 			=== 'turn/start,step/start,user/message,session/title,assistant/message,step/end,turn/end',
 		seam.appended[0].map((event) => event.type).join(','))
 	check('the session is filed under the project', seam.attached === true)
+	check('the written log is folded into the projection cache, so the list can name it',
+		seam.warmed.length === 1
+			&& seam.warmed[0].header.id === seam.header.id
+			&& seam.warmed[0].cut === 0
+			&& seam.warmed[0].events === seam.appended[0],
+		`${seam.warmed.length} fold(s) for ${String(seam.header?.id)}`)
+	const uncached = await importSession(recording(manifest.project, { cache: false }), { agent: 'codex', id: 'codex-session-1' }, { home: root })
+	check('an import without a projection cache still writes', uncached.ok === true, uncached.reason ?? '')
 
 	/* ---------------------------------------------------------------- limits */
 
@@ -242,12 +258,14 @@ function fake() {
 
 /**
  * A context whose persistence seam records everything an import writes, and
- * whose workspace registry records the attach — the two services an import
- * needs, without a host.
+ * whose workspace registry records the attach — the services an import needs,
+ * without a host. The projection cache is optional so the fail-soft path can
+ * be held to "still an import" as well.
  * @param project - the directory the recording registry answers with.
+ * @param options - set `cache: false` to mount no projection cache.
  * @returns the context.
  */
-function recording(project) {
+function recording(project, options = {}) {
 	const handle = {
 		append: async (events) => { seam.appended.push(events) },
 		flush: async () => { seam.flushed += 1 },
@@ -264,6 +282,12 @@ function recording(project) {
 						path: project,
 						attachSession: async () => { seam.attached = true },
 					}),
+				}
+			}
+			if (name === 'sessionProjectionCache' && options.cache !== false) {
+				return {
+					coldSnapshot: (header, cut, events) => { seam.warmed.push({ header, cut, events }) },
+					cachedSnapshot: () => (seam.warmed.length === 0 ? undefined : { values: { title: 'warmed' } }),
 				}
 			}
 			return undefined

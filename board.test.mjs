@@ -21,19 +21,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const failures = []
-const lines = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './test/support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 const boardUrl = pathToFileURL(path.join(here, 'lib/core/board.js')).href
 // Two evaluations of the same file: the query makes the second a module of its

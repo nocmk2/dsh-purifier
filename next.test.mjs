@@ -23,19 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const failures = []
-const lines = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './test/support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 /** One request, as `readBody` and the handler read it. */
 function requestOf(body, { method = 'POST', type = 'application/json', headers = {} } = {}) {
@@ -106,9 +95,13 @@ function toolCall(name, args, callId = 'c1') {
 	return { type: 'tool/call', data: { turn: 1, step: 1, callId, name, arguments: JSON.stringify(args) } }
 }
 
-/** One settled call, failed or not. */
-function toolResult(callId = 'c1', isError = false) {
-	return { type: 'tool/result', data: { callId, isError, content: [] } }
+/**
+ * One settled call. A failed one carries `error`, which is the shape the loop
+ * writes; `isError` is the other shape the same fact can arrive in.
+ */
+function toolResult(callId = 'c1', failed = false, shape = 'error') {
+	const failure = failed ? (shape === 'error' ? { error: { code: 'E_TOOL', message: 'it failed' } } : { isError: true }) : {}
+	return { type: 'tool/result', data: { callId, message: { content: [] }, ...failure } }
 }
 
 /**
@@ -116,10 +109,11 @@ function toolResult(callId = 'c1', isError = false) {
  * @param options - the services the composition carries, the log, and the fence.
  * @returns the route, the logged lines, and the disposers the row installed.
  */
-function mount({ llm, selection, rejection, config, events } = {}) {
+function mount({ llm, selection, rejection, config, events, sessionQuery } = {}) {
 	const routes = new Map()
 	const logged = []
 	const disposers = []
+	const leases = { disposed: 0 }
 	const scoped = {
 		effect(callback) {
 			const dispose = callback()
@@ -133,7 +127,17 @@ function mount({ llm, selection, rejection, config, events } = {}) {
 		get: (name) => {
 			if (name === 'llm') return llm
 			if (name === 'agentDefaultModel') return selection === undefined ? undefined : { currentSelection: () => selection }
-			if (name === 'sessionQuery') return events === undefined ? undefined : { read: async () => ({ events }) }
+			// The service's real shape: a lease over the log, let go by the caller. The
+			// stub counts the disposals so the route can be held to taking one.
+			if (name === 'sessionQuery') {
+				if (sessionQuery !== undefined) return sessionQuery
+				return events === undefined ? undefined : {
+					observeSession: async () => ({
+						events,
+						[Symbol.dispose]() { leases.disposed += 1 },
+					}),
+				}
+			}
 			return undefined
 		},
 	}
@@ -146,7 +150,7 @@ function mount({ llm, selection, rejection, config, events } = {}) {
 		logger: scoped.logger,
 		get: scoped.get,
 	}
-	return { ctx, routes, logged, disposers }
+	return { ctx, routes, logged, disposers, leases }
 }
 
 /** Answer one request through the mounted route. */
@@ -170,6 +174,8 @@ const FINISHED = [
 	toolResult('c1'),
 	toolCall('bash', { command: 'npm test' }, 'c2'),
 	toolResult('c2', true),
+	toolCall('edit_file', { file_path: 'lib/import/readers.js' }, 'c3'),
+	toolResult('c3', true, 'isError'),
 	assistantMessage('拆好了，但有一个 fixture 的路径要对一下。'),
 ]
 
@@ -201,6 +207,8 @@ const FINISHED = [
 	check('the answer is JSON, uncached, and same-origin material only',
 		answer.headers['content-type'] === 'application/json; charset=utf-8' && answer.headers['cache-control'] === 'no-store',
 		JSON.stringify(answer.headers))
+	check('the observation the log was read through is let go, not held warm',
+		api.leases.disposed === 1, String(api.leases.disposed))
 
 	const options = llm.calls[0]
 	check('the call takes the composition\'s own route',
@@ -209,7 +217,10 @@ const FINISHED = [
 	check('the call is bounded: three short messages and their titles',
 		options?.maxTokens === 420, String(options?.maxTokens))
 	check('the model is told what it is proposing, once',
-		typeof options?.system === 'string' && options.system.includes('might say next') && options.system.includes('three different kinds of move'),
+		typeof options?.system === 'string' && options.system.includes('might say next')
+		&& options.system.includes('one of each kind, never two of the same')
+		&& /^carry:/m.test(options.system) && /^check:/m.test(options.system) && /^open:/m.test(options.system)
+		&& options.system.includes('"kind":"carry"'),
 		String(options?.system).split('\n')[0])
 	check('the call carries a signal a stopped reader can abort', options?.signal instanceof AbortSignal)
 
@@ -222,8 +233,10 @@ const FINISHED = [
 	check('a tool call is carried as the one argument that names it',
 		digest.includes('read_file') && digest.includes('lib/index.js') && digest.includes('npm test'),
 		digest.slice(0, 240))
-	check('and a call that came back failed is marked where it stands',
-		digest.includes('npm test') && /npm test.*\(failed\)/.test(digest), digest.slice(0, 240))
+	check('and a call that came back failed is marked where it stands, with what it said',
+		digest.includes('npm test (failed: it failed)'), digest.slice(0, 240))
+	check('the two shapes a failed result arrives in are both read',
+		/npm test \(failed: it failed\)/.test(digest) && /readers\.js \(failed\)/.test(digest), digest.slice(0, 300))
 	check('the digest arrives framed, so no line of it can read as an instruction',
 		options?.messages?.length === 1 && options.messages[0].role === 'user'
 			&& digest.includes('The tail of the conversation'),
@@ -278,6 +291,16 @@ const FINISHED = [
 }
 
 {
+	const llm = llmOf([[{ type: 'text-delta', index: 0, text: '{"prompts": []}' }, { type: 'finish', reason: { kind: 'stop' } }]])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: FINISHED })
+	apply(api.ctx, {})
+	const answer = await call(api, JSON.stringify({ session: 'sess-1' }))
+	check('a list that parsed is the answer, even when it is empty',
+		answer.answer?.prompts?.length === 0 && answer.answer?.reason === 'empty',
+		JSON.stringify(answer.answer))
+}
+
+{
 	const llm = llmOf([[{ type: 'text-delta', index: 0, text: 'I think you should run the tests.' }, { type: 'finish', reason: { kind: 'stop' } }]])
 	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: FINISHED })
 	apply(api.ctx, {})
@@ -298,6 +321,75 @@ const FINISHED = [
 		answer.answer?.prompts?.length === 3 && answer.answer.prompts[0].title === '跑测试'
 		&& answer.answer.prompts[2].text === '这次改了哪几个文件',
 		JSON.stringify(answer.answer?.prompts))
+}
+
+/* --------------------------------------------------------------- the kinds */
+
+{
+	// The three are three directions, and the direction is data rather than a
+	// sentence in the prompt: it comes back on each one, and the browser half draws
+	// it. An answer with no kinds at all is still an answer, and carries none.
+	const llm = llmOf([reply([
+		{ kind: 'carry', title: '修路径', text: '把 fixture 的路径换成新的读取入口' },
+		{ kind: 'check', title: '跑测试', text: 'npm test 再跑一遍，看还有没有红的' },
+		{ kind: 'open', title: '看 diff', text: '这次改动有没有碰到别的读取器' },
+	])])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: FINISHED })
+	apply(api.ctx, {})
+	const answer = await call(api, JSON.stringify({ session: 'sess-1' }))
+	check('each of the three arrives as the kind of move it is',
+		answer.answer?.prompts?.map((one) => one.kind).join(',') === 'carry,check,open',
+		JSON.stringify(answer.answer?.prompts?.map((one) => one.kind)))
+}
+
+{
+	// A reply that names two checks and one carry has one direction twice. The
+	// second check is kept only because nothing else claimed the third slot — an
+	// answer of two rows is a thinner choice than one of three, and the two it has
+	// still differ.
+	const llm = llmOf([reply([
+		{ kind: 'check', title: 'a', text: '跑一遍测试' },
+		{ kind: 'check', title: 'b', text: '再看一眼那个报错' },
+		{ kind: 'carry', title: 'c', text: '把路径改掉' },
+	])])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: FINISHED })
+	apply(api.ctx, {})
+	const answer = await call(api, JSON.stringify({ session: 'sess-1' }))
+	check('one of each kind is preferred over the order they arrived in',
+		answer.answer?.prompts?.map((one) => one.kind).join(',') === 'check,carry,check',
+		JSON.stringify(answer.answer?.prompts?.map((one) => one.kind)))
+	check('and the duplicate is only kept in the slot nothing else claimed',
+		answer.answer?.prompts?.length === 3, String(answer.answer?.prompts?.length))
+}
+
+{
+	// A model that says `continue`, `verify` or `follow-up` has answered the same
+	// question in its own vocabulary: the kind is read through the names it gives
+	// rather than the entry dropped over the word.
+	const llm = llmOf([reply([
+		{ kind: 'Continue', title: 'a', text: '接着改' },
+		{ kind: 'verify', title: 'b', text: '跑一遍测试' },
+		{ kind: 'follow-up', title: 'c', text: '那个没验过的假设怎么办' },
+	])])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: FINISHED })
+	apply(api.ctx, {})
+	const answer = await call(api, JSON.stringify({ session: 'sess-1' }))
+	check('the kind is read through the name the model gave it',
+		answer.answer?.prompts?.map((one) => one.kind).join(',') === 'carry,check,open',
+		JSON.stringify(answer.answer?.prompts))
+}
+
+{
+	// The line parse has no vocabulary to say a kind in, so those entries carry
+	// none: a guessed chip beside a message would assert a direction it may not
+	// have, and the panel draws the title alone.
+	const llm = llmOf([[{ type: 'text-delta', index: 0, text: '1. 先跑测试\n2. 改路径\n3. 看 diff' }, { type: 'finish', reason: { kind: 'stop' } }]])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: FINISHED })
+	apply(api.ctx, {})
+	const answer = await call(api, JSON.stringify({ session: 'sess-1' }))
+	check('a reply with no kinds is still three messages, carrying none',
+		answer.answer?.prompts?.length === 3 && answer.answer.prompts.every((one) => one.kind === ''),
+		JSON.stringify(answer.answer?.prompts?.map((one) => one.kind)))
 }
 
 /* ------------------------------------------------------------ what it reads */
@@ -347,6 +439,103 @@ const FINISHED = [
 	check('a composition with no Session query is answered as empty, quietly',
 		answer.status === 200 && answer.answer?.reason === 'empty' && api.logged.length === 0,
 		`${JSON.stringify(answer.answer)} / ${api.logged.join(' | ')}`)
+}
+
+{
+	// A shell that offers only the whole-log form still answers: the observation
+	// lease is the preferred face, not the only one.
+	const llm = llmOf([reply([{ title: 'x', text: '一条' }])])
+	const api = mount({
+		llm,
+		selection: { provider: 'nova', model: 'm' },
+		sessionQuery: { readSession: async () => ({ events: FINISHED }) },
+	})
+	apply(api.ctx, {})
+	const answer = await call(api, JSON.stringify({ session: 'sess-1' }))
+	check('a service that offers only the whole-log read is still read',
+		answer.answer?.reason === 'ok' && answer.answer?.prompts?.length === 1, JSON.stringify(answer.answer))
+}
+
+/* --------------------------------------------------------- what it reads */
+
+{
+	// The shapes the log actually writes, rather than the fixture's shorthand: the
+	// identity of a result is on the message it answers with, and the failure is
+	// the message's own flag. Reading only the top of the data — as this route did
+	// — left every failed call as an anonymous line somewhere after it.
+	const real = [
+		userMessage('把 import 面板拆出来'),
+		{ type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'read_file', arguments: JSON.stringify({ file_path: 'lib/import.js' }) } },
+		{
+			type: 'tool/result',
+			data: {
+				turn: 1,
+				step: 1,
+				message: {
+					role: 'tool',
+					toolCallId: 'c1',
+					isError: true,
+					content: [{ type: 'text', text: "Error: ENOENT: no such file or directory, open 'lib/import.js'\n    at read (lib/readers.js:12:9)" }],
+				},
+			},
+		},
+		assistantMessage('那个文件已经不在了，入口换到了 lib/import/index.js。'),
+	]
+	const llm = llmOf([reply([{ title: 'x', text: '一条' }])])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: real })
+	apply(api.ctx, {})
+	await call(api, JSON.stringify({ session: 'sess-1' }))
+	const digest = String(llm.calls[0]?.messages?.[0]?.content?.[0]?.text)
+	check('a failed call is marked on the call it belongs to, as the log writes it',
+		digest.includes("read_file — lib/import.js (failed: ENOENT: no such file or directory, open 'lib/import.js')"),
+		digest.slice(0, 300))
+	check('and the first line of the failure is where the mark is, not the whole trace',
+		!digest.includes('at read (lib/readers.js:12:9)'), digest.slice(0, 300))
+	check('nothing is invented for a call whose identity is on the message',
+		!digest.includes('a call came back failed'), digest.slice(0, 300))
+}
+
+{
+	// One turn of real work is a dozen tool calls, so a window counted in lines can
+	// be nothing but them. The window is cut at the user's message, and the ask is
+	// the one line the character ceiling may not trim: everything else in the
+	// digest is read to make sense of it.
+	const heavy = [userMessage('把整个 import 面板拆成读取器')]
+	for (let at = 0; at < 80; at += 1) {
+		heavy.push({ type: 'tool/call', data: { turn: 1, step: at + 1, callId: `h${at}`, name: 'bash', arguments: JSON.stringify({ command: `npm test -- --filter=panel-${at}-${'x'.repeat(60)}` }) } })
+	}
+	heavy.push(assistantMessage('拆到一半，读取器分好了，面板还没接。'))
+	const llm = llmOf([reply([{ title: 'x', text: '一条' }])])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: heavy })
+	apply(api.ctx, {})
+	await call(api, JSON.stringify({ session: 'sess-1' }))
+	const digest = String(llm.calls[0]?.messages?.[0]?.content?.[0]?.text)
+	check('a turn made of eighty calls still carries the ask it was given',
+		digest.includes('把整个 import 面板拆成读取器'), digest.slice(0, 200))
+	check('and the gap between that ask and the tail is said rather than silent',
+		digest.includes('\\n…\\n'), digest.slice(0, 200))
+	check('while the ceiling still keeps the digest near the size it was given',
+		digest.length < 12 * 1024, `${digest.length} chars`)
+}
+
+{
+	// Four turns more than the window holds: the answer is about where the work
+	// stands, so the oldest go and the newest stay — counted in turns, not lines,
+	// which is what keeps a turn's ask beside the calls that followed it.
+	const many = []
+	for (let turn = 1; turn <= 20; turn += 1) {
+		many.push(userMessage(`第${turn}轮：把第 ${turn} 步做完`))
+		many.push(assistantMessage(`第${turn}轮做完了。`))
+	}
+	const llm = llmOf([reply([{ title: 'x', text: '一条' }])])
+	const api = mount({ llm, selection: { provider: 'nova', model: 'm' }, events: many })
+	apply(api.ctx, {})
+	await call(api, JSON.stringify({ session: 'sess-1' }))
+	const digest = String(llm.calls[0]?.messages?.[0]?.content?.[0]?.text)
+	check('the window holds the newest sixteen turns, each with the ask that began it',
+		digest.includes('第5轮：把第 5 步做完') && digest.includes('第20轮：把第 20 步做完')
+		&& !digest.includes('第4轮：把第 4 步做完'),
+		digest.slice(0, 200))
 }
 
 /* ------------------------------------------------------------- the refusals */

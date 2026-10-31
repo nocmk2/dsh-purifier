@@ -31,19 +31,8 @@ const EXPECTED = [
 	{ id: 'terran', name: 'Terran mode', order: 7, engine: true },
 ]
 
-const lines = []
-const failures = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 /**
  * Wait until the roster has settled.

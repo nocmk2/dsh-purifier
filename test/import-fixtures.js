@@ -1,7 +1,7 @@
 /**
  * Fixture homes for the import tests.
  *
- * The importer reads eleven other agents' transcript trees, and none of those
+ * The importer reads twelve other agents' transcript trees, and none of those
  * trees is here to read: a test that pointed at this machine's own `~/.claude`
  * and `~/.codex` would pass or fail on whose laptop it ran on, and would be
  * asserting against a corpus that changes under it. So the fixtures below write
@@ -40,6 +40,13 @@
  *     list of *queries*, each with the question, the report and the tool calls
  *     between them, and rewrites that list — prepending a `[compacted context]`
  *     query with no report — when the session runs out of context.
+ *   - Cindy is an app, and keeps its conversations in SQLite rather than in
+ *     files: a session row per task and a message row per thing that happened.
+ *     The conversation is its `user` and `assistant` rows; a turn with
+ *     `rewind_at` was taken back, one at or before `cleared_at` belongs to a
+ *     conversation the user cleared away, one marked `agent_meta.autoResume`
+ *     is the app resuming itself, and the words of an older user turn are a
+ *     bare JSON string rather than an object.
  *
  * Nothing here is a subset of a product file: each fixture is written to be the
  * smallest log that still carries every one of those shapes.
@@ -244,10 +251,10 @@ export function writeFixtures(root, options = {}) {
 	/* ----------------------------------------------------------------- cline */
 	// An editor keeps its data where its platform says, and Cline keeps its
 	// tasks in the editor's global storage, under the extension's own id.
-	const editors = process.platform === 'darwin'
+	const appData = process.platform === 'darwin'
 		? join(root, 'Library', 'Application Support')
 		: process.platform === 'win32' ? join(root, 'AppData', 'Roaming') : join(root, '.config')
-	const cline = join(editors, 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev')
+	const cline = join(appData, 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev')
 	put(join(cline, 'state', 'taskHistory.json'), json([
 		{ id: '1772770000001', ts: 1772771000000, task: 'rename the helper', cwdOnTaskInitialization: project, tokensIn: 10, tokensOut: 5 },
 	]))
@@ -271,7 +278,7 @@ export function writeFixtures(root, options = {}) {
 	]))
 	// A task from another editor, written by a newer build: the task is its own
 	// kind of bubble, and the history never heard of it.
-	const clineCursor = join(editors, 'Cursor', 'User', 'globalStorage', 'saoudrizwan.claude-dev')
+	const clineCursor = join(appData, 'Cursor', 'User', 'globalStorage', 'saoudrizwan.claude-dev')
 	put(join(clineCursor, 'tasks', '1772770000002', 'ui_messages.json'), json([
 		{ ts: 1772780000001, type: 'say', say: 'task', text: 'explain the parser' },
 		{ ts: 1772780000002, type: 'ask', ask: 'plan_mode_respond', text: '{"response":"It is a recursive descent parser.","options":[]}' },
@@ -321,6 +328,60 @@ export function writeFixtures(root, options = {}) {
 	// What else stands in the sessions directory: the app's own search index.
 	put(join(root, '.purifier', 'sessions', 'session-index.db'), 'not a session\n')
 
+	/* ----------------------------------------------------------------- cindy */
+	// Cindy is an application rather than a CLI, so its sessions are rows in
+	// SQLite rather than a transcript tree: a session row per task, a message
+	// row per thing that happened in it. The conversation is its two speaking
+	// roles; the rest is the model's reasoning, the app's tools, a question card
+	// answered as a tool result, a turn the user took back, one the app wrote to
+	// resume itself, and the rows a hidden, deleted or empty task leaves behind.
+	const cindyAt = Date.parse('2026-03-10T08:00:00.000Z')
+	const cindy = join(appData, 'CindyGlobal')
+	const cindyMessages = [
+		{ session: 'cindy-session-1', role: 'user', created: cindyAt + 1_000, content: JSON.stringify({ text: 'why does the watcher rebuild twice', images: [], files: [], slashCommandRanges: [] }) },
+		{ session: 'cindy-session-1', role: 'thinking', created: cindyAt + 2_000, content: JSON.stringify({ kind: 'thinking', text: 'the watcher writes into the directory it watches' }) },
+		{ session: 'cindy-session-1', role: 'tool_use', created: cindyAt + 3_000, content: JSON.stringify({ toolUseId: 'call_1', toolName: 'bash', input: { command: 'ls' } }) },
+		{ session: 'cindy-session-1', role: 'tool_result', created: cindyAt + 4_000, content: 'src dist' },
+		{ session: 'cindy-session-1', role: 'assistant', created: cindyAt + 5_000, content: 'It watches the directory it writes to.' },
+		// A turn's progress is several assistant rows, with the tools between them
+		// dropped: both rows are words the user saw, so both are kept.
+		{ session: 'cindy-session-1', role: 'assistant', created: cindyAt + 5_500, content: 'The cache is keyed by time.' },
+		// An older build stored a user turn as a bare JSON string, and the
+		// composer marks a quoted turn with a line of its own.
+		{ session: 'cindy-session-1', role: 'user', created: cindyAt + 6_000, content: JSON.stringify('and the build cache?') },
+		{ session: 'cindy-session-1', role: 'assistant', created: cindyAt + 7_000, content: 'It is keyed by time.\n> <!-- cindy-composer-quote -->\n> the old timer' },
+		{ session: 'cindy-session-1', role: 'ask_user', created: cindyAt + 8_000, content: JSON.stringify({ requestId: 'ask-1', questions: [{ question: 'which cache?', options: [] }], status: 'answered', answers: {} }) },
+		{ session: 'cindy-session-1', role: 'user', created: cindyAt + 9_000, content: JSON.stringify({ text: '[UI_ACTION_TRIGGER] The previous turn errored partway through.' }), agentMeta: JSON.stringify({ autoResume: true }) },
+		{ session: 'cindy-session-1', role: 'user', created: cindyAt + 10_000, content: JSON.stringify({ text: 'an edited turn' }), rewindAt: cindyAt + 10_000 },
+		{ session: 'cindy-session-1', role: 'error', created: cindyAt + 11_000, content: JSON.stringify({ message: '429' }) },
+		{ session: 'cindy-session-2', role: 'user', created: cindyAt + 1_000, content: JSON.stringify({ text: 'an old question' }) },
+		{ session: 'cindy-session-2', role: 'assistant', created: cindyAt + 2_000, content: 'an old answer' },
+		{ session: 'cindy-session-2', role: 'user', created: cindyAt + 4_000, content: JSON.stringify({ text: 'after the clear' }) },
+		{ session: 'cindy-session-2', role: 'assistant', created: cindyAt + 5_000, content: 'a fresh start' },
+		{ session: 'cindy-session-3', role: 'user', created: cindyAt + 1_000, content: JSON.stringify({ text: 'hidden question' }) },
+		{ session: 'cindy-session-3', role: 'assistant', created: cindyAt + 2_000, content: 'hidden answer' },
+		{ session: 'cindy-session-4', role: 'user', created: cindyAt + 1_000, content: JSON.stringify({ text: 'deleted question' }) },
+		{ session: 'cindy-session-4', role: 'assistant', created: cindyAt + 2_000, content: 'deleted answer' },
+	]
+	writeCindyDatabase(join(cindy, 'cindy-cmsfixture0001.db'), [
+		{ id: 'cindy-session-1', title: 'Cindy fixture', cwd: project, model: 'cindy-fixture-1', created: cindyAt, updated: cindyAt + 12_000 },
+		// Cleared midway: an earlier conversation the user threw away.
+		{ id: 'cindy-session-2', title: 'Cleared fixture', cwd: project, model: 'cindy-fixture-1', created: cindyAt, cleared: cindyAt + 3_000, updated: cindyAt + 6_000 },
+		// Newer than either, and not something to offer.
+		{ id: 'cindy-session-3', title: 'Hidden fixture', cwd: project, model: 'cindy-fixture-1', created: cindyAt, hidden: cindyAt + 14_000, updated: cindyAt + 14_000 },
+		{ id: 'cindy-session-4', title: 'Deleted fixture', cwd: project, model: 'cindy-fixture-1', status: 'deleted', created: cindyAt, updated: cindyAt + 13_000 },
+		// The row the app creates the moment a task opens, before anything is said.
+		{ id: 'cindy-session-5', title: 'Empty task', cwd: project, model: 'cindy-fixture-1', created: cindyAt, updated: cindyAt + 15_000 },
+	], cindyMessages)
+	// A second database, from before an account changed: the same task stands
+	// in it, older and with less of itself, and the newer copy is the one read.
+	writeCindyDatabase(join(cindy, 'cindy-local-v1.db'), [
+		{ id: 'cindy-session-1', title: 'Stale copy', cwd: project, model: 'cindy-fixture-0', created: cindyAt - 3_600_000, updated: cindyAt - 3_600_000 },
+	], [
+		{ session: 'cindy-session-1', role: 'user', created: cindyAt - 3_600_000, content: json({ text: 'stale question' }) },
+		{ session: 'cindy-session-1', role: 'assistant', created: cindyAt - 3_599_000, content: 'stale answer' },
+	])
+
 	// One agent that is not installed, so the panel's "not here" branch is real
 	// rather than assumed: `iFlow` never appears in this home.
 	return {
@@ -340,7 +401,41 @@ export function writeFixtures(root, options = {}) {
 			// else, so the `pi` page is the whole project's one file.
 			pi: { found: 1, id: '11111111-2222-3333-4444-555555555555', title: 'why is the build slow', messages: 4, cwd: project },
 			purifier: { found: 1, id: 'purifier-session-1', title: 'what does the entry point do', messages: 4, cwd: project },
+			// Two tasks hold a conversation; the hidden, deleted and empty rows
+			// beside them are newer and are not offered, and the stale copy the
+			// second database carries is not the one read.
+			cindy: { found: 2, id: 'cindy-session-1', title: 'Cindy fixture', messages: 5, cwd: project },
 		},
+	}
+}
+
+/**
+ * Cindy's session store, in the shape its own build writes it: the two tables
+ * the importer reads, with only the columns it asks for. A fixture that grew
+ * every column the app has would be a migration to maintain, and the reader
+ * reads by name rather than by position.
+ * @param at - the database path.
+ * @param sessions - one row per task.
+ * @param messages - one row per thing that happened in one.
+ */
+function writeCindyDatabase(at, sessions, messages) {
+	const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+	mkdirSync(dirname(at), { recursive: true })
+	rmSync(at, { force: true })
+	const database = new DatabaseSync(at)
+	try {
+		database.exec('create table sessions (id text primary key, title text not null default \'\', working_dir text, model text not null default \'\', status text not null default \'active\', hidden_at integer, cleared_at integer, created_at integer not null, updated_at integer not null)')
+		database.exec('create table messages (id text primary key, session_id text not null, role text not null, content text not null, agent_meta text, created_at integer not null, rewind_at integer)')
+		const session = database.prepare('insert into sessions (id, title, working_dir, model, status, hidden_at, cleared_at, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+		for (const row of sessions) {
+			session.run(row.id, row.title, row.cwd, row.model, row.status ?? 'active', row.hidden ?? null, row.cleared ?? null, row.created, row.updated)
+		}
+		const message = database.prepare('insert into messages (id, session_id, role, content, agent_meta, created_at, rewind_at) values (?, ?, ?, ?, ?, ?, ?)')
+		messages.forEach((row, index) => {
+			message.run(`cindy-message-${index}`, row.session, row.role, row.content, row.agentMeta ?? null, row.created, row.rewindAt ?? null)
+		})
+	} finally {
+		database.close()
 	}
 }
 

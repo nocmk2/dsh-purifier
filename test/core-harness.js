@@ -30,19 +30,8 @@ const REPORT = process.env.DSH_PURIFIER_CORE_REPORT ?? '/tmp/dsh-purifier-core-t
 /** The owner key every scenario files its plan under. */
 const OWNER = 'harness'
 
-const lines = []
-const failures = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 /**
  * Whether a thrown plan error says what it is about.
