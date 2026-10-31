@@ -2,15 +2,21 @@
   "name": "dsh-purifier",
   "version": "0.0.1",
   "private": true,
-  "description": "Profile bundle that clears the DSH sidebar background, hides the brand title and blank-session hero, and puts a pointer-following bot where the brand mark was",
+  "description": "Profile bundle that clears the DSH sidebar background, gives the brand row a custom wordmark, and puts a pointer-following bot where the brand mark was",
   "icon": "./icon.svg",
   "type": "module",
   "main": "./lib/index.js",
   "scripts": {
     "board": "node board.test.mjs",
     "build": "node assemble.mjs",
-    "check": "node assemble.mjs --check && node verify.mjs && node verify.browser.mjs && node head.browser.mjs && node wordmark.browser.mjs && node complete.test.mjs && node next.test.mjs && node side.test.mjs && node command.test.mjs && node board.test.mjs && node explain.test.mjs && node import.test.mjs && node cindy.test.mjs",
-    "check:all": "npm run check && npm run core && npm run probe && npm run imports && npm run form && npm run icons && npm run logo",
+    "check": "node scripts/check.mjs",
+    "check:all": "node scripts/check.mjs --all",
+    "test": "node scripts/check.mjs --group portable --strict",
+    "test:browser": "node scripts/check.mjs --group browser --strict",
+    "test:unit": "node scripts/check.mjs --suite unit",
+    "lint": "node assemble.mjs --check && eslint . --max-warnings 0",
+    "typecheck": "tsc --project tsconfig.json",
+    "ci": "npm run lint && npm run typecheck && npm test",
     "cindy": "node cindy.test.mjs",
     "command": "node command.test.mjs",
     "complete": "node complete.test.mjs",
@@ -23,9 +29,24 @@
     "logo": "node icon-tiles.browser.mjs",
     "marks": "node mark-table.mjs && node assemble.mjs",
     "next": "node next.test.mjs",
+    "order": "node order.test.mjs",
     "probe": "node probe.mjs",
     "side": "node side.test.mjs",
-    "wordmark": "node wordmark.browser.mjs"
+    "wordmark": "node wordmark.browser.mjs",
+    "todo": "node todo.test.mjs",
+    "last": "node last.test.mjs"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.0",
+    "eslint": "10.13.0",
+    "globals": "16.5.0",
+    "lightningcss": "1.30.1",
+    "puppeteer": "24.40.0",
+    "typescript": "5.9.3"
   },
   "exports": {
     ".": {
@@ -87,6 +108,7 @@
     "lib/**",
     "src/**",
     "docs/**",
+    "CONTRIBUTING.md",
     "assemble.mjs",
     "mark-table.mjs",
     "icon.svg",
@@ -94,6 +116,10 @@
     "modes.patch.yml",
     "probe.patch.yml",
     "probe.preset.yml",
+    "test/core-harness.js",
+    "test/modes-harness.js",
+    "test/stub-workflow.js",
+    "test/support/check.mjs",
     "test/import-fixtures.js",
     "test/import.patch.yml"
   ],

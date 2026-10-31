@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": [
+    "assemble.mjs",
+    "scripts/**/*.mjs",
+    "test/support/**/*.mjs",
+    "test/suites.mjs"
+  ],
+  "exclude": ["node_modules", ".tmp", ".pnpm-store", "outputs"]
+}

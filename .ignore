@@ -1,0 +1,7 @@
+# Search/tool traversal noise only; no files are moved or deleted.
+.tmp/
+.pnpm-store/
+node_modules/
+outputs/
+coverage/
+.git/
