@@ -67,9 +67,9 @@ html [data-composer-card] [class*='_overlayAnchor']:has(.dsh-purifier-flow) {
    card's send button. */
 html [data-composer-card] .dsh-purifier-flow {
   /* The arrow this bundle draws for 'send', the same mark the composer sheet
-     prints on the shell's own disc: a stroked arrow rising off a short line, in a
-     mask so it takes currentColor. */
-  --dsh-purifier-flow-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 9.4V3.6M5.5 6.1 8 3.6l2.5 2.5'/%3E%3Cpath d='M3.8 12.4h8.4'/%3E%3C/svg%3E");
+     prints on the shell's own disc: the shell's outline send arrow at its regular
+     stroke, in a mask so it takes currentColor. */
+  --dsh-purifier-flow-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke-width='1'%3E%3Cpath d='M6.97211 1.94476C7.55785 1.35914 8.50767 1.35919 9.09343 1.94476L13.921 6.77228L13.2138 7.47939L8.38632 2.65187C8.19108 2.45682 7.87443 2.45677 7.67922 2.65187L2.74397 7.58711L2.03687 6.88L6.97211 1.94476Z' fill='%23000'/%3E%3Cpath d='M7.97571 14.5732L8.02421 2.34139' stroke='%23000'/%3E%3C/svg%3E");
   position: absolute;
   z-index: 2;
   /* Hung from the card's own box, which the rule above is what makes available:
@@ -179,9 +179,9 @@ html [data-composer-card] .dsh-purifier-flow-light {
 }
 
 /* The arrow: 'send', and while a turn is out with a draft waiting, 'queue' — the
-   shell's own disc draws the same arrow for both. 18px of mark across a 34px edge:
-   the composer sheet prints the same arrow at 15px inside a 28px box, and the edge
-   is the larger control, so the mark keeps the same share of it. It is painted in
+   shell's own disc draws the same arrow for both. 18px of mark across a 34px edge,
+   the size the composer sheet prints the same arrow at in the card's corner and
+   the size the shell gives the icons of the row beside it. It is painted in
    currentColor through the mask, so the state rules above are the only thing that
    colours it. */
 html [data-composer-card] .dsh-purifier-flow-send {
@@ -256,14 +256,19 @@ html [data-composer-card]:has(.dsh-purifier-flow) [class*='_trailing'] > [class*
   pointer-events: none;
 }
 
-/* The line of blue text after the last message. It is a state report — the turn is
-   still going, and how long it has been — and the strip's light says the first on
-   the card the reader is already looking at, beside the draft they just sent; the
-   second is left unsaid on purpose, the same call that keeps a clock off the
-   strip. Hidden rather
-   than unmounted: the announcement it carries, 'aria-live' and all, is the shell's
-   own accessibility contract and stays in the tree. Gated on the strip like the
-   discs are, so turning the switch off brings the line back with them. */
-html:has([data-composer-card] .dsh-purifier-flow) [data-chat-running] {
-  display: none;
-}
+/* The line of blue text after the last message — 深度求索中，用时 2 分 57 秒,
+   with the whale's tail and its shimmer — is left exactly as the shell draws it.
+
+   An earlier build hid it with the shell's own disc, on the argument that the
+   strip's light already says the turn is out. The light does say that, and it
+   says nothing else: this line is the one place the shell writes how long the
+   turn has been going. A reader waiting on a long turn could no longer tell a
+   minute from ten — the clock was the whole of what they were reading the line
+   for — so the hide is gone.
+
+   The two say different things and both are wanted: the strip says *still going*
+   at the hand that can stop it, and the line says *for how long* in the
+   transcript where the answer is being written. The strip still carries no clock
+   of its own. A duration set down a 34px edge is a column of digits to stop and
+   read, on the one control whose job is to be found and pressed, and that call
+   has not changed. */

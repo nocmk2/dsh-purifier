@@ -10,11 +10,19 @@
    card's own top edge so its fill covers that hairline where the two meet, which is
    what makes the silhouette continuous across the seam.
 
+   The tab is also where the card's focus light turns upward. The card's part of
+   that line stops at the tab's feet — the tab's fill covers it — and the tab's
+   own three free sides carry it up one side, across the top and down the other:
+   the same accent at the same 1px, so the line reads as one line with a step in it
+   rather than as a line the tab cut.
+
    The panel is the shell's own menu dress — the surface, the blur, the elevation —
    because what it is is a list of choices, and the composer already has one of
    those hanging above it in the same dress. It hangs above the tab rather than
    replacing it: the tab stays where the reader last saw it, keeps the count of
-   what is behind it, and is the control that puts the panel away.
+   what is behind it, and is the control that puts the panel away. Each row leads
+   with the kind of move it makes — carry on, check, open — because the three are
+   a choice of direction and not three ways of saying one.
 
    Both are children of a zero-height box pinned to the card's top-left corner.
    'top: 0' is the same line whether the shell's zero-height overlay anchor is the
@@ -47,7 +55,9 @@ html [data-composer-card] .dsh-purifier-next-tab {
   box-sizing: border-box;
   /* The one pixel the tab puts over the card's own top edge: the fill covers the
      hairline the card draws there, so the two surfaces read as one silhouette with
-     a tab standing on it rather than as a chip laid against a line. */
+     a tab standing on it rather than as a chip laid against a line. It is also
+     where the card's focus light goes out: the tab's own edge carries the light
+     up from this foot, so the line is not cut, only stepped. */
   bottom: -1px;
   left: var(--dsh-purifier-next-inset);
   display: flex;
@@ -73,6 +83,51 @@ html [data-composer-card] .dsh-purifier-next-tab {
   /* The pointer's answer, and the whole of what says this is a control: the fill
      steps toward the label ink, so the tab does not move under the hand. */
   transition: background-color 0.14s ease;
+}
+
+/* The raised segment of the card's focus light. The card's line stops at the
+   tab's feet, and this is what carries it up and over: the tab's own three free
+   sides lit at the same 1px as the card's edge, with the bottom left open where
+   the two meet.
+
+   It is drawn on the tab rather than on the card because the tab is what has the
+   shape: a pseudo here can wear the tab's radius and its half-pixel hairline and
+   meet the card's line at both feet without either sheet copying the other's
+   numbers. The box is grown by that half pixel so the light sits on the tab's
+   outer edge, and its foot is the border box's own foot, where the card's line
+   runs in.
+
+   The ink is the card's accent at 52 rather than the line's full 72: the tab
+   stands at the card's leading end, where that line is still fading in, and this
+   is the local strength of it. A full-strength arc here would read as a focus
+   ring around a control rather than as the card's own light turning a corner.
+   The glow is the card's halo at the one scale this 20px shape has room for. */
+html [data-composer-card] .dsh-purifier-next-tab::after {
+  content: '';
+  position: absolute;
+  /* The tab's border box: its hairline is 0.5px on the three free sides, and the
+     light stands on the outside of that hairline. The foot stays at the border
+     box's own bottom, where the card's line runs in. */
+  inset: -0.5px -0.5px 0 -0.5px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 52%, transparent);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  opacity: 0;
+  filter: drop-shadow(0 -3px 8px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent));
+  pointer-events: none;
+  transition: opacity 0.2s var(--ds-ease-in-out, ease);
+}
+
+/* The gate is the card's own: the line is the field's focus, so the raised
+   segment arrives and leaves with it. */
+html [data-composer-card]:has([data-composer-input]:focus) .dsh-purifier-next-tab::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html [data-composer-card] .dsh-purifier-next-tab::after {
+    transition: none;
+  }
 }
 
 /* Open, the tab takes the panel's own surface: the two stand five pixels apart, and
@@ -250,10 +305,38 @@ html [data-composer-card] .dsh-purifier-next-row[data-active='true'] {
   background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
 }
 
+/* The head of a row: which of the three directions the message is, and the two to
+   four words the model gave it. The kind is the reason a reader is choosing
+   rather than rereading — three paraphrases of "carry on" have no head to tell
+   apart — so it is drawn on the line the eye scans first, ahead of the title. */
+html [data-composer-card] .dsh-purifier-next-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The kind, as a caption chip: the shell's smallest chip dress, because it is
+   metadata about the row rather than the row's own sentence. It is quiet on
+   purpose — it says which box the message came out of, and the message is what
+   the reader is deciding on. */
+html [data-composer-card] .dsh-purifier-next-kind {
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--dsw-radius-xs, 6px);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  color: var(--dsw-alias-label-tertiary, #979da6);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
 /* The move the message makes, in the shell's own title weight — the line a reader
    scans to choose, with the message itself under it to read once chosen. */
 html [data-composer-card] .dsh-purifier-next-title {
   display: block;
+  min-width: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-primary, #1b1b1b);
   font-size: 12px;

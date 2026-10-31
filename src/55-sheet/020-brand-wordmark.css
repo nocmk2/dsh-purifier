@@ -22,18 +22,12 @@
    text in the cell the shipped wordmark used to fill, and the row keeps its own
    shape.
 
-   The cell itself is lifted first. This bundle's own brand-title fragment hides
-   the name cell — that is the rule which took the shipped product wordmark down —
-   and it takes this occupant down with it, because the occupant is a child of the
-   cell being hidden. No priority gets around a display none on the parent, so
-   the cell is shown again here, with the shell's own declaration for it: an
-   inline flex box of the identity row, 24px tall, beside the mark at the row's
-   8px gap. This file sits after the brand-title fragment in the sheet, so an
-   equal specificity would already win; the html element in front makes it win outright,
-   the way every other rule in this sheet outranks what it cannot name. */
-html [class*='_brandName'] {
-  display: inline-flex;
-}
+   The cell itself is the shell's. The occupant is a child of the brand row's
+   name cell, and the cell's own inline-flex box — the shell's declaration — is
+   what stands it beside the mark at the row's 8px gap. No rule here touches
+   that cell: an empty wordmark is an empty box in the shell's own layout, not a
+   hidden one, and the product wordmark the shell would fall back to stays the
+   occupant's to replace for as long as this bundle is mounted. */
 
 /* The row hands the pointer to what it holds. The shell marks the brand row
    'data-window-drag', and on the desktop that marker is the window's caption:

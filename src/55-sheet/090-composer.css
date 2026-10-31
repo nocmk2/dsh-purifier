@@ -36,6 +36,14 @@ html [data-composer-card]::after {
    the 2px that keeps the line off both arcs. Both ends fade to nothing over the
    first sixth of the width, so the line has nowhere to stop.
 
+   The tab is where the line stops being a straight one. It stands on the edge,
+   and the light does not pass under it or through it: it climbs the tab, runs
+   along its top and comes down the other side. This rule draws the card's part
+   of that line; the tab's own sheet draws the raised part, in the same accent and
+   at the same 1px, and the two meet at the tab's feet. The line is one line with
+   a step in it, which is why the tab may cover the hairline and still not cut
+   the light.
+
    It is drawn on '::before', and has to be: '::after' on this card is the dashed
    outline the no-workspace state draws at inset 0, and the outline's hover
    already spends that pseudo's colour. The light is the accent, which is the ink
@@ -48,10 +56,20 @@ html [data-composer-card]::after {
 
    The gate is the field's own focus, not ':focus-within': the shell's controls
    in this card keep their own rings and a light that came on for the send button
-   would be the card claiming a focus it does not have. It is a transition rather
-   than a state so the light arrives and leaves with the focus, at 180ms — long
-   enough to be seen as one move, short enough to be there before the first
-   keystroke. */
+   would be the card claiming a focus it does not have.
+
+   It arrives from the middle. The line is drawn at scaleX(0) and opens out to
+   its full width over 200ms while it fades in over the same count, so the light
+   is switched on at the point the eye is already looking — the caret's end of
+   the field — rather than appearing across the card at once. The halo is scaled
+   with it, which is what makes the move read as light spreading rather than as a
+   bar sliding out from under something: there is no edge travelling, only a
+   light with more of itself. On the way out it closes back on the same curve.
+   The move is a transform and an opacity, so it is composed rather than laid
+   out, and nothing about the card's geometry is touched by it.
+
+   A reader who asked for less motion is handed the same light without the
+   move: the state still says what it says, it just arrives whole. */
 html [data-composer-card]::before {
   content: '';
   position: absolute;
@@ -69,13 +87,23 @@ html [data-composer-card]::before {
   box-shadow:
     0 -6px 18px -2px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 40%, transparent),
     0 6px 16px -4px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 24%, transparent);
+  transform: scaleX(0);
   opacity: 0;
-  transition: opacity 0.18s var(--ds-ease-in-out, ease);
+  transition:
+    opacity 0.2s var(--ds-ease-in-out, ease),
+    transform 0.2s var(--ds-ease-in-out, ease);
   pointer-events: none;
 }
 
 html [data-composer-card]:has([data-composer-input]:focus)::before {
+  transform: scaleX(1);
   opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html [data-composer-card]::before {
+    transition: none;
+  }
 }
 
 /* The composer's action button, drawn into the field instead of dropped beside
@@ -109,23 +137,28 @@ html [data-composer-card] [class*='_row'] {
   padding-right: 40px;
 }
 
-/* The mark is printed on the card rather than set in a button. There is no
-   ring, no surface under the pointer, no change of size on any state: the corner
-   carries a small stroke of the card's own ink, at 15px inside the 28px the
-   shell still gives it, so the hit box is comfortably larger than the mark and
-   nothing about the mark says "control". What the pointer gets instead of a
-   surface is ink: the stroke warms to the label's primary, which is a change of
-   value rather than the appearance of a shape. An empty composer, which cannot
-   send, holds the caption grey and keeps its place.
+/* The send is dressed as the control beside it is. The shell's voice input seats
+   its microphone in the same trailing group, one step to the left: a 28px ghost
+   button from the shell's own Button, an 18px glyph from the shell's icon set at
+   its regular one-unit stroke, the label's primary ink, and a surface only under
+   the pointer. The send takes every one of those numbers. A mark printed at 15px
+   with an 8px arrow in it, thinned to 68% and answered in ink alone, read beside
+   that microphone as a glyph from another set — and, with a line under its
+   arrow, as an upload rather than a send.
+
+   An empty composer cannot send, and says so the way the shell's controls do:
+   the same mark at 40%, which is what the shell's Button does to the microphone
+   when it is locked, rather than a grey of its own.
 
    The button is still the shell's: its slot order, its handler, its label and
    its focus are untouched. Only its dress is. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'] {
-  /* The mark this bundle draws in place of the shell's filled arrow: a stroked
-     arrow over a short line, in an SVG mask so it takes currentColor. The shell
-     already draws its own marks this way — the composer's chevron is the same
-     kind of data URI in its stylesheet. */
-  --dsh-purifier-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 9.4V3.6M5.5 6.1 8 3.6l2.5 2.5'/%3E%3Cpath d='M3.8 12.4h8.4'/%3E%3C/svg%3E");
+  /* The shell's own outline send arrow — the artwork its icon set draws for a
+     send on the queue's rows — on its 16-unit grid at the regular stroke, in an
+     SVG mask so it takes currentColor. The shell already draws its own marks
+     this way — the composer's chevron is the same kind of data URI in its
+     stylesheet. */
+  --dsh-purifier-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke-width='1'%3E%3Cpath d='M6.97211 1.94476C7.55785 1.35914 8.50767 1.35919 9.09343 1.94476L13.921 6.77228L13.2138 7.47939L8.38632 2.65187C8.19108 2.45682 7.87443 2.45677 7.67922 2.65187L2.74397 7.58711L2.03687 6.88L6.97211 1.94476Z' fill='%23000'/%3E%3Cpath d='M7.97571 14.5732L8.02421 2.34139' stroke='%23000'/%3E%3C/svg%3E");
   position: absolute;
   inset: auto 8px 6px auto;
   margin: 0;
@@ -133,32 +166,39 @@ html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'] {
   height: 28px;
   transform: none;
   background: transparent;
-  color: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 68%, transparent);
-  transition: color 0.12s;
-}
-
-/* The pointer's answer: the same mark in the label's own ink. */
-html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:hover:not(:disabled) {
-  background: transparent;
   color: var(--dsw-alias-label-primary, #f9fafb);
 }
 
-/* An empty composer is not a control that has gone missing: the mark stands
-   down to the caption grey and keeps its place. */
+/* The send's corners are the Button's compact ones, so the surface the pointer
+   raises under it is the microphone's shape. The stop keeps the shell's disc. */
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not(:has(> svg > rect)) {
+  border-radius: var(--dsw-radius-sm);
+}
+
+/* The pointer's answer is the ghost Button's: the hover surface, and the
+   pressed one a step heavier. */
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not(:has(> svg > rect)):hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not(:has(> svg > rect)):active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* An empty composer is not a control that has gone missing: the mark keeps its
+   ink and its place, at the Button's disabled 40%. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:disabled {
-  opacity: 1;
-  color: var(--dsw-alias-label-caption, #adb2b8);
+  opacity: 0.4;
 }
 
 /* The mark itself is redrawn, for the same reason the stop's square is: the
-   shell's arrow is one filled path — a stem and a chevron welded together at a
-   solid glyph's weight — and printed on the card in its own ink, that fill reads
-   heavier than everything beside it. The replacement is drawn rather than
-   restyled, in a 1.25px stroke with round caps, over a short line: the arrow
-   rises off it the way the completion ghost rises off the caret, and the line is
-   what makes the mark this bundle's. It takes currentColor through a mask, so
-   the state rules above are what colour it, and the shipped svg keeps its place
-   in the tree for the label that names it. */
+   shell's arrow on this button is one filled path — a stem and a chevron welded
+   together at a solid glyph's weight, drawn for a white arrow on a blue disc —
+   and printed on the card in its own ink, that fill reads heavier than the
+   microphone's stroke beside it. The replacement is the outline arrow above at
+   the microphone's 18px. It takes currentColor through a mask, so the state rules
+   above are what colour it, and the shipped svg keeps its place in the tree for
+   the label that names it. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not(:has(> svg > rect)) > svg {
   display: none;
 }
@@ -166,20 +206,19 @@ html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not(:has(> svg > rect))::before {
   content: '';
   display: block;
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
   background: currentColor;
-  -webkit-mask: var(--dsh-purifier-send-mark) center / 15px 15px no-repeat;
-  mask: var(--dsh-purifier-send-mark) center / 15px 15px no-repeat;
+  -webkit-mask: var(--dsh-purifier-send-mark) center / 18px 18px no-repeat;
+  mask: var(--dsh-purifier-send-mark) center / 18px 18px no-repeat;
 }
 
-/* The stop is the one state allowed a surface. A printed mark would be the
-   wrong signal while a run is going: interrupting has to be findable, so the
+/* The stop is the one state that keeps a surface at rest. A bare mark would be
+   the wrong signal while a run is going: interrupting has to be findable, so the
    disc comes back at the ghost-active weight the shell gives an engaged
    control, with the square in the label's ink. The local name is carried twice
-   so that these rules outrank the pointer's own — :has() takes no specificity
-   from what it matches, so without it the hover rule above would win and the
-   disc would never appear. */
+   so that these rules outrank every rule written on the button's own selector,
+   whatever state the send's rules come to match. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect) {
   background: var(--dsw-alias-button-ghost-active-fill, #43454a);
   color: var(--dsw-alias-label-primary, #f9fafb);

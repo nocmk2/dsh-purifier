@@ -56,12 +56,18 @@
 		const SETTINGS_MARK_ICON = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
   <title id="title">Purifier icon</title>
-  <desc id="desc">A mint rhombus on one vertical channel broken around it: the charge, and the line the purified air travels.</desc>
+  <desc id="desc">Six petals around a ringed core: the fan that draws the air in, and the core it turns on.</desc>
 
   <rect width="256" height="256" rx="56" fill="#111516"/>
-  <path d="M121 20h14v54h-14z" fill="#F1F5F2"/>
-  <path d="M121 182h14v54h-14z" fill="#C8D0CD"/>
-  <path d="m128 82 32 46-32 46-32-46Z" fill="#5EEAA0"/>
+
+  <path d="M89.16 53.20A63.75 63.75 0 0 1 166.84 53.20A63.75 63.75 0 0 1 89.16 53.20Z" fill="none" stroke="#F1F5F2" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M173.36 56.96A63.75 63.75 0 0 1 212.20 124.24A63.75 63.75 0 0 1 173.36 56.96Z" fill="none" stroke="#F1F5F2" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M212.20 131.76A63.75 63.75 0 0 1 173.36 199.04A63.75 63.75 0 0 1 212.20 131.76Z" fill="none" stroke="#F1F5F2" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M166.84 202.80A63.75 63.75 0 0 1 89.16 202.80A63.75 63.75 0 0 1 166.84 202.80Z" fill="none" stroke="#F1F5F2" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M82.64 199.04A63.75 63.75 0 0 1 43.80 131.76A63.75 63.75 0 0 1 82.64 199.04Z" fill="none" stroke="#F1F5F2" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M43.80 124.24A63.75 63.75 0 0 1 82.64 56.96A63.75 63.75 0 0 1 43.80 124.24Z" fill="none" stroke="#F1F5F2" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="14.96" fill="none" stroke="#F1F5F2" stroke-width="6.5"/>
+  <circle cx="128" cy="128" r="24.64" fill="none" stroke="#F1F5F2" stroke-width="6.5"/>
 </svg>`
 
 		/** The mark this pass drew into a cell, if it is still there. */

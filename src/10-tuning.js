@@ -47,6 +47,8 @@
 			railCardNote: 1,
 			railCardNoteMs: 8000,
 			fleetEnabled: 1,
+			petEnabled: 1,
+			petSize: 190,
 		}
 		/**
 		 * The declared defaults, kept apart from the live table: the projection
@@ -105,6 +107,8 @@
 			railCardNote: [0, 1],
 			railCardNoteMs: [1000, 20000],
 			fleetEnabled: [0, 1],
+			petEnabled: [0, 1],
+			petSize: [96, 384],
 		}
 		/**
 		 * The row id the bundle patch declares. It is the Loader entry's id, and
@@ -131,7 +135,7 @@
 		const HINTS = {
 			orbSpin: 'Orb yaw rate in radians per second; one turn takes 2*pi / orbSpin seconds',
 			orbParticles: 'Particles on the orb sphere',
-			glowEnabled: 'The light this bundle draws around running work, and the breath it takes; 1 draws it, 0 leaves only still marks: the shell’s state dot, the rail tile’s fill, a group glyph’s accent',
+			glowEnabled: 'The decorative light this bundle draws around running work, and the breath it takes; 1 draws it, 0 leaves only state: the shell’s state dot, a group glyph’s accent, and the rail folder’s own breath',
 			glowBreath: 'Seconds per breath of the running row glow',
 			glowDrift: 'Seconds for the glow gradient to travel its edge, or 0 to hold it still',
 			botRestYaw: 'Degrees the bot gaze rests at before the pointer moves it, horizontally',
@@ -153,7 +157,7 @@
 			completeMaxChars: 'Longest continuation the model may contribute, in characters',
 			completeMaxTokens: 'Token ceiling for one completion call',
 			completeTimeoutMs: 'Deadline for one completion call, in milliseconds',
-			nextEnabled: 'Three things to say next, on a tab at the composer’s edge once a turn has ended: press Tab to open them, Enter to put one in the draft; 1 offers them, 0 takes the tab away',
+			nextEnabled: 'Three things to say next, on a tab at the composer’s edge when a turn ends or a Session is opened after one: press Tab to open them, Enter to put one in the draft; 1 offers them, 0 takes the tab away',
 			sideEnabled: 'The /side command: cut a side conversation from this one, ask a question there under guardrails that keep it to inspection, and open it in a pane of the right column beside the conversation it came from — closing that tab puts the fork away; 1 on, 0 off',
 			cmdEnabled: 'The ! command line in the composer: a draft whose first character is ! is run in the Session’s own workspace instead of being sent to the model; 1 on, 0 off',
 			cmdTimeoutMs: 'Deadline for one ! command, in milliseconds; the command is stopped when it is reached, and the console says so',
@@ -170,4 +174,6 @@
 			railCardNote: 'A line on the rail’s hover card saying what that Session is working on, read from its own recent conversation by the model the composition already selects; 1 asks for it, 0 leaves the card to the title, the state and the folder',
 			railCardNoteMs: 'Deadline for one hover-card summary, in milliseconds; the card draws without it when it is reached',
 			fleetEnabled: 'The Fleet door in the right sidebar’s start page: the Fleet view dsh-context registers in the conversation, mounted as a panel of that column and opened beside the chat; 1 lists it and opens it, 0 leaves the column the doors the shell ships',
+			petEnabled: 'The IP pet in the corner of the page: a transparent animation that idles, breathes and reacts to a press; 1 stands it there, 0 leaves the page without it',
+			petSize: 'Width of the pet in pixels; its height follows the animation’s own 16:9 frame, and the corner it stands in keeps a fixed inset',
 		}

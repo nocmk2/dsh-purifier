@@ -385,18 +385,27 @@ html[data-purifier-rail='mini'] [class*='_sidebarCol'] [class*='_railIn'] :is(
   animation-name: purifier-rail-in;
 }
 
-/* The rail's own directory: the Session list the shell keeps out of the rail.
-    Rail state renders the browsing region's two controls and nothing else, so
-    the column collapses to a column of glyphs over a hole the height of the
-    window. The list belongs in that hole — it is what a reader collapses the
-    sidebar *to* reach — and it is drawn here rather than composed into the
-    region because the region's children are React's.
+/* The rail's own directory: the Session list the shell keeps out of the rail,
+   folded back into the folders the expanded list already groups by.
 
-    A tile is one Session: the character its title starts with, in the box the
-    rail's own rows use — the open one filled, and the one with live work lit
-    from within (below). The list is placed over the region's own list
-    area and scrolls inside it (src/25-rail.js), so the placement is a translate
-    and never a reflow of the shell's own column. */
+   Rail state renders the browsing region's two controls and nothing else, so
+   the column collapses to a column of glyphs over a hole the height of the
+   window. The list belongs in that hole — it is what a reader collapses the
+   sidebar *to* reach — and it is drawn here rather than composed into the
+   region because the region's children are React's.
+
+   A folder is one Workspace: the shell's own closed-folder glyph in the box the
+   rail's rows use, the open-folder glyph while its panel stands, the accent on
+   the folder that contains the open Session, and a breath on the folder that
+   contains work that is running. The list is placed over the region's own list
+   area and scrolls inside it (src/25-rail.js), so the placement is a translate
+   and never a reflow of the shell's own column.
+
+   The Sessions are not in the column. They stand one hover to the right, in a
+   panel with the shell's menu surface and a column of rows copied from the
+   expanded list: the same 32px row, 12px radius, 16px leading cell, 14px title
+   and 10px time. A reader who collapsed the column to get the list is handed the
+   list, not a second way of reading it. */
 html[data-purifier-rail='mini'] .dsh-purifier-rail-list {
   position: fixed;
   top: 0;
@@ -417,11 +426,15 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-list::-webkit-scrollbar {
   height: 0;
 }
 
-html[data-purifier-rail='mini'] .dsh-purifier-rail-tile {
+/* A folder is a glyph and nothing else — no title, no count — because the rail
+   is the width of the mark and the name is one hover away. The box is the same
+   one the Session rows of the old directory used, so the column keeps the rail's
+   own rhythm and the icon grows with the knob rather than only gaining air. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder {
   position: relative;
-  /* A tile is a stacking context of its own, so the light a running one is lit
-     by can take a layer under the character and over the tile's own fills: the
-     pointer's, the open Session's. Without this a negative layer would fall
+  /* A folder is a stacking context of its own, so the light a running one is lit
+     by can take a layer under the glyph and over the folder's own fills: the
+     pointer's, the open folder's. Without this a negative layer would fall
      behind whatever the sidebar is drawn on — and the sidebar's ground is the
      window. */
   isolation: isolate;
@@ -438,65 +451,52 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-tile {
   border-radius: var(--dsw-radius-sm);
   background: 0 0;
   color: var(--dsw-alias-label-tertiary);
-  font-family: inherit;
-  font-size: ${railTile()}px;
-  font-weight: 500;
-  line-height: 1;
   cursor: pointer;
 }
 
-html[data-purifier-rail='mini'] .dsh-purifier-rail-tile:hover {
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-/* The seam the directory opens on. The rows above it are the shell's own
-   chrome and these are Sessions: without a hairline between them a column of
-   characters reads as one list, and the reader cannot tell where the controls
-   stop. */
-html[data-purifier-rail='mini'] .dsh-purifier-rail-list::before {
-  content: '';
-  flex: none;
-  width: 12px;
-  height: 1px;
-  margin: 4px 0 2px;
-  border-radius: 1px;
-  background: var(--dsw-alias-border-l3);
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder svg {
+  position: relative;
+  z-index: 0;
+  display: block;
+  width: ${railGlyph()}px;
+  height: ${railGlyph()}px;
+  pointer-events: none;
 }
 
-html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[aria-current] {
-  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover));
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-}
-
-/* A running Session is a tile that is lit, and it is lit in the shell's own ink
-   rather than in the accent. The accent is what a *row* says running in, and a
-   row has a title, a folder and a width to say it across; the rail is a column
-   of characters in one ink, and a hue arriving in the middle of it reads as a
-   second colour in a list that has only one. So the light here is
-   label-primary — the ink the character beside it is drawn in — filled under
-   the glyph at a low alpha and brightest along the tile's top edge, the way a
-   lit key is. It is light without being a colour.
-
-   What it replaces was a ring measured off the glyph: at a Han character's own
-   width the two nearly met, so the mark read as a letter hemmed in by a circle
-   rather than as a state, and a circle turning in a column of still characters
-   is the loudest thing in the rail — the one spinner this bundle had left, in
-   the panel whose whole point is that nothing here is a control panel. A fill
-   has no edge to collide with, and the tile is the one box in the rail that is
-   carrying nothing else.
-
-   The light takes the layer the tile's isolation opens for it, so it settles
-   over the tile's fills and under the character, and it takes neither layout
-   space nor the pointer. The character stays in the shell's primary ink, which
-   is what the light is made of: the tile says the Session is working, and the
-   ink says the same thing at full strength. */
-html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running] {
+/* The folder the reader is in wears the shell's own accent, exactly as the
+   expanded list's folder does while it contains the open Session. A folder
+   whose panel is standing wears primary ink and the pointer's own fill: the
+   panel is the folder, opened, and the open glyph says the same thing a second
+   time for anyone reading the icon rather than the colour. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-open] {
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running]::after {
+/* A folder with work running in it breathes, and it is lit in the shell's own
+   ink rather than in the accent. The accent is what a *row* says running in, and
+   a row has a title, a status cell and a width to say it across; the rail is a
+   column of one ink, and a hue arriving in the middle of it reads as a second
+   colour in a list that has only one. So the light here is label-primary — the
+   ink the glyph beside it is drawn in — filled under the glyph at a low alpha
+   and brightest along the folder's top edge, the way a lit key is. It is light
+   without being a colour, and the folder itself breathes a little with it so the
+   one folder a reader is looking for is the one moving.
+
+   What it replaces is the same light the old Session tile wore: the rail is not
+   a control panel, and a spinner turning in a column of still glyphs is the
+   loudest thing in it. The running Sessions say what they are inside the panel,
+   with the shell's own running mark, where there is room to say it. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-running] {
+  color: var(--dsw-alias-label-primary);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-running]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -509,40 +509,85 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running]::
   );
   /* The still value: the breath's own midpoint, so a viewer who asked for
      reduced motion sees the same light the animation spends its time near. */
-  opacity: 0.28;
+  opacity: 0.21;
   pointer-events: none;
 }
 
-/* The tile breathes on the running glow's own cycle, but not across its whole
-   swing. A fill that opened down to the glow's 0.14 would pass through the very
-   light the *open* Session wears — interactive-bg-active is 0.14 of white on
-   the dark ground and 0.10 of ink on the light one — so the tile would read as
-   the wrong state for a third of every breath. The light holds one stop higher,
-   0.22 to 0.34, and the two states never meet.
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-running] svg {
+  opacity: 0.78;
+}
 
-   The glowEnabled switch is read as the breath's own count, so what it takes
-   from this tile is the movement and not the light: with the switch off the fill
-   holds at the still value above — the state a collapsed rail can say in no
-   other way. */
+/* The folder breathes on the running glow's own cycle, but not across its whole
+   swing: a fill that opened down to the glow's 0.14 would pass through the very
+   light the *open* folder wears, and the folder would read as the wrong state
+   for a third of every breath. The light holds 0.16 to 0.26, and the glyph holds
+   0.78 to 1, so the two states never meet.
+
+   This breath is state, not decoration, which is why it has a clock of its own
+   instead of the glow switch's: a folder with work running in it is the one
+   thing the rail must still say when every decorative light is off, and a
+   state that stops moving on a settings page is a state a reader has to
+   remember to look for. The rhythm is 2.4s — slower than a spinner, faster
+   than the ambient glow — so the column reads as breathing rather than
+   blinking. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-purifier-rail='mini'] .dsh-purifier-rail-tile[data-purifier-running]::after {
-    animation: dsh-purifier-rail-breathe ${TUNING.glowBreath}s ease-in-out ${glowCycles()};
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-running]::after {
+    animation: dsh-purifier-rail-folder-breathe 2.4s ease-in-out infinite;
+  }
+
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-running] svg {
+    animation: dsh-purifier-rail-folder-ink 2.4s ease-in-out infinite;
   }
 }
 
-@keyframes dsh-purifier-rail-breathe {
-  0%, 100% { opacity: 0.22; }
-  50% { opacity: 0.34; }
+@keyframes dsh-purifier-rail-folder-breathe {
+  0%, 100% { opacity: 0.16; }
+  50% { opacity: 0.26; }
 }
 
-/* The card a tile shows when the pointer rests on it: everything one character
-   cannot say — the whole title, whether the Session is running, how long ago it
-   last moved, the folder it lives in, and a line on what the Session is
-   actually working on. It stands beside the rail rather than over it, and it
-   never takes the pointer: the card is shown while the pointer is on the tile,
-   so a card the pointer could enter would take that hover off the tile that
-   raised it. */
-html[data-purifier-rail='mini'] .dsh-purifier-rail-card {
+@keyframes dsh-purifier-rail-folder-ink {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+/* A viewer who asked for less motion keeps the light and loses the swing: the
+   fill holds at the breath's midpoint and the glyph at full ink, so the folder
+   is as readable as the moving one at its brightest rather than dimmed by a
+   breath that never runs. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-running] svg {
+    opacity: 1;
+  }
+}
+
+/* The folder the reader is in is the one state that outranks the light: the
+   expanded list paints that folder in the accent whether its group is open or
+   not, and the rail does the same. Its breath stays under the glyph, so the
+   accent and the light are not competing for the same declaration. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-folder[data-purifier-current] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* The seam the directory opens on. The rows above it are the shell's own
+   chrome and these are folders: without a hairline between them a column of
+   glyphs reads as one list, and the reader cannot tell where the controls
+   stop. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-list::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 1px;
+  margin: 4px 0 2px;
+  border-radius: 1px;
+  background: var(--dsw-alias-border-l3);
+}
+
+/* The panel a folder opens: the shell's menu surface, its radius and its
+   elevation, standing beside the rail rather than over it. It is a fixed box
+   placed by src/25-rail.js against the folder it belongs to, so the panel
+   follows the folder through a knob move or a resize without a second layout of
+   the column. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout {
   position: fixed;
   top: 0;
   left: 0;
@@ -550,11 +595,301 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-card {
   box-sizing: border-box;
   display: none;
   flex-direction: column;
+  gap: 4px;
+  width: min(288px, calc(100vw - 56px));
+  max-height: min(480px, calc(100vh - 16px));
+  padding: 6px;
+  border: 0;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base));
+  box-shadow: var(--dsw-elevation-prominent, 0 12px 32px rgba(0, 0, 0, 0.3));
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  overflow: hidden;
+  animation: dsh-purifier-rail-flyout-in 0.14s cubic-bezier(.2, .8, .2, 1);
+  transform-origin: left center;
+}
+
+/* The panel opens from the edge it lives on, the way the shell's own wide
+   content does; it does not slide out from under the rail. Under reduced motion
+   the panel simply stands. */
+@keyframes dsh-purifier-rail-flyout-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.985);
+  }
+}
+
+/* Once the panel has been placed, a move to another folder — or the column
+   following a knob or a resize — eases its own box rather than jumping. The
+   rule is scoped by the stamp src/25-rail.js writes after the first placement,
+   so the opening frame still appears where it belongs instead of sliding in
+   from the top-left corner. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout[data-purifier-shown] {
+  transition: top 0.12s cubic-bezier(.2, .8, .2, 1), left 0.12s cubic-bezier(.2, .8, .2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout,
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout[data-purifier-shown] {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* The folder's own header: the open glyph and the name the rail could not fit.
+   It is the expanded list's project row in its own words — 34px, the glyph in
+   the 16px slot, a 14px title — so the panel and the sidebar name a folder the
+   same way. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-primary);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A panel opened on the folder the reader is in wears the same accent on its
+   glyph that the expanded list paints on that folder's row. The panel is that
+   folder, opened, so the two surfaces should agree about where the reader is. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout[data-purifier-current] .dsh-purifier-rail-flyout-icon {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The rows under it are the scrolling part: a folder of forty Sessions is a
+   panel the height of the window, not one that starts above it. The scrollbar
+   is the rail's own — hidden — because the panel is a flyout, not a page. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-rows::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* One Session: the expanded row's title and time on the first line, and the
+   last thing the assistant said on the second. 48px is the height that buys a
+   second line without turning the panel into a transcript; the title and time
+   keep the expanded row's own 14/20 and 10/16, so the first line still reads as
+   the shell's row. The row is a button because it opens a Session, and its
+   focus ring is the shell's own inset ring rather than a browser outline the
+   panel would crop. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: 0 0;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row:hover,
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row[aria-current='page'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row-lead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The title and the time are one line; the last answer is the other. Both sit
+   in a column so the title can keep the whole width of the row when the time is
+   absent — a blank New Session has no time — and the last line can ellipsize
+   without a second flex context. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row-time {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The last assistant line is a reading line, not a second title: one size down
+   from the time's own row, in the tertiary ink, and one line clipped at the
+   panel's edge. The state attribute is what a missing log or a failed read
+   hangs its colour on; a waiting row draws nothing and keeps the row's height
+   so the list does not jump when the answer arrives. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row-last {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row[data-purifier-last-state='missing'] .dsh-purifier-rail-row-last,
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row[data-purifier-last-state='error'] .dsh-purifier-rail-row-last,
+html[data-purifier-rail='mini'] .dsh-purifier-rail-row[data-purifier-last-state='timeout'] .dsh-purifier-rail-row-last {
+  color: var(--dsw-alias-label-caption);
+  font-style: italic;
+}
+
+/* The running mark is the shell's own spinner, at the size its expanded rows
+   draw it and in the same tertiary ink. The panel is the one place this bundle
+   spends a spinner, because the panel is the expanded list: the same glyph says
+   the same thing in both, and a row that replaced it with a second dot would be
+   a second language for the one state a reader scans for. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-track,
+html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-track {
+  opacity: 0.25;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-arc {
+  stroke-dasharray: 12 150;
+  animation: dsh-purifier-rail-spin-dash 1.5s ease-in-out infinite;
+}
+
+html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-motion {
+  transform-origin: center;
+  animation: dsh-purifier-rail-spin 1.5s linear infinite;
+}
+
+@keyframes dsh-purifier-rail-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dsh-purifier-rail-spin-dash {
+  0% {
+    stroke-dasharray: 12 150;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 24 150;
+    stroke-dashoffset: -6;
+  }
+  100% {
+    stroke-dasharray: 12 150;
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-motion,
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-arc {
+    animation: none;
+  }
+
+  html[data-purifier-rail='mini'] .dsh-purifier-rail-spinner-arc {
+    stroke-dasharray: 18 150;
+    stroke-dashoffset: -3;
+  }
+}
+
+/* The card a row shows when the pointer rests on it: everything one row cannot
+   say — the whole title, whether the Session is running, how long ago it last
+   moved, the folder it lives in, and a line on what the Session is actually
+   working on. It stands beside the panel rather than over it, and it never takes
+   the pointer: the card is shown while the pointer is on the row, so a card the
+   pointer could enter would take that hover off the row that raised it. */
+html[data-purifier-rail='mini'] .dsh-purifier-rail-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 14;
+  box-sizing: border-box;
+  display: none;
+  flex-direction: column;
   gap: 1px;
   width: max-content;
   /* Wide enough for the summary to be a paragraph rather than a column of two
-     words a line. It is a card beside a 40px rail, not a panel: past this the
-     pointer's own tile is far enough away that the card stops reading as
+     words a line. It is a card beside the panel, not a second panel: past this
+     the pointer's own row is far enough away that the card stops reading as
      attached to it. */
   max-width: 300px;
   padding: 7px 10px 8px;
@@ -601,7 +936,7 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-card-where {
    from the Session list, so it is set apart from them — a hairline above, the
    card's own gutter, and body ink rather than the tertiary the metadata takes,
    because it is what the card is for. It wraps to four lines and stops there:
-   the card stands beside a tile, and a paragraph the height of the window is
+   the card stands beside a row, and a paragraph the height of the window is
    no longer a hover card. The hairline is drawn on the line itself rather than
    as a separator element, so a card whose summary never arrives — switched off,
    offline, a Session too new to read — carries no rule with nothing under it. */

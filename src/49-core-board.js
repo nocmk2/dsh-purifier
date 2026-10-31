@@ -90,6 +90,13 @@
 		/**
 		 * Read a seat's plan now, and keep reading while it is live. One read is out
 		 * per seat at a time; a wake that lands while one is out is answered by it.
+		 *
+		 * A seat may carry its own `enabled` predicate. The core board reads the
+		 * knob, because that switch is its own; the Fleet panel's graph is part of
+		 * the door and has no second switch, so it reads whatever the panel's life
+		 * asks of it and stays live while it is mounted. A seat without the
+		 * predicate is the board's, which is what keeps this call site the only
+		 * place the knob is consulted.
 		 * @param seat - the mounted seat.
 		 */
 		function corePull(seat) {
@@ -98,7 +105,8 @@
 				window.clearTimeout(seat.timer)
 				seat.timer = 0
 			}
-			if (TUNING.coreBoardEnabled !== 1) {
+			const enabled = typeof seat.enabled === 'function' ? seat.enabled() : TUNING.coreBoardEnabled === 1
+			if (!enabled) {
 				seat.set(null)
 				return
 			}

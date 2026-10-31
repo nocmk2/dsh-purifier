@@ -19,7 +19,9 @@
 		 * It carries no clock. A duration set down a 34px edge is a column of glyphs
 		 * the reader has to stop and read, on the one control whose job is to be found
 		 * and pressed; the light already says the turn is still going, and that is
-		 * the whole of what the edge has to say about it.
+		 * the whole of what the edge has to say about it. The length of the turn is
+		 * the shell's own line after the last message, which stays where the shell
+		 * writes it — the edge was never the place for a clock.
 		 *
 		 * It is a strip rather than a pill because that margin is the one part of the
 		 * card that is already dead space — the field, the controls row and the dock

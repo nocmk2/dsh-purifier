@@ -9,7 +9,12 @@
 		 * there is a draft to continue. So when a turn that was out in this Session
 		 * stops being out, the host is asked for three things the reader could send,
 		 * and the answer is drawn as a tab sitting on the composer card's top edge,
-		 * directly above the first character of the draft it would become.
+		 * directly above the first character of the draft it would become. A Session
+		 * the page did not watch run — a reload, a fork, one opened from the sidebar
+		 * after its turn ended — is asked about on first sight instead, because the
+		 * transition this feature listens for happened before the seat existed. It is
+		 * one ask per Session per page, and the host answers nothing when the log's
+		 * last word is the user's rather than the assistant's.
 		 *
 		 * Tab opens it. The panel that unfolds is the same three as three rows, each
 		 * with the move it makes and the message itself, and the reader picks one by
@@ -39,10 +44,11 @@
 		const NEXT_INPUT = COMPLETE_INPUT
 
 		/**
-		 * How long the composer waits after a turn ends before asking. The running flag
-		 * drops before the transcript it belongs to is committed, so a question asked
-		 * on the same tick races the write it is about; this is the small patience that
-		 * loses the race rarely enough that the retry below stays rare.
+		 * How long the composer waits after a turn ends — or after it first sees a
+		 * Session whose turn is already over — before asking. The running flag drops
+		 * before the transcript it belongs to is committed, so a question asked on the
+		 * same tick races the write it is about; this is the small patience that loses
+		 * the race rarely enough that the retry below stays rare.
 		 */
 		const NEXT_SETTLE_MS = 400
 
@@ -84,6 +90,7 @@
 						again: '换一批',
 						list: '接着可以这样说',
 						open: '展开三条下一步建议',
+						kinds: { carry: '继续', check: '核对', open: '补完' },
 					}
 				: {
 						label: 'Next steps',
@@ -94,8 +101,18 @@
 						again: 'More',
 						list: 'What you could say next',
 						open: 'Show three suggested next messages',
+						kinds: { carry: 'Continue', check: 'Check', open: 'Follow up' },
 					}
 		}
+
+		/**
+		 * The kinds the host answers with, which are the three directions this
+		 * feature is a choice between: carry the work on, check it, open what was
+		 * left unfinished. They are drawn rather than inferred from the order, so an
+		 * answer that only names them for two of the three shows a chip on two.
+		 * Anything the host sends that is not one of these is not drawn.
+		 */
+		const NEXT_KINDS = new Set(['carry', 'check', 'open'])
 
 		/** Whether the tab is drawn at all. */
 		function nextOn() {
@@ -111,7 +128,12 @@
 		 * node they are drawn in. A listener is installed once and answers keys for as
 		 * long as the seat is up, so what it reads has to be current at the key rather
 		 * than at the render that installed it, and a record keyed by Session is the
-		 * one place both ends can reach.
+		 * one place both ends can reach. Three flags belong to the record rather than to a
+		 * turn: `opened` is the one look this page takes at a Session on first sight, so
+		 * opening it again asks nothing more; `retry` is whether an `unfinished` answer is
+		 * worth waiting out — a turn's ending is, an opened Session is not; and `quiet`
+		 * keeps an open ask from drawing a thinking tab over a conversation it may have
+		 * nothing to say about.
 		 * @param sessionId - the Session the composer is in.
 		 * @param running - whether a turn was out when the record was made; the flag
 		 * every later read is compared against, so a turn that ends is a transition
@@ -122,8 +144,8 @@
 			let held = NEXT_HELD.get(sessionId)
 			if (held === undefined) {
 				held = {
-					state: 'idle', prompts: [], avoid: [], asks: 0, timer: 0, call: null,
-					running, box: null, open: false, sel: 0, draft: '', actions: null, setOpen: null, setSel: null,
+					state: 'idle', prompts: [], avoid: [], asks: 0, timer: 0, call: null, retry: true, quiet: false,
+					opened: false, running, box: null, open: false, sel: 0, draft: '', actions: null, setOpen: null, setSel: null,
 				}
 				NEXT_HELD.set(sessionId, held)
 				while (NEXT_HELD.size > NEXT_KEEP) NEXT_HELD.delete(NEXT_HELD.keys().next().value)
@@ -156,8 +178,9 @@
 
 		/**
 		 * The answer as the tab and the panel draw it: at most three, each with a
-		 * message in it, and no two the same. Everything else the host may have sent
-		 * is dropped here rather than drawn and guarded at every use.
+		 * message in it, no two the same, and the kind of move it makes when the
+		 * host named one of the three this draws chips for. Everything else the host
+		 * may have sent is dropped here rather than drawn and guarded at every use.
 		 * @param answer - the route's JSON answer, or null when there was none.
 		 * @returns the prompts, in the order they were offered.
 		 */
@@ -169,7 +192,8 @@
 				const text = typeof one.text === 'string' ? one.text.trim() : ''
 				if (text === '') continue
 				if (kept.some((held) => held.text === text)) continue
-				kept.push({ title: typeof one.title === 'string' ? one.title.trim() : '', text })
+				const kind = typeof one.kind === 'string' && NEXT_KINDS.has(one.kind) ? one.kind : ''
+				kept.push({ kind, title: typeof one.title === 'string' ? one.title.trim() : '', text })
 				if (kept.length === 3) break
 			}
 			return kept
@@ -189,8 +213,14 @@
 			held.timer = 0
 			if (!nextOn()) return
 			held.asks += 1
-			held.state = 'asking'
-			nextWake(sessionId)
+			// A quiet ask is the one made on first sight of a Session. There is no turn
+			// the reader just watched end, and a tab saying "thinking" over a
+			// conversation that may have nothing to say is a thing that appears and
+			// goes; this ask draws when it has something to draw, and not before.
+			if (!held.quiet) {
+				held.state = 'asking'
+				nextWake(sessionId)
+			}
 			const call = new AbortController()
 			held.call = call
 			let answer = null
@@ -215,10 +245,13 @@
 			if (call.signal.aborted) return
 			const prompts = nextKept(answer)
 			if (prompts.length === 0) {
-				// `unfinished` is the one reason worth asking again: the log had not yet
+				// `unfinished` is the one reason worth asking again, and only when the
+				// ask came from a turn that had just ended: the log had not yet
 				// committed the answer the reader just watched arrive, so the question
-				// was asked of a turn that is not over. It is over by the retry.
-				if (answer?.reason === 'unfinished' && held.asks < NEXT_ASKS) {
+				// was asked of a turn that is not over. An ask made because a Session
+				// was opened is not raced that way — the log is already written — so a
+				// user's last word there is the answer, not a wait.
+				if (answer?.reason === 'unfinished' && held.retry && held.asks < NEXT_ASKS) {
 					// Still the truth while it waits: the tab keeps its thinking face
 					// rather than going out and coming back, which would read as a
 					// failure and a second try rather than as one slow answer.
@@ -238,13 +271,22 @@
 		}
 
 		/**
-		 * A turn has ended: wait out the settle, then ask.
+		 * A turn has ended, or a Session has been opened after one: wait out the
+		 * settle, then ask.
 		 * @param sessionId - the Session the composer is in.
 		 * @param held - that Session's held record.
+		 * @param retry - whether an `unfinished` answer is worth asking about again.
+		 * A turn that has just ended can be racing the log's write; a Session opened
+		 * after the fact cannot, so its ask is answered once and no more.
+		 * @param quiet - whether the ask draws its thinking tab. An opened Session does
+		 * not: there is no turn the reader just watched end, and the ask may have
+		 * nothing at all to say.
 		 */
-		function nextSchedule(sessionId, held) {
+		function nextSchedule(sessionId, held, retry = true, quiet = false) {
 			nextCancel(held)
 			held.asks = 0
+			held.retry = retry
+			held.quiet = quiet
 			held.timer = window.setTimeout(() => { void nextAsk(sessionId, held) }, Math.max(0, NEXT_SETTLE_MS))
 		}
 
@@ -274,6 +316,8 @@
 		function nextAgain(sessionId, held) {
 			nextCancel(held)
 			held.asks = 1
+			held.retry = true
+			held.quiet = false
 			void nextAsk(sessionId, held)
 		}
 
@@ -441,7 +485,9 @@
 		 * session-scoped, so the flag is already published to it, and the transition
 		 * that matters is this Session's own. The answer it draws is read from the
 		 * module's held record, which is what lets a fetch that lands while the reader
-		 * is elsewhere still be there when they come back.
+		 * is elsewhere still be there when they come back. A seat that mounts on a
+		 * Session whose turn has already ended has no transition to read, so its first
+		 * sight of the record is what asks — see the effect below.
 		 * @param props - the slot's session share: the Session id, the input and session
 		 * hooks, and the shell's input actions.
 		 * @returns the tab and its panel, or null when there is nothing to draw.
@@ -493,6 +539,17 @@
 				if (sessionId === null || held === null) return
 				const before = held.running
 				held.running = running
+				// The first sight of a Session in this page is the composer that was
+				// already standing when the page got here — a reload, a fork, a Session
+				// opened from the sidebar. The turn it belongs to may have ended before
+				// this seat existed, so the transition below never fires; ask once, and
+				// let the host read the log and answer nothing when the last word is the
+				// user's. A Session the page watched run has its flag already true, and
+				// the transition is what asks for it.
+				if (!held.opened) {
+					held.opened = true
+					if (nextOn() && !running && held.state === 'idle' && held.prompts.length === 0) nextSchedule(sessionId, held, false, true)
+				}
 				if (running) {
 					// A turn that started makes the answer stale. A seat that mounted
 					// mid-turn has nothing to make stale: the record was made with the
@@ -572,6 +629,10 @@
 									role: 'option',
 									'aria-selected': index === at ? 'true' : 'false',
 									'data-active': index === at ? 'true' : 'false',
+									// Which of the three directions this row is, as the host named
+									// it: the drawn chip is the reader's version, and this is the
+									// same fact before translation.
+									'data-kind': prompt.kind,
 									// The pointer must not take the caret out of the composer on
 									// its way to a row: the click is the gesture, the focus is not.
 									onMouseDown: (event) => { event.preventDefault() },
@@ -581,10 +642,26 @@
 											key: 'body',
 											className: `${NEXT_CLASS}-body`,
 											children: [
-												prompt.title === '' ? null : jsx('span', {
-													key: 'title',
-													className: `${NEXT_CLASS}-title`,
-													children: prompt.title,
+												// The head: the kind of move this row is, and the model's
+												// own two to four words for it. A row whose answer named no
+												// kind draws the title alone — a guessed chip beside a
+												// message would be this feature asserting a direction the
+												// suggestion may not have.
+												prompt.kind === '' && prompt.title === '' ? null : jsxs('span', {
+													key: 'head',
+													className: `${NEXT_CLASS}-head`,
+													children: [
+														prompt.kind === '' ? null : jsx('span', {
+															key: 'kind',
+															className: `${NEXT_CLASS}-kind`,
+															children: copy.kinds[prompt.kind],
+														}),
+														prompt.title === '' ? null : jsx('span', {
+															key: 'title',
+															className: `${NEXT_CLASS}-title`,
+															children: prompt.title,
+														}),
+													],
 												}),
 												jsx('span', { key: 'text', className: `${NEXT_CLASS}-text`, children: prompt.text }),
 											],

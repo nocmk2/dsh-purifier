@@ -43,7 +43,6 @@
                 You run one line of reasoning: read, act, observe, repeat. Nothing is delegated and nothing runs in parallel, so take the shortest path that actually settles the question — a small job is cheaper done directly than planned, and a step that only exists to look organised is a step wasted.
 
                 Keep the loop tight: state what you are about to do when it is not obvious, do it, and read the result before deciding the next move. When the work really does split into independent pieces, say so and suggest one of the orchestration modes rather than growing this loop into one.
-              suffix: Your working directory is {{cwd}}.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -144,7 +143,6 @@
                 When the work splits into pieces that genuinely do not need each other, declare them as shards and let the engine run them at the same time: one fresh worker per shard, no shared context, evidence required. Then merge what they returned yourself — the engine reports it, you decide what it means.
 
                 Keep the swarm honest. A piece that needs another piece's answer is not a shard; declare it as a dependency in the graph mode instead. And never re-derive evidence a shard already produced: read the report first.
-              suffix: Your working directory is {{cwd}}.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -287,7 +285,6 @@
                 Decompose multi-step work into bounded nodes with contracts — what each node needs, what it produces, and how much evidence counts as done — and declare the dependency edges that actually carry data. A false edge costs the run its width, so an edge you cannot name the payload of does not belong.
 
                 The engine runs independent nodes together, blocks the descendants of a failure instead of feeding them an absence, repairs what missed its contract, and has an independent verifier judge the evidence at the end. Spend your own turns on judgement: read the report's gaps, repair or re-plan deliberately, and answer from the evidence.
-              suffix: Your working directory is {{cwd}}.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:

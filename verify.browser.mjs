@@ -12,8 +12,8 @@
  * registered under takes no context, and the stub handed it one, so only a real
  * `apply` found that the layer was reading `undefined.inject` on mount.
  *
- * Puppeteer is not a dependency of this package — it is whatever the machine
- * already has installed globally. The check says so and skips when it is absent.
+ * Puppeteer is a locked development dependency, never a runtime dependency.
+ * Profile/global installs remain a fallback; CI and strict runs refuse to skip.
  *
  * Usage:
  *   node verify.browser.mjs
@@ -22,771 +22,34 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { createChecks } from './test/support/check.mjs'
+import { loadPuppeteer } from './test/support/dependencies.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
-const failures = []
-const lines = []
-const log2 = (...args) => fs.appendFileSync('/tmp/mark.log', args.join(' ') + '\n')
+const { check, lines, failures } = createChecks()
 
-/**
- * Record one check.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-	// The checks are printed at the end, so a run that dies mid-flight says
-	// nothing about how far it got. This one line puts the last check on stderr
-	// as it is taken, which is what a hang needs to be read from.
-	if (process.env.PURIFIER_TRACE === '1') process.stderr.write(`· ${label}\n`)
-}
 
-/**
- * Find a puppeteer this machine already has. The package does not depend on one,
- * and shipping a browser with a cosmetic profile bundle would be absurd, so the
- * check borrows the global install and skips itself when there is none.
- * @returns the module, or null.
- */
-function loadPuppeteer() {
-	const roots = []
-	try {
-		roots.push(execFileSync('npm', ['root', '-g'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())
-	} catch { /* npm is not on PATH; the other roots may still answer. */ }
-	roots.push(path.join(process.env.HOME ?? '', '.dsh/profiles/desktop/node_modules'))
-	for (const root of roots) {
-		if (root === '' || !fs.existsSync(path.join(root, 'puppeteer', 'package.json'))) continue
-		try {
-			const require = createRequire(path.join(root, 'anchor.cjs'))
-			return require('puppeteer')
-		} catch { /* try the next root */ }
-	}
-	return null
-}
-
-/**
- * The fixture shell: one frame with the three columns the layer groups stops by,
- * a session tree with two rows, a conversation with one message, the composer,
- * this bundle's own configuration box, and one control that advertises a
- * shortcut the way the shell's own do.
- * @returns the HTML.
- */
-function fixture() {
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>shell</title>
-<style>:root { --dsw-alias-label-caption: rgb(173, 178, 184); --ds-font-family-code: ui-monospace, Menlo, monospace; }
-/* The composer's own typography, as the shell ships it: a fixed line box wider
-   than the field's own min-height, and a Lexical paragraph inside it. An empty
-   paragraph is the state every session opens in, and the one the caret was
-   drawn as tall as the field in. */
-[data-composer-input] { padding: 4px 8px 0 14px; font-size: 14px; line-height: 27px; min-height: 36px; }
-[data-composer-input] p { margin: 0; }
-/* The conversation's own flow items, as the shell's reader lays them out: one
-   block per message. They carry no tabindex in the app — the reader stops on
-   them because they are the output, not because a pointer could reach them — so
-   the height here is the whole of what makes them stops. */
-[data-chat-flow-key] { height: 32px; margin: 4px 0; }
-[data-chat-flow-key] button { height: 20px; }
-/* The shell again, verbatim: the card and the controls row the action button is
-   set against, in the app's own numbers. What this bundle's sheet does to that
-   button is verified in a browser precisely because those numbers are what its
-   placement is made of. */
-[data-composer-card] { position: relative; display: flex; flex-direction: column; gap: 12px; padding-top: 8px; width: 760px; }
-/* The row's own numbers, with the right-hand padding this bundle's sheet asks
-   for: the box the button's absolute seat is measured against. The model picker
-   is given its own width here, because a bare button in a flex row stretches and
-   the app's picker does not. */
-[class*='_row'] { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; padding: 2px 40px 6px 8px; }
-[class*='_tools'] { display: flex; align-items: center; gap: 12px; min-width: 0; }
-[class*='_trailing'] { display: flex; align-items: center; gap: 12px; flex: none; margin-left: auto; }
-[class*='_standardControls'] { display: flex; align-items: center; gap: 12px; min-width: 0; }
-[class*='_select'] { height: 28px; width: 175px; flex: none; font-size: 13px; line-height: 20px; }
-[class*='_primary'] { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; transform: translateY(-2px); }</style>
-</head>
-<body>
-<div class="L_frame__a" style="display:flex;height:100vh">
-  <div class="L_sidebarCol__b" style="width:280px">
-    <div role="tree" aria-label="sessions">
-      <div class="W_sessionRow__c" role="treeitem" data-row-key="session:1" tabindex="0" style="height:32px">Session one</div>
-      <div class="W_sessionRow__c" role="treeitem" data-row-key="session:2" tabindex="0" style="height:32px">Session two</div>
-    </div>
-    <button class="S_newSession__d" aria-label="New session" aria-keyshortcuts="Meta+N" style="height:32px">New session</button>
-  </div>
-  <div class="L_centerCol__e" style="flex:1">
-    <div data-conversation-region="chat">
-      <div data-chat-flow-key="m1" data-chat-node-key="m1">Hello there</div>
-      <div data-chat-flow-key="m2" data-chat-node-key="m2">A second message <button type="button" class="C_copy__q" aria-label="Copy message">Copy</button></div>
-      <div data-chat-flow-key="m3" data-chat-node-key="m3">A third message</div>
-    </div>
-    <div data-composer-card>
-      <div data-composer-input contenteditable="true" role="textbox" aria-multiline="true" style="height:40px"><p><br></p></div>
-      <div class="F_InputBar_row__x">
-        <div class="F_InputBar_tools__y"></div>
-        <div class="F_InputBar_trailing__z">
-          <div class="F_InputBar_standardControls__s"><button type="button" class="F_InputBar_select__t">Example Model Max</button></div>
-          <button type="button" class="F_InputBar_primary__p" aria-label="Send"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 1v14M2 7l6-6 6 6" fill="none" stroke="currentColor"/></svg></button>
-        </div>
-      </div>
-    </div>
-  <!-- The shell's own foot, in its own numbers: InputBar.module.css renders the
-       dock as a centred flex row, and the turn stats and the context ring are
-       its items. The row is what the status line lands in, so it is the row the
-       line's effect on the layout is read from. -->
-  <div data-composer-dock class="W_inputDock__g" style="display:flex;justify-content:center;align-items:center;gap:12px;max-width:100%;padding-top:4px">
-    <span id="shell-stats" style="flex:none;color:#8a8a8a;font:13px/20px system-ui">12.4k tokens</span>
-    <span id="shell-ring" style="flex:none;color:#8a8a8a;font:13px/20px system-ui">&#9673;</span>
-  </div>
-    <div style="padding:24px"><input class="dsh-purifier-config-input" type="text" inputmode="decimal" value="128" aria-label="Orb spin"></div>
-  </div>
-  <div class="L_rightbarCol__f" data-rightbar-col style="width:200px"></div>
-</div>
-<script>
-window.__clicks = []
-for (const node of document.querySelectorAll('[data-row-key], .S_newSession__d')) {
-  node.addEventListener('click', () => window.__clicks.push(node.dataset.rowKey ?? 'newSession'))
-}
-</script>
-</body></html>`
-}
-
-/**
- * The fixture rail: the collapsed column as the sidebar renders it, with the
- * shell's own numbers for everything the seam is measured against — the root's
- * collapsed padding, the window strip, the brand row and the New Session bar,
- * each copied from the sidebar's stylesheet. What this bundle's sheet does to
- * that column is checked in a browser because the claim is about where a box
- * lands between two others, and only an engine can answer that.
- *
- * The strip is here even though the mark wears it on macOS alone: the seam
- * hangs on a different head per platform, and dropping the strip mid-run is how
- * the second head is built without a second page.
- *
- * The frame is a grid rather than the flex box the rest of these fixtures use,
- * because the drag that pulls the light out writes the leading track: with a
- * track to lay out, the column's own box answers the drag, and the light's claim
- * — that it stands on the edge the drag is writing — is one the engine can
- * settle. The numbers are the same either way: 40px of column, then the centre.
- * @returns the HTML.
- */
-function railFixture() {
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>rail</title>
-<style>
-:root { --dsw-radius-sm: 6px; --dsw-radius-md: 8px; --dsw-alias-border-l3: rgba(0, 0, 0, 0.12);
-  --dsw-alias-label-primary: #0f1115; --dsw-alias-label-tertiary: #8a9099; --dsw-alias-interactive-bg-hover: rgba(0, 0, 0, 0.06);
-  --dsw-alias-bg-base: #151517; }
-body { margin: 0; }
-/* The shell, verbatim: the column, the window strip, the brand row, the New
-   Session bar and one panel row, wide and collapsed. */
-[class*='_root'] { --dsh-sidebar-inline-padding: 12px; display: flex; flex-direction: column; height: 100%; padding: 6px var(--dsh-sidebar-inline-padding); box-sizing: border-box; }
-[class*='_root'][class*='_collapsed'] { padding: 18px 10px 6px; }
-/* The ground the panel paints, and the inline band the frame reserves for the
-   window chrome beside it: the two numbers the rail's own chrome band is read
-   against, both the shell's. */
-[data-platform='darwin'] [class*='_centerCol'] { background: var(--dsw-alias-bg-base); }
-[data-platform='darwin'] [data-sidebar-collapsed] { --dsh-frame-leading-clearance: 160px; }
-/* And the seat the frame mounts beside the window's buttons while the column is
-   collapsed: the row the rail's own ground is measured against. */
-[class*='_overlayLayer'] { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
-[class*='_overlayLayer'] > * { pointer-events: auto; }
-[class*='_leadingSeat'] { position: absolute; top: 11px; left: 88px; z-index: 15; display: flex; align-items: center; }
-[class*='_controls'] { display: flex; align-items: center; gap: 8px; }
-[class*='_topStrip'] { box-sizing: border-box; height: 52px; margin: -6px calc(-1 * var(--dsh-sidebar-inline-padding)) 0; flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px 2px; }
-[class*='_topStrip'] + [class*='_logoRow'] { margin-top: -12px; }
-[class*='_logoRow'] { box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: 60px; margin-bottom: 4px; padding: 8px 0 8px 4px; overflow: hidden; }
-[class*='_root'][class*='_collapsed'] [class*='_logoRow'] { justify-content: flex-start; height: 36px; margin-bottom: 12px; padding: 0; overflow: visible; }
-[class*='_iconButton'] { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; padding: 0; border: none; background: 0 0; }
-[class*='_iconButton']:hover { background: var(--dsw-alias-interactive-bg-hover); }
-/* The head's hover, as the shell ships it: the mark yields to the panel glyph
-   and the cell takes the icon button's face. */
-[class*='_root'][class*='_collapsed'] [class*='_toggle'] [class*='_panelIcon'] { display: none; }
-[class*='_root'][class*='_collapsed'] [class*='_toggle']:hover [class*='_panelIcon'] { display: inline; }
-[class*='_root'][class*='_collapsed'] [class*='_toggle']:hover [class*='_railMark'] { display: none; }
-/* The tooltip the shell mounts beside its anchor rather than inside it, in the
-   box Tooltip.module.css gives it and at the side the sidebar asks for. It is
-   written into the page here rather than raised by a hover, because what the
-   rail's sheet reads is the bubble itself and the role it publishes. */
-[role='tooltip'] { position: fixed; display: inline-flex; align-items: center; gap: 8px; padding: 3px 7px; border-radius: var(--dsw-radius-sm); background: #2b2b2e; color: #fff; font: 13px/20px system-ui; }
-[class*='_root'][class*='_collapsed'] [class*='_iconButton'] { width: 36px; height: 36px; }
-[class*='_railMark'] { display: inline-flex; align-items: center; justify-content: center; }
-[class*='_newSession'] { box-sizing: border-box; position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 38px; flex: none; margin: 0 2px 12px; padding: 8px 12px; overflow: hidden; border: .5px solid; }
-[class*='_root'][class*='_collapsed'] [class*='_newSession'] { align-self: flex-start; width: 36px; height: 36px; margin: 0 0 12px; padding: 0; }
-[class*='_panelList'] { display: flex; flex-direction: column; flex: none; gap: 4px; margin-bottom: 8px; }
-[class*='_root'][class*='_collapsed'] [class*='_panelList'] { gap: 12px; margin-bottom: 12px; }
-[class*='_panelRow'] { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0 2px; padding: 7px 8px; border: none; background: 0 0; }
-[class*='_root'][class*='_collapsed'] [class*='_panelRow'] { width: 36px; height: 36px; justify-content: center; margin: 0; padding: 0; }
-[data-composer-input] { padding: 4px 8px 0 14px; font-size: 14px; line-height: 27px; min-height: 36px; }
-[data-composer-input] p { margin: 0; }
-</style>
-</head>
-<body>
-<div class="L_frame__a" data-sidebar-collapsed="true" style="display:grid;grid-template-columns:40px 1fr;height:100vh">
-  <div class="S_sidebarCol__b">
-    <div class="S_root__c S_collapsed__d">
-      <div class="S_topStrip__e" data-window-drag="true">
-        <button type="button" class="S_iconButton__f S_toggle__g" aria-label="Open sidebar">
-          <span class="S_railMark__h" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="10" fill="currentColor"/></svg></span>
-          <svg class="S_panelIcon__p" viewBox="0 0 18 18" width="18" height="18"></svg>
-        </button>
-        <span class="P_bubble__t" role="tooltip" data-side="right">Open sidebar</span>
-      </div>
-      <div class="S_logoRow__i" data-window-drag="true"></div>
-      <button type="button" class="S_newSession__j" aria-label="New session"><span class="S_newSessionLabelMask__k"><span class="S_newSessionContent__l"><svg viewBox="0 0 16 16" width="18" height="18"></svg></span></span></button>
-      <span class="P_bubble__u" role="tooltip" data-side="right">New session</span>
-      <nav class="S_panelList__m" aria-label="Panels">
-        <button type="button" class="S_panelRow__n" aria-label="Plugins"><span class="S_panelGlyph__o"><svg viewBox="0 0 16 16" width="18" height="18"></svg></span></button>
-      </nav>
-      <div class="S_regionArea__p"></div>
-      <div class="S_footArea__q"></div>
-    </div>
-  </div>
-  <div class="L_centerCol__e" style="min-width:0">
-    <div data-composer-card><div data-composer-input contenteditable="true" role="textbox" aria-multiline="true"><p><br></p></div></div>
-    <div data-composer-dock style="display:flex;justify-content:center;height:20px"></div>
-  </div>
-  <div class="L_overlayLayer__o"><div class="L_leadingSeat__s" data-shell-leading="true"><div class="P_controls__t">
-    <button type="button" class="P_iconButton__u" aria-label="Open sidebar"><svg viewBox="0 0 18 18" width="16" height="16"></svg></button>
-  </div></div></div>
-</div>
-</body></html>`
-}
-
-/**
- * The page the toggle's seat is measured on: the macOS sidebar and the shell's
- * own window-chrome seat side by side. `verify.mjs` reads the sheet's rules back
- * — the two numbers the seat is placed at, and the three states the sidebar's
- * copy of the button is in — but whether the two are the same box is a claim
- * about the engine: a fixed control inside a column that clips, against the
- * frame's own absolutely placed seat. So both are measured, expanded and in
- * fullscreen, and the head's own cell is read once the column has collapsed.
- *
- * The seat is rendered unconditionally here — the shell mounts it only once the
- * column is gone, and what this page is about is the box it occupies, which is
- * the same box either way.
- * @returns the HTML.
- */
-function seatFixture() {
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>toggle seat</title>
-<style>
-:root { --dsw-radius-sm: 6px; --dsw-radius-md: 8px; --dsw-alias-interactive-bg-hover: rgba(0, 0, 0, 0.06);
-  --dsw-alias-label-secondary: #5a6068; --dsw-alias-label-primary: #0f1115; --dsw-alias-bg-base: #151517;
-  --dsw-alias-border-l3: rgba(0, 0, 0, 0.12); --dsw-specific-sidebar-fill: #202024; }
-body { margin: 0; }
-/* The shell, verbatim: the frame and the two columns, the window strip and the
-   brand row, the icon button, and the seat the frame mounts once the column is
-   gone. The seat's own numbers are the ones the sheet is read against. */
-[class*='_frame'] { background: var(--dsw-alias-bg-base); grid-template-rows: 100%; height: 100%; display: grid; position: relative; overflow: hidden; }
-[class*='_sidebarCol'] { background: var(--dsw-specific-sidebar-fill); border-right: .5px solid var(--dsw-alias-border-l3); min-width: 0; overflow: hidden; }
-[class*='_centerCol'] { background: var(--dsw-alias-bg-base); flex-direction: column; min-width: 0; display: flex; overflow: hidden; }
-[class*='_overlayLayer'] { z-index: 20; pointer-events: none; position: absolute; inset: 0; }
-[class*='_overlayLayer'] > * { pointer-events: auto; }
-[class*='_leadingSeat'] { z-index: 15; -webkit-app-region: no-drag; align-items: center; display: flex; position: absolute; top: 11px; left: 88px; }
-[data-platform='darwin'][data-fullscreen] [class*='_leadingSeat'] { left: 12px; }
-[class*='_root'] { --dsh-sidebar-inline-padding: 12px; box-sizing: border-box; height: 100%; padding: 6px var(--dsh-sidebar-inline-padding); flex-direction: column; display: flex; }
-[class*='_root'][class*='_collapsed'] { padding: 18px 10px 6px; }
-[class*='_topStrip'] { box-sizing: border-box; height: 52px; margin: -6px calc(-1 * var(--dsh-sidebar-inline-padding)) 0; flex: none; justify-content: flex-end; align-items: center; padding: 0 12px 2px; display: flex; }
-[class*='_logoRow'] { box-sizing: border-box; flex: none; justify-content: flex-end; align-items: center; gap: 8px; height: 60px; margin-bottom: 4px; padding: 8px 0 8px 4px; display: flex; overflow: hidden; }
-[class*='_root'][class*='_collapsed'] [class*='_logoRow'] { justify-content: flex-start; height: 36px; margin-bottom: 12px; padding: 0; overflow: visible; }
-[class*='_iconButton'] { border-radius: var(--dsw-radius-sm); cursor: pointer; width: 28px; height: 28px; color: var(--dsw-alias-label-secondary); background: 0 0; border: none; flex: none; justify-content: center; align-items: center; padding: 0; display: inline-flex; position: relative; }
-[class*='_root'][class*='_collapsed'] [class*='_iconButton'] { border-radius: var(--dsw-radius-md); width: 36px; height: 36px; }
-/* The shipped rail's own swap: the mark shows while the cell is collapsed, and
-   yields to the panel glyph under the pointer. */
-[class*='_root'][class*='_collapsed'] [class*='_toggle'] [class*='_panelIcon'] { display: none; }
-[class*='_root'][class*='_collapsed'] [class*='_toggle']:hover [class*='_panelIcon'] { display: inline; }
-[class*='_root'][class*='_collapsed'] [class*='_toggle']:hover [class*='_railMark'] { display: none; }
-[class*='_railMark'] { justify-content: center; align-items: center; display: inline-flex; }
-/* The shell renders the mark inside the toggle only while the column is not
-   wide. The fixture keeps one DOM for both states, so the difference is stated
-   here rather than by swapping the markup. */
-[class*='_frame']:not([data-sidebar-collapsed]) [class*='_railMark'] { display: none; }
-[class*='_controls'] { align-items: center; gap: 8px; display: flex; }
-</style>
-</head>
-<body>
-<div class="L_frame__a" style="grid-template-columns:280px 1fr;height:100vh">
-  <div class="S_sidebarCol__b">
-    <div class="S_root__c" style="width:280px">
-      <div class="S_topStrip__e" data-window-drag="true">
-        <button type="button" class="S_iconButton__f S_toggle__g" aria-label="收起侧边栏">
-          <span class="S_railMark__h" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="10" fill="currentColor"/></svg></span>
-          <svg class="S_panelIcon__p" viewBox="0 0 18 18" width="16" height="16"></svg>
-        </button>
-      </div>
-      <div class="S_logoRow__i" data-window-drag="true"></div>
-    </div>
-  </div>
-  <div class="L_centerCol__e" style="min-width:0"></div>
-  <div class="L_overlayLayer__o"><div class="L_leadingSeat__s" data-shell-leading="true"><div class="P_controls__t">
-    <button type="button" class="P_iconButton__u" aria-label="打开侧边栏"><svg viewBox="0 0 18 18" width="16" height="16"></svg></button>
-  </div></div></div>
-</div>
-</body></html>`
-}
-
-/**
- * The scrolling page: one frame, a transcript port that ships the engine's own
- * trap — `overflow-y: auto` with no inline declaration, so the visible value
- * computes to `auto` and a wide child can be scrolled sideways — one message
- * wider than that port, one ordinary stop under it, and a strip that really is
- * a horizontal scroller with its far stops off-screen.
- *
- * It exists for one claim: revealing a stop moves the page vertically and, for
- * a stop that fits, sideways — never sideways for a stop the port cannot show,
- * which is what Chromium's `inline: 'nearest'` does to a wide message and what
- * reads in the app as the transcript jumping left and staying there.
- * @returns the HTML.
- */
-function scrollFixture() {
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>scrolling shell</title>
-<style>
-html, body { margin: 0; height: 100%; overflow: hidden; }
-.L_frame__a { display: flex; height: 100vh; }
-.L_sidebarCol__b { width: 280px; flex: none; overflow: hidden; }
-.L_centerCol__e { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
-/* The shell's transcript, verbatim in the declarations that matter: the sides
-   are the composer clearance plus 16px, which is the distance the engine walks
-   the port when it chases an oversized stop's start edge. */
-.transcript { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 32px; }
-.tall { height: 900px; }
-[data-chat-node-key] { box-sizing: border-box; height: 32px; margin: 8px 0; background: #2e2e2e; color: #eee; font: 14px sans-serif; }
-/* One message holding a wide table, as AssistantMarkdown's breakout renders. */
-[data-chat-node-key='wide'] { width: 1600px; }
-.strip { overflow-x: auto; white-space: nowrap; }
-.strip [data-chat-node-key] { display: inline-block; width: 200px; }
-</style>
-</head>
-<body>
-<div class="L_frame__a">
-  <div class="L_sidebarCol__b">
-    <div role="treeitem" data-row-key="session:1" tabindex="0" style="height:32px">Session one</div>
-  </div>
-  <div class="L_centerCol__e">
-    <div class="transcript">
-      <div data-chat-node-key="first" tabindex="0">the first message</div>
-      <div class="tall"></div>
-      <div data-chat-node-key="wide" tabindex="0">a message holding a wide table</div>
-      <div data-chat-node-key="small" tabindex="0">an ordinary message under it</div>
-      <div class="strip">
-        <div data-chat-node-key="strip:a" tabindex="0">toolbar a</div>
-        <div data-chat-node-key="strip:b" tabindex="0">toolbar b</div>
-        <div data-chat-node-key="strip:c" tabindex="0">toolbar c</div>
-        <div data-chat-node-key="strip:d" tabindex="0">toolbar d</div>
-        <div data-chat-node-key="strip:e" tabindex="0">toolbar e</div>
-        <div data-chat-node-key="strip:f" tabindex="0">toolbar f</div>
-      </div>
-    </div>
-    <div data-composer-card><div data-composer-input contenteditable="true" role="textbox" aria-multiline="true"><p><br></p></div></div>
-    <div data-composer-dock style="display:flex;justify-content:center;height:20px"></div>
-  </div>
-</div>
-<script>
-  // The strip starts part-scrolled, so its first stops are off-screen left and
-  // its last ones off-screen right: a reveal there has a real edge to chase.
-  document.querySelector('.strip').scrollLeft = 400
-</script>
-</body></html>`
-}
-
-/**
- * The page the orb is read on: the sidebar column holding two session rows, with
- * a loader in the lower one, in the shell's own shape — the column, the row and
- * the `ongoing` dot are what the painter looks for — and a business accent
- * nothing else on the page carries, so a pixel that holds it can only have come
- * through the probe element the accent is resolved with.
- *
- * `__reorder` moves the running row to the top of the list the way the shell
- * reorders it, and starts the glide the shell answers a reorder with, held paused
- * so a check can stand at a chosen moment of it rather than wherever the machine's
- * clock happened to be.
- * @returns the HTML.
- */
-function orbFixture() {
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>orb</title>
-<style>
-:root { --dsw-alias-state-business-primary: #12ab34; --dsw-alias-label-primary: #0f1115; }
-body { margin: 0; background: #101014; }
-.L_sidebarCol__b { width: 240px; }
-[class*='_sessionRow'] { display: flex; align-items: center; gap: 8px; padding: 6px 10px; color: #d6dae0; font: 13px/20px system-ui; }
-[class*='_sessionRow'] [data-state='ongoing'] { display: block; width: 24px; height: 24px; flex: none; }
-</style>
-</head>
-<body>
-<div class="L_sidebarCol__b"><div class="W_list__l">
-<div class="W_sessionRow__idle"><span class="W_title__t">A quiet task</span></div>
-<div class="W_sessionRow__run"><span class="W_title__t">A running task</span><svg data-state="ongoing" class="W_dot__d" viewBox="0 0 24 24"><circle class="W_spinnerTrack__k" cx="12" cy="12" r="10" fill="none" stroke="#888"></circle><path class="W_spinnerArc__a" d="M12 2a10 10 0 0 1 10 10" fill="none" stroke="#888"></path></svg></div>
-</div></div>
-<script>
-/* The shell's own reorder, in the shell's own numbers: AnimatedRows reads the
-   running row's box before the commit, moves the row, and glides it from the box
-   it held over 200ms. The glide is paused here so a check can stand at a chosen
-   moment of it rather than wherever the machine's clock happened to be. */
-window.__glide = null
-window.__reorder = () => {
-  const list = document.querySelector("[class*='_sessionRow']").parentElement
-  const running = document.querySelector("[class*='_sessionRow']:has([data-state='ongoing'])")
-  const before = running.getBoundingClientRect().top
-  list.insertBefore(running, list.firstElementChild)
-  const after = running.getBoundingClientRect().top
-  const glide = running.animate([
-    { transform: 'translate(0px, ' + String(before - after) + 'px)' },
-    { transform: 'translate(0, 0)' },
-  ], { duration: 200, easing: 'ease-out' })
-  glide.pause()
-  glide.currentTime = 0
-  window.__glide = glide
-}
-window.__glideTo = (at) => { window.__glide.currentTime = at }
-</script>
-</body></html>`
-}
-
-/**
- * A page long enough for the layer's screen jumps: a four hundred message
- * conversation in a scrolled column, a session row in the column beside it, and
- * one message that holds a control of its own — what `zz`, `H`, `M`, `L` and the
- * levels below a stop need to be read against.
- * @returns the HTML.
- */
-function longFixture() {
-	const rows = Array.from({ length: 400 }, (_, at) => at === 12
-		? `  <div data-chat-node-key="m${at}" tabindex="0">message ${at} <button type="button">copy</button></div>`
-		: `  <div data-chat-node-key="m${at}" tabindex="0">message ${at}</div>`).join('\n')
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>long</title>
-<style>
-body { margin: 0; background: #101014; color: #e8eaed; }
-.L_frame__a { display: flex; height: 100vh; }
-.L_sidebarCol__b { width: 240px; flex: none; overflow: hidden; }
-.L_centerCol__e { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 16px; }
-[data-chat-node-key] { height: 28px; margin: 4px 0; background: #1b1b20; }
-</style>
-</head>
-<body>
-<div class="L_frame__a">
-  <div class="L_sidebarCol__b"><div role="treeitem" data-row-key="session:1" tabindex="0" style="height:32px">Session one</div></div>
-  <div class="L_centerCol__e" data-conversation-region>
-${rows}
-  </div>
-</div>
-</body></html>`
-}
-
-/**
- * A page with all three of the frame's columns rendered, each with a stop of its
- * own. Every other fixture here has two at most — a collapsed right pane, or none —
- * so the column moves have only ever been read against a frame that was missing one
- * of them, and "the next column that has stops" has never had a next column to find.
- * @returns the HTML.
- */
-function threeFixture() {
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>three</title>
-<style>
-body { margin: 0; background: #101014; color: #e8eaed; }
-.L_frame__a { display: flex; height: 100vh; }
-.L_sidebarCol__b { width: 240px; flex: none; }
-.L_centerCol__e { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 16px; }
-.L_rightbarCol__f { width: 200px; flex: none; }
-[data-chat-node-key], [data-row-key] { height: 28px; margin: 4px 0; background: #1b1b20; }
-</style>
-</head>
-<body>
-<div class="L_frame__a">
-  <div class="L_sidebarCol__b"><div role="treeitem" data-row-key="session:1" tabindex="0" style="height:32px">Sidebar row</div></div>
-  <div class="L_centerCol__e">
-    <div data-chat-node-key="m0" tabindex="0">message 0</div>
-    <div data-chat-node-key="m1" tabindex="0">message 1</div>
-    <div data-composer-card><div data-composer-input contenteditable="true" role="textbox" aria-multiline="true"><p><br></p></div></div>
-  </div>
-  <div class="L_rightbarCol__f" data-rightbar-col><button type="button" class="R_inspector__x">Inspector</button></div>
-</div>
-</body></html>`
-}
-
-/**
- * The page the mark is read on: nothing but a body. The bot is this bundle's own
- * mark rather than a dress on the shell's, so what it needs from a page is a
- * place to stand — and what it is read against is its own drawing, rasterized.
- * @returns the HTML.
- */
-function gazeFixture() {
-	return `<!doctype html>
-<html data-platform="darwin"><head><meta charset="utf-8"><title>mark</title>
-<style>body { margin: 0; background: #101014; color: #e8eaed; }</style>
-</head>
-<body></body></html>`
-}
-
-/** The page-side boot: the loader contract, the two module stubs, and `apply`. */const BOOT = `window.__row = undefined
-window.__ModuleLoader__ = { load: (row) => { window.__row = row } }`
-
-/**
- * Build the plugin context the page mounts with. Cordis hands an effect callback
- * no context of its own, so neither does this.
- * @returns the page-side setup expression.
- */
-const MOUNT = `(() => {
-	const hooks = []
-	let hookAt = 0
-	let idSeq = 0
-	const react = {
-		useRef: () => ({ current: null }),
-		// A callback ref is called with the element at the commit that binds it, and
-		// its own return value is the cleanup React keeps. The stub is the identity,
-		// which is what the mark's paint path is reached through below.
-		useCallback: (callback) => callback,
-		// React runs an effect after mount and keeps what it returns; the dock
-		// check below renders the seat occupant itself and runs that effect.
-		useEffect: (callback) => { (window.__effects ??= []).push(callback) },
-		// React hands every component instance its own id, and two of this bundle's
-		// marks can be on screen at once — the brand row's and the collapsed rail's.
-		// The stub counts, which is what lets a check read that the two masks are
-		// two masks rather than one mask referenced twice.
-		useId: () => ':r' + (idSeq++) + ':',
-		// State slots persist across the render passes the checks drive, the way
-		// React keeps them, and a pass begins at window.__render below.
-		useState: (initial) => {
-			const index = hookAt++
-			if (hooks.length <= index) hooks[index] = typeof initial === 'function' ? initial() : initial
-			return [hooks[index], (next) => { hooks[index] = typeof next === 'function' ? next(hooks[index]) : next }]
-		},
-	}
-	window.__render = (occupant, props) => { hookAt = 0; return occupant(props) }
-	// The slots are one array for every occupant the checks render, the way one
-	// component's are in React; a check that renders a second component lends it
-	// a fresh array and gives the first one's back when it is done.
-	window.__hooks = hooks
-	const passthrough = (type, props) => ({ type, props })
-	const api = window.__row.factory((name) => {
-		if (name === 'react') return react
-		if (name === 'react/jsx-runtime') return { jsx: passthrough, jsxs: passthrough }
-		throw new Error('unexpected require: ' + name)
-	})
-	window.__disposers = []
-	window.__invoked = []
-	// The config-forms service as the shell exposes it to a client plugin: one
-	// scope per namespace, and the projected knobs in its snapshot. It is built
-	// once, outside the context, because the real service hands the same scope to
-	// every reader — a fixture that built one per injection would move only the
-	// last feature to ask. The shipped default leaves the vim layer off, so the
-	// fixture serves the knob turned on — the state the app is in once the form
-	// has set it — and everything below is about what the layer does while it
-	// answers. The form's own claim on the Plugins page comes through the same
-	// injection and is harmless here. A page that measures something other than
-	// the layer seeds its own knobs instead of turning them on: the rail's page
-	// reads a column, and a key table over it is only noise.
-	window.__config = { vimEnabled: 1, ...(window.__configSeed ?? {}) }
-	const watchers = []
-	const scope = {
-		getSnapshot: () => ({ value: window.__config }),
-		subscribe: (listener) => { watchers.push(listener); return () => {} },
-	}
-	// The form's own page is rendered by the checks below — the import panel
-	// lives inside it — so the scope those checks pass as a prop is this one.
-	window.__scope = scope
-	/** The Configure form's own move, seen by every feature that watches a knob. */
-	window.__project = (next) => {
-		Object.assign(window.__config, next)
-		for (const watcher of watchers) watcher()
-	}
-	// The right column's services, and the read side of the slot registry. The
-	// Fleet door is the one feature that mounts another plugin's view: dsh-context
-	// registers its Fleet view in the conversation slot, and the door reads the
-	// entry out of the registry on every render, registers a page type and its
-	// body into the column, and closes the panel it left open when the entry goes.
-	// So the ledger here is a page-side array the checks move, the tab registry
-	// records what was registered and forgets it again when the door withdraws,
-	// and the navigation face records which panels were closed. The view it holds
-	// is one marker component, so a check can say the panel under the door is that
-	// very function rather than a drawing of the bundle's own.
-	window.__fleetStub = (props) => ({ type: 'fleet-view', props })
-	window.__fleetLedger = [{ options: { id: 'fleet' }, component: window.__fleetStub }]
-	window.__fleetWatch = []
-	// Two features stand on these records: the Fleet door registers a page type and
-	// reads it back, and the side conversation registers a protocol, a type, a tab
-	// body and the seat under it. The registry therefore records every definition
-	// and every claim, and each drive reads its own out by kind and key; the fleet
-	// types below are that drive's view of the one array.
-	window.__tabs = []
-	window.__claims = []
-	window.__openTabs = []
-	window.__fleetClosed = []
-	window.__sidePanes = []
-	window.__sideHandlers = new Map()
-	Object.defineProperty(window, '__fleetTypes', {
-		get: () => window.__tabs.filter(definition => definition.kind === 'purifier-fleet'),
-	})
-	/** The Fleet door's own claim, for a drive that runs outside this closure. */
-	window.__fleetBody = () => window.__claims.find(claim => claim.options?.key === 'dsh-purifier/fleet') ?? null
-	const slotService = {
-		entriesOfSlot: (key) => key === 'conversation.view' ? window.__fleetLedger : [],
-		entries: (key) => key === 'conversation.view' ? window.__fleetLedger : [],
-		subscribe: (key, listener) => { window.__fleetWatch.push({ key, listener }); return () => {} },
-		inject: (key, callback) => {
-			const claim = { key, ...callback() }
-			window.__claims.push(claim)
-			return () => {
-				const at = window.__claims.indexOf(claim)
-				if (at >= 0) window.__claims.splice(at, 1)
-			}
-		},
-		register: (options, occupant) => ({ options, occupant }),
-	}
-	const fleetTabs = {
-		register: (definition) => {
-			window.__tabs.push(definition)
-			return () => {
-				const at = window.__tabs.indexOf(definition)
-				if (at >= 0) window.__tabs.splice(at, 1)
-			}
-		},
-	}
-	const fleetRight = {
-		openTabs: { getSnapshot: () => window.__openTabs },
-		close: (tabId) => { window.__fleetClosed.push(tabId) },
-		// The two calls the side conversation makes on the same face: the open that
-		// puts its pane up, and the close handler that puts the fork away with the tab.
-		openResource: (address, options) => {
-			// The column's own contract, so the fixture cannot be kinder than the shell:
-			// a kind nothing registered throws where it is opened.
-			if (options?.kind !== undefined && window.__tabs.every(definition => definition.kind !== options.kind)) {
-				throw new Error('sidebarRight: no tab type is registered as "' + options.kind + '"')
-			}
-			window.__sidePanes.push({ address, options })
-		},
-		registerCloseHandler: (kind, handler) => {
-			window.__sideHandlers.set(kind, handler)
-			return () => { window.__sideHandlers.delete(kind) }
-		},
-	}
-	const ctx = {
-		effect: (callback) => {
-			const dispose = callback(ctx)
-			if (typeof dispose === 'function') window.__disposers.push(dispose)
-			return dispose
-		},
-		inject: (deps, callback) => {
-			// The configuration form's own service, and the three the import panel
-			// leans on after an import: every one of them is answered with the same
-			// context, so a feature reads whichever of them it named. The peer
-			// services a page may seed instead — the locale, the slash menu's own
-			// registry and the composer's trigger pipeline — are answered only when
-			// that page seeded one: a page that did not is a page the service does
-			// not exist on, which is the state every feature that injects it already
-			// has to survive, and the seam the fixture has always had.
-			const forms = {
-				get: () => scope,
-				whileServed: (namespaces, ready) => { ready(); return () => {} },
-			}
-			const seeded = (name) => name === 'locale' ? window.__locale
-				: name === 'commandUi' ? window.__commandUi
-					: name === 'inputTriggers' ? window.__inputTriggers
-						: name === 'resources' ? window.__resources : undefined
-			const standing = (name) => name === 'configForms' || name === 'sessions' || name === 'workspaces' || name === 'uiWorkspace'
-				|| name === 'slots' || name === 'sidebarRightTabs' || name === 'sidebarRight'
-			const served = (name) => name === 'configForms' ? forms
-				: name === 'slots' ? slotService
-					: name === 'sidebarRightTabs' ? fleetTabs
-						: name === 'sidebarRight' ? fleetRight : seeded(name) ?? ctx.get(name)
-			if (deps.some((dep) => standing(dep) === false && seeded(dep) === undefined)) return () => {}
-			if (deps.some((dep) => standing(dep) || seeded(dep) !== undefined)) {
-				callback({ ...ctx, get: served })
-			}
-			return () => {}
-		},
-		// The shortcut service as the shell exposes it to a client plugin: a
-		// catalogue for reading, and the registry behind it for running. Only
-		// session.rename is in the catalogue, so the rename command has to take
-		// the registry route and the new-session command has to fall through to
-		// the control that advertises its key.
-		get: (name) => {
-			// The three services the rail's directory reads are answered with what
-			// the page seeded, when it seeded anything: the Session list is a store
-			// of its own, and the archive set and the open Session are two more, so
-			// a page that wants a directory to draw has to be able to hand them
-			// over. Nothing seeded is the standing fixture — a refresh counter, one
-			// Workspace, and a navigation sink — which is what every other page
-			// reads.
-			if (name === 'sessions') {
-				return Object.assign({ refresh: () => { window.__refreshed = (window.__refreshed ?? 0) + 1; return Promise.resolve() } }, window.__sessions ?? {})
-			}
-			if (name === 'workspaces') {
-				const list = { getSnapshot: () => ({ items: [{ workspaceId: 'w1', path: '/tmp/ws', title: 'ws' }] }) }
-				return { list: Object.assign(list, window.__workspaces ?? {}) }
-			}
-			if (name === 'uiWorkspace') {
-				return Object.assign({ openSession: (id) => { window.__opened = id } }, window.__uiWorkspace ?? {})
-			}
-			if (name === 'theme') {
-				// The shape the installed service has, read out of its own bundle: the
-				// snapshot getTheme() answers with carries preference, fontSize, active,
-				// themes and revision, and setTheme refuses an id that is not a
-				// registered theme — the throw the layer's :theme is written around. The
-				// state lives on the page because the service is asked for again on every
-				// command.
-				window.__themes ??= []
-				window.__preference ??= 'system'
-				const themes = ['light', 'dark']
-				return {
-					getTheme: () => ({
-						preference: window.__preference,
-						fontSize: 14,
-						active: { id: window.__preference === 'system' ? 'light' : window.__preference, colorScheme: 'light', tokens: {} },
-						themes: themes.slice(),
-						revision: 1,
-					}),
-					setTheme: (id) => {
-						// No template literal here: this whole stub is written inside one.
-						if (id !== 'system' && !themes.includes(id)) throw new Error('theme "' + id + '" is not registered')
-						window.__themes.push(id)
-						window.__preference = id
-					},
-				}
-			}
-			return name !== 'shortcuts' ? undefined : {
-				catalog: { getSnapshot: () => [{ id: 'session.rename', label: 'Rename session', aria: 'Meta+Alt+G' }] },
-				registry: { invoke: (id, context) => { window.__invoked.push({ id, context }) } },
-			}
-		},
-		// The slot service as the shell exposes it: claiming a declared slot runs
-		// the callback, whose registration the checks read back.
-		slots: {
-			inject: (key, callback) => { (window.__claims ??= []).push({ key, ...callback() }); return () => {} },
-			register: (options, occupant) => ({ options, occupant }),
-		},
-	}
-	api.apply(ctx)
-	window.__remount = () => {
-		for (const dispose of window.__disposers.splice(0)) dispose()
-		api.apply(ctx)
-	}
-	return true
-})()`
+import { fixture, railFixture, seatFixture, scrollFixture, orbFixture, longFixture, threeFixture, gazeFixture, BOOT, MOUNT } from './test/browser/fixtures.mjs'
 
 const puppeteer = loadPuppeteer()
 if (puppeteer === null) {
 	console.log('skip  puppeteer is not installed on this machine; the browser drive did not run')
-	console.log('      install it with: npm install -g puppeteer')
+	console.log('      install dev dependencies with: npm ci')
 	process.exit(0)
 }
 
-const page = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-vim-shell.html') : 'dsh-purifier-vim-shell.html'
-const railPage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-rail-shell.html') : 'dsh-purifier-rail-shell.html'
-const journeyPage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-journey-shell.html') : 'dsh-purifier-journey-shell.html'
-const seatPage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-seat-shell.html') : 'dsh-purifier-seat-shell.html'
-const scrollPage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-scroll-shell.html') : 'dsh-purifier-scroll-shell.html'
-const orbPage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-orb-shell.html') : 'dsh-purifier-orb-shell.html'
-const gazePage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-gaze-shell.html') : 'dsh-purifier-gaze-shell.html'
-const longPage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-long-shell.html') : 'dsh-purifier-long-shell.html'
-const threePage = fs.existsSync('/tmp') ? path.join('/tmp', 'dsh-purifier-three-shell.html') : 'dsh-purifier-three-shell.html'
+const page = path.join(tmpdir(), 'dsh-purifier-vim-shell.html')
+const railPage = path.join(tmpdir(), 'dsh-purifier-rail-shell.html')
+const journeyPage = path.join(tmpdir(), 'dsh-purifier-journey-shell.html')
+const seatPage = path.join(tmpdir(), 'dsh-purifier-seat-shell.html')
+const scrollPage = path.join(tmpdir(), 'dsh-purifier-scroll-shell.html')
+const orbPage = path.join(tmpdir(), 'dsh-purifier-orb-shell.html')
+const gazePage = path.join(tmpdir(), 'dsh-purifier-gaze-shell.html')
+const longPage = path.join(tmpdir(), 'dsh-purifier-long-shell.html')
+const threePage = path.join(tmpdir(), 'dsh-purifier-three-shell.html')
 fs.writeFileSync(page, fixture())
 fs.writeFileSync(journeyPage, fixture())
 fs.writeFileSync(railPage, railFixture())
@@ -798,9 +61,9 @@ fs.writeFileSync(longPage, longFixture())
 fs.writeFileSync(threePage, threeFixture())
 
 // The protocol timeout is puppeteer's own three minutes by default, which is a
-// long time to wait to be told that a page stopped answering; a minute is
+// long time to wait to be told that a page stopped answering; two minutes is
 // several times the slowest step this drive has measured on a loaded machine.
-const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'], protocolTimeout: 60_000 })
+const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'], protocolTimeout: 120_000 })
 try {
 	const tab = await browser.newPage()
 	await tab.setViewport({ width: 1280, height: 800 })
@@ -875,8 +138,64 @@ try {
 
 	let seen = await state()
 	check('the bundle installs its stylesheet', seen.styles === 1, String(seen.styles))
+	check('the pet manifest is served by the fixture without loading media', await tab.evaluate(() => window.__petManifestReads === 1))
 	check('apply adds one overlay and no more', seen.overlays === 1, String(seen.overlays))
 	check('the layer starts in NORMAL', seen.mode === 'NORMAL', String(seen.mode))
+
+	// The composer outside INSERT. NORMAL is the mode that does not type, and the
+	// card is the one thing in the frame that looks like it does: the fold is what
+	// says so, and the shelf says how to get back. The shell's own placeholder is
+	// stood in here — the fixture renders no React, so nothing would put it in or
+	// take it out — and taken back out after the read, so the rest of the page is
+	// left as it was.
+	await tab.evaluate(() => {
+		const placeholder = document.createElement('div')
+		placeholder.setAttribute('data-composer-placeholder', '')
+		placeholder.style.cssText = 'position:absolute;left:14px;top:4px;color:#81858c;pointer-events:none'
+		placeholder.textContent = 'Message or run a task, / commands, @ files or sessions'
+		document.querySelector('[data-composer-card]').appendChild(placeholder)
+	})
+	const shelf = () => tab.evaluate(() => {
+		const card = document.querySelector('[data-composer-card]')
+		const input = document.querySelector('[data-composer-input]')
+		const row = card.querySelector("[class*='_row']")
+		const placeholder = card.querySelector('[data-composer-placeholder]')
+		const caret = document.querySelector('.dsh-purifier-caret')
+		return {
+			typing: document.querySelector('.dsh-purifier-vim')?.getAttribute('data-typing') ?? null,
+			height: Math.round(card.getBoundingClientRect().height),
+			field: Math.round(input.getBoundingClientRect().height),
+			row: getComputedStyle(row).display,
+			hint: getComputedStyle(input, '::before').content,
+			placeholder: placeholder === null ? null : getComputedStyle(placeholder).visibility,
+			caret: caret === null ? null : getComputedStyle(caret).visibility,
+			caretField: caret?.getAttribute('data-field') ?? null,
+			// The light is the card's answer to "would a key land in the field?",
+			// and the word is the mode the dock says, moved onto the card itself.
+			glow: getComputedStyle(card, '::before').opacity,
+			label: getComputedStyle(card, '::after').content,
+			pad: getComputedStyle(input).paddingLeft,
+			focused: document.activeElement === input,
+		}
+	})
+	// The shell itself leaves the composer focused when a session opens, and a
+	// click on the shelf leaves it there too: the state the light kept lying
+	// about is the one this reads. Focus, wait out the light's 200ms arrival,
+	// then read what the card says.
+	await tab.evaluate(() => document.querySelector('[data-composer-input]').focus())
+	await new Promise((resolve) => setTimeout(resolve, 300))
+	const folded = await shelf()
+	check('NORMAL folds the composer to a one-line shelf',
+		folded.typing === 'off' && folded.row === 'none' && folded.field === 28 && folded.height < 60,
+		JSON.stringify(folded))
+	check('and an empty shelf says how to get back',
+		String(folded.hint).includes('Press i to type') && folded.placeholder === 'hidden',
+		`${folded.hint} / ${folded.placeholder}`)
+	check('a focused shelf in NORMAL does not light the typing edge',
+		folded.focused === true && folded.glow === '0', `${folded.focused} / ${folded.glow}`)
+	check('and the shelf carries the mode word, with its line after it',
+		folded.label === '"NORMAL"' && folded.pad === '78px', `${folded.label} / ${folded.pad}`)
+	await tab.evaluate(() => document.querySelector('[data-composer-placeholder]')?.remove())
 
 	// NORMAL opens on the output. The cursor is a reading position, so the layer
 	// starts it on the first message rather than on the first control the document
@@ -951,6 +270,18 @@ try {
 	seen = await state()
 	check('i focuses the composer', seen.focus === 'composer', String(seen.focus))
 	check('the mode chip says INSERT', seen.mode === 'INSERT', String(seen.mode))
+	// The light takes its 200ms to open out of the edge; the label and the
+	// gutter are states and are already gone. Wait for the light's own count so
+	// the read is the state, not the middle of its arrival.
+	await new Promise((resolve) => setTimeout(resolve, 300))
+	const opened = await shelf()
+	check('INSERT gives the card its controls back, and its caret with them',
+		opened.typing === 'on' && opened.row !== 'none' && opened.height > folded.height
+			&& opened.caretField === 'composer' && opened.caret === 'visible',
+		JSON.stringify(opened))
+	check('and gives back the typing edge the shelf stood down',
+		opened.label === 'none' && opened.pad === '14px' && opened.glow === '1',
+		`${opened.label} / ${opened.pad} / ${opened.glow}`)
 	// Whatever a hint left in the field is not what this case is about. One
 	// Backspace, not a select-all: the editor owns this DOM, and emptying it
 	// wholesale takes the paragraph the field is made of with it.
@@ -962,6 +293,16 @@ try {
 	seen = await state()
 	check('Escape leaves INSERT', seen.mode === 'NORMAL', String(seen.mode))
 	check('and gives the keyboard back to the page', seen.focus === 'BODY', String(seen.focus))
+	// The edge closes on the light's own 200ms curve as the fold lands; the
+	// state is the gate's, and the read waits for the curve to finish.
+	await new Promise((resolve) => setTimeout(resolve, 300))
+	const refolded = await shelf()
+	check('leaving INSERT folds the card again, to the height it had',
+		refolded.typing === 'off' && refolded.row === 'none' && refolded.height === folded.height && refolded.field === 28,
+		JSON.stringify(refolded))
+	check('and puts the mode word back over a dark edge',
+		refolded.label === '"NORMAL"' && refolded.pad === '78px' && refolded.glow === '0',
+		`${refolded.label} / ${refolded.pad} / ${refolded.glow}`)
 
 	// Leaving INSERT is what the shell's two-press stop is read against, and the
 	// release is what can break it. That stop counts Escape by resolving each key's
@@ -1005,6 +346,13 @@ try {
 		keptFocused === true && heldField.seen.length === 2 && heldField.seen.every((one) => one === true)
 			&& heldField.mode === 'NORMAL' && heldField.focused === true,
 		`${JSON.stringify(keptFocused)} / ${JSON.stringify(heldField)}`)
+	// And the field it keeps is not drawn as one that takes text: the caret stands
+	// in the composer but is not seen there, which is the same thing the fold says
+	// in the layout. Both are what NORMAL means.
+	const keptCaret = await shelf()
+	check('a composer kept focused in NORMAL shows no caret',
+		keptCaret.focused === true && keptCaret.caretField === 'composer' && keptCaret.caret === 'hidden',
+		JSON.stringify(keptCaret))
 	await restDisc()
 	await tab.keyboard.press('Escape')
 	await new Promise((resolve) => setTimeout(resolve, 40))
@@ -1219,6 +567,11 @@ try {
 	check('turning the keys off says so while the layer is still up',
 		turnedOff.shown === true && turnedOff.cursor === '1' && String(turnedOff.detail).startsWith('vim off'),
 		`${turnedOff.shown} / ${turnedOff.cursor} / ${JSON.stringify(turnedOff.detail)}`)
+	// The card comes back with the keys, and at once: the note is the layer's last
+	// frame, not the fold's.
+	const givenBack = await shelf()
+	check('and the composer comes back with them, before the note has gone',
+		givenBack.typing === null && givenBack.row !== 'none' && givenBack.height > 60, JSON.stringify(givenBack))
 	await tab.keyboard.press('j')
 	await tab.evaluate(() => new Promise((resolve) => setTimeout(resolve, 2700)))
 	const turnedAway = await tab.evaluate(() => ({
@@ -1233,6 +586,9 @@ try {
 	await tab.evaluate(() => window.__project({ vimEnabled: 1 }))
 	seen = await state()
 	check('and the knob is what brings the keys back', seen.mode === 'NORMAL', String(seen.mode))
+	const backFolded = await shelf()
+	check('with the shelf NORMAL asks for', backFolded.typing === 'off' && backFolded.row === 'none' && backFolded.height < 60,
+		JSON.stringify(backFolded))
 
 	// The composer dock is a list slot the bundle occupies. The fixture plays the
 	// shell: it renders the occupant's box into a dock row, hands it the ref
@@ -1337,19 +693,20 @@ try {
 	// The glow switch. Only an engine can say what "off" leaves of a light: the halo
 	// is a pseudo-element, so the switch is written into the one declaration that
 	// decides whether such an element exists — no box, no blur, and no animation left
-	// with a box to run on — while what is also state keeps saying so. The rail's tile
-	// keeps its fill and loses only the breath, which is an iteration count of zero,
-	// and the group's glyph, which has no fill to keep, is handed the accent. The
-	// rows, the group row and the rail's tile are built here because the fixture is
-	// the shell's chrome rather than its Session tree; the rail's stage attribute is
-	// set for the width of the read, since that is what the tile's rule is scoped by,
-	// and it is given back before anything else runs.
+	// with a box to run on — while what is also state keeps saying so. The rail's
+	// folder keeps both its fill and its own breath, because a folder with running
+	// work in it is the one light the switch must not take, and the group's glyph,
+	// which has no fill to keep, is handed the accent. The rows, the group row and
+	// the rail's folder are built here because the fixture is the shell's chrome
+	// rather than its Session tree; the rail's stage attribute is set for the width
+	// of the read, since that is what the folder's rule is scoped by, and it is given
+	// back before anything else runs.
 	const glow = await tab.evaluate(() => {
 		const host = document.createElement('div')
 		host.innerHTML = `<div class="W_sessionRow__run" style="height:32px">Running<svg data-state="ongoing" width="10" height="10"></svg></div>
 			<div class="W_sessionRow__idle" style="height:32px">Idle</div>
 			<div class="W_projectRow__group" data-purifier-running><span class="W_folder__f">G</span><span class="W_chevron__c">v</span></div>
-			<div class="dsh-purifier-rail-tile" data-purifier-running>P</div>`
+			<div class="dsh-purifier-rail-folder" data-purifier-running>P</div>`
 		document.body.appendChild(host)
 		const root = document.documentElement
 		const read = () => {
@@ -1359,7 +716,7 @@ try {
 			root.setAttribute('data-purifier-rail', 'mini')
 			const running = host.querySelector('[class*="_sessionRow"]:has([data-state="ongoing"])')
 			const idle = host.querySelector('[class*="_sessionRow"]:not(:has([data-state="ongoing"]))')
-			const railTile = host.querySelector('.dsh-purifier-rail-tile')
+			const railFolder = host.querySelector('.dsh-purifier-rail-folder')
 			const groupRow = host.querySelector('[class*="_projectRow"]')
 			const part = (node, which) => {
 				if (node === null) return null
@@ -1386,7 +743,7 @@ try {
 			return {
 				running: part(running, '::before'),
 				idle: part(idle, '::before'),
-				tile: part(railTile, '::after'),
+				tile: part(railFolder, '::after'),
 				groupFolder: groupPart("[class*='_folder']"),
 				groupChevron: groupPart("[class*='_chevron']"),
 			}
@@ -1406,8 +763,11 @@ try {
 	check('and the switch takes the halo out of the document rather than dimming it',
 		glow.dark.running?.content === 'none' && glow.lit.running?.content !== 'none',
 		`${JSON.stringify(glow.lit.running?.content)} -> ${JSON.stringify(glow.dark.running?.content)}`)
-	check('and the rail tile keeps its rule with no cycles to run, so its light stays',
-		glow.dark.tile?.name === 'dsh-purifier-rail-breathe' && glow.dark.tile?.cycles === '0'
+	// The rail's folder is state, not decoration: the switch takes the halo and the
+	// group's breath, and leaves the one breath that says a folder has work running
+	// in it on its own clock.
+	check('and the rail folder keeps both its rule and its clock, so its light stays',
+		glow.dark.tile?.name === 'dsh-purifier-rail-folder-breathe' && glow.dark.tile?.cycles === 'infinite'
 			&& glow.dark.tile?.content !== 'none',
 		JSON.stringify(glow.dark.tile))
 	// The halo is a pseudo-element on the row rather than a border or a surface of the
@@ -1663,7 +1023,7 @@ try {
 		const row = document.querySelector("[class*='_projectRow']")
 		const read = () => {
 			const folder = row?.querySelector("[class*='_folder']")
-			const tile = document.querySelector(".dsh-purifier-rail-tile[data-purifier-running]")
+			const tile = document.querySelector(".dsh-purifier-rail-folder[data-purifier-running]")
 			return {
 				folder: folder === null || folder === undefined ? null : getComputedStyle(folder).animationName,
 				chevron: (() => {
@@ -1680,7 +1040,7 @@ try {
 	const glowReduced = await tab.evaluate(() => {
 		const row = document.querySelector("[class*='_projectRow']")
 		const folder = row?.querySelector("[class*='_folder']")
-		const tile = document.querySelector(".dsh-purifier-rail-tile[data-purifier-running]")
+		const tile = document.querySelector(".dsh-purifier-rail-folder[data-purifier-running]")
 		return {
 			folder: folder === null || folder === undefined ? null : getComputedStyle(folder).animationName,
 			tile: tile === null ? null : getComputedStyle(tile, '::after').animationName,
@@ -1993,7 +1353,13 @@ try {
 		document.dispatchEvent(new Event('selectionchange'))
 	})
 	await new Promise((resolve) => setTimeout(resolve, 60))
-
+	// …and INSERT is what makes it the state the checks below are about: the layer
+	// folds the card and takes the drawn caret down outside it, so a field focused
+	// by hand in NORMAL is a field with no caret to read. `i` is the reader’s own
+	// door in, and it leaves the caret at the end of the draft, which is the
+	// selection the block above has just made.
+	await tab.keyboard.press('i')
+	await new Promise((resolve) => setTimeout(resolve, 60))
 
 	// The knobs move the drawing the way the Configure form moves them: the shape,
 	// the thickness, the rhythm, and the switch that hands the field back.
@@ -2514,9 +1880,9 @@ try {
 	await tab.evaluate(() => window.__project({ vimEnabled: 0 }))
 	await new Promise((resolve) => setTimeout(resolve, 120))
 	const NEXT_PROMPTS = [
-		{ title: 'Run the tests', text: 'run the tests that came back failed' },
-		{ title: 'Fix the path', text: 'the fixture path needs the new entry point' },
-		{ title: 'Show the diff', text: 'show me which files changed and why' },
+		{ kind: 'carry', title: 'Run the tests', text: 'run the tests that came back failed' },
+		{ kind: 'check', title: 'Fix the path', text: 'the fixture path needs the new entry point' },
+		{ kind: 'open', title: 'Show the diff', text: 'show me which files changed and why' },
 	]
 	const mountedNext = await tab.evaluate(async (list) => {
 		const claim = window.__claims.find(entry => entry.key === 'conversation.input.overlay' && entry.options?.id === 'purifier-next')
@@ -2598,6 +1964,13 @@ try {
 			key: node.querySelector('.dsh-purifier-next-key').textContent,
 			field: box(composer),
 			card: box(card),
+			lightZ: getComputedStyle(card, '::before').zIndex,
+			tabZ: getComputedStyle(node).zIndex,
+			raised: {
+				width: getComputedStyle(tabNode, '::after').borderTopWidth,
+				lit: getComputedStyle(tabNode, '::after').opacity,
+				foot: getComputedStyle(tabNode, '::after').borderBottomWidth,
+			},
 			focused: document.activeElement === composer,
 		}
 	}, NEXT_PROMPTS)
@@ -2609,6 +1982,10 @@ try {
 	check('the tab stands on the card\'s own top edge, one pixel into it',
 		Math.abs(mountedNext.tab.bottom - (mountedNext.card.top + 1)) <= 1,
 		`tab bottom ${mountedNext.tab.bottom} vs card top ${mountedNext.card.top}`)
+	check('and the card\'s edge light climbs the tab\'s own edge instead of crossing its foot',
+		(mountedNext.lightZ === 'auto' || Number(mountedNext.lightZ) < Number(mountedNext.tabZ))
+		&& mountedNext.raised.width === '1px' && mountedNext.raised.lit === '1' && mountedNext.raised.foot === '0px',
+		`light z ${mountedNext.lightZ} vs tab z ${mountedNext.tabZ}; raised ${mountedNext.raised.width} at ${mountedNext.raised.lit}, foot ${mountedNext.raised.foot}`)
 	check('and starts where a draft would: the field\'s own text column',
 		Math.abs(mountedNext.tab.left - (mountedNext.field.left + 14)) <= 1.5,
 		`tab left ${mountedNext.tab.left} vs field ${mountedNext.field.left}`)
@@ -2634,6 +2011,7 @@ try {
 			surface: style.backgroundColor,
 			blur: style.backdropFilter || style.webkitBackdropFilter,
 			rows: rows.map(row => ({
+				kind: row.querySelector('.dsh-purifier-next-kind')?.textContent ?? null,
 				title: row.querySelector('.dsh-purifier-next-title').textContent,
 				text: row.querySelector('.dsh-purifier-next-text').textContent,
 				active: row.getAttribute('data-active'),
@@ -2656,6 +2034,9 @@ try {
 		openedNext.rows.length === 3
 		&& openedNext.rows.every((row, at) => row.title === NEXT_PROMPTS[at].title && row.text === NEXT_PROMPTS[at].text && row.index === String(at + 1)),
 		JSON.stringify(openedNext.rows.map(row => `${row.index} ${row.title}`)))
+	check('and each row names the kind of move it is, in the language the shell is read in',
+		openedNext.rows.map(row => row.kind).join(',') === 'Continue,Check,Follow up',
+		JSON.stringify(openedNext.rows.map(row => row.kind)))
 	check('and the first is the one picked',
 		openedNext.rows[0]?.active === 'true' && openedNext.rows[0]?.fill === 'rgba(38, 49, 72, 0.06)'
 		&& openedNext.rows[1]?.fill === 'rgba(0, 0, 0, 0)',
@@ -2777,13 +2158,13 @@ try {
 	const cardStop = await tab.evaluate(() => {
 		const card = document.querySelector('[data-composer-card]')
 		const at = card.getBoundingClientRect()
-		const buttons = [...card.querySelectorAll('button')]
-		const button = buttons.at(-1) ?? null
-		const centre = button === null ? null : (() => {
-			const own = button.getBoundingClientRect()
-			return { x: own.left + own.width / 2, y: own.top + own.height / 2 }
-		})()
-		const under = centre === null ? null : document.elementFromPoint(centre.x, centre.y)
+		// The last control the card is actually showing, or the draft's own line
+		// when the mode has folded the controls row away: NORMAL keeps no buttons
+		// in the card, and what the layer must not cover there is the shelf itself.
+		const buttons = [...card.querySelectorAll('button')].filter((one) => one.getBoundingClientRect().width > 0)
+		const target = buttons.at(-1) ?? card.querySelector('[data-composer-input]') ?? card
+		const own = target.getBoundingClientRect()
+		const under = document.elementFromPoint(own.left + own.width / 2, own.top + own.height / 2)
 		const labels = [...document.querySelectorAll('.dsh-purifier-vim-hint')]
 			.filter((badge) => badge.style.display !== 'none')
 			.map((badge) => badge.style.transform)
@@ -2791,7 +2172,7 @@ try {
 		return {
 			rootTakesPointer: getComputedStyle(document.querySelector('.dsh-purifier-vim')).pointerEvents,
 			labelled: labels.includes(box),
-			underButton: under === null ? null : { tag: under.tagName, inCard: card.contains(under) },
+			under: under === null ? null : { tag: under.tagName, inCard: card.contains(under) },
 			hints: labels.length,
 			card: box,
 		}
@@ -2799,8 +2180,8 @@ try {
 	await tab.keyboard.press('Escape')
 	await new Promise((resolve) => setTimeout(resolve, 60))
 	check('the layer takes no pointer events, so nothing it draws blocks what it covers',
-		cardStop.rootTakesPointer === 'none' && cardStop.underButton !== null && cardStop.underButton.inCard === true,
-		`pointer-events ${cardStop.rootTakesPointer}, under the card\'s own button ${JSON.stringify(cardStop.underButton)}`)
+		cardStop.rootTakesPointer === 'none' && cardStop.under !== null && cardStop.under.inCard === true,
+		`pointer-events ${cardStop.rootTakesPointer}, under the card\'s own box ${JSON.stringify(cardStop.under)}`)
 	check('and the composer card is a stop the layer can label and reach',
 		cardStop.labelled === true, `${cardStop.hints} hint(s), the card at ${cardStop.card}`)
 
@@ -3618,7 +2999,7 @@ try {
 	// carries the mark and ::after is left empty, which is what the states above
 	// read. The corner has to stay open for the mark to sit in it.
 	check('the button spends no pseudo-element on a ring',
-		corner.shadow === 'none' && corner.ring.includes('15px'), `${corner.ring} / ${corner.shadow}`)
+		corner.shadow === 'none' && corner.ring.includes('18px'), `${corner.ring} / ${corner.shadow}`)
 	check('and leaves ::after empty',
 		corner.lightContent === 'none', String(corner.lightContent))
 	check('nothing clips the mark\'s box',
@@ -3627,11 +3008,9 @@ try {
 	// The mark: the shell's svg is hidden and the pointer's own is masked in
 	// behind it. A mask that failed to resolve would paint the box solid — a
 	// 16px black square where the arrow should be — so the mask is read back
-	// from the engine rather than from the sheet that asked for it. The ink is a
-	// colour the button transitions into, so the button is rested first: a read
-	// taken mid-transition answers with the colour it is coming from, in the
-	// space the engine interpolates in, which is a number about the clock rather
-	// than about the mark.
+	// from the engine rather than from the sheet that asked for it. The button is
+	// rested first, so a transition any rule gives it can never hand back a
+	// colour mid-flight.
 	const markInkHow = await settleAnimations("[class*='_primary']")
 	const mark = await tab.evaluate(() => {
 		const button = document.querySelector("[class*='_primary']")
@@ -3646,15 +3025,18 @@ try {
 		}
 	})
 	check('the shipped arrow stands down for the drawn one', mark.svgDisplay === 'none', mark.svgDisplay)
-	// What the states are allowed to change is ink, and nothing else. The button
-	// is placed here as the shell renders it and read back three ways: nothing
-	// about it is drawn as a control, the pointer is answered in ink, and the
-	// stop is the one state that takes a surface. :has() takes no specificity
-	// from what it matches, so the stop's own rules carry the local name twice —
-	// without that, the pointer's rule would win and the disc would never show.
+	// The button is placed here as the shell renders it and read back three ways:
+	// no surface at rest, an empty composer stood down in its own ink, and the
+	// stop as the one state that keeps a surface at rest. The command line's
+	// checks above leave a marked line in the composer, and a marked line is the
+	// one state that keeps a disabled corner at full ink — so the card is taken
+	// out of that mode for the reads and handed back to it after, and the marked
+	// corner is read on its own.
 	const dress = await tab.evaluate(() => {
 		const card = document.querySelector('[data-composer-card]')
 		const holder = card.querySelector("[class*='_trailing']") ?? card
+		const marked = card.hasAttribute('data-dsh-purifier-cmd')
+		card.removeAttribute('data-dsh-purifier-cmd')
 		const mark = (kind) => kind === 'stop'
 			? '<svg viewBox="0 0 16 16" width="16" height="16"><rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor"/></svg>'
 			: '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 1v14"/></svg>'
@@ -3671,27 +3053,138 @@ try {
 				background: style.backgroundColor,
 				shadow: style.boxShadow,
 				ink: style.color,
+				opacity: style.opacity,
 				markSize: `${getComputedStyle(node, '::before').width}`,
 				svg: getComputedStyle(node.querySelector('svg')).display,
-				transition: style.transitionProperty,
 			}
 			const at = node.getBoundingClientRect()
 			node.remove()
 			return { ...read, centre: { x: Math.round(at.x + at.width / 2), y: Math.round(at.y + at.height / 2) } }
 		}
-		return { send: build('send', false), empty: build('send', true), stop: build('stop', false) }
+		const read = { send: build('send', false), empty: build('send', true), stop: build('stop', false) }
+		card.setAttribute('data-dsh-purifier-cmd', '')
+		read.command = build('send', true)
+		if (!marked) card.removeAttribute('data-dsh-purifier-cmd')
+		return read
 	})
-	check('nothing about the button is drawn as a control',
+	check('the button carries no surface at rest',
 		dress.send.background === 'rgba(0, 0, 0, 0)' && dress.send.shadow === 'none' && dress.send.box === '28px 28px',
 		`${dress.send.background} / ${dress.send.shadow} / ${dress.send.box}`)
-	check('the mark printed in it is smaller than the box that holds it',
-		dress.send.markSize === '15px' && dress.send.svg === 'none', `${dress.send.markSize} in ${dress.send.box}`)
-	check('the pointer is answered in ink, not with a shape',
-		dress.send.ink !== dress.empty.ink && dress.send.transition.includes('color'),
-		`${dress.empty.ink} (empty) vs ${dress.send.ink} (draft)`)
-	check('and the stop is the one state that takes a surface',
+	check('the mark printed in it is the 18px an icon of the row takes',
+		dress.send.markSize === '18px' && dress.send.svg === 'none', `${dress.send.markSize} in ${dress.send.box}`)
+	check('an empty composer keeps the mark\'s ink and stands it down to 40%',
+		dress.send.ink === dress.empty.ink && dress.empty.opacity === '0.4' && dress.send.opacity === '1',
+		`${dress.empty.ink} at ${dress.empty.opacity} (empty) vs ${dress.send.ink} at ${dress.send.opacity} (draft)`)
+	check('and the stop is the one state that keeps a surface at rest',
 		dress.stop.background !== 'rgba(0, 0, 0, 0)' && dress.stop.box === '28px 28px',
 		`${dress.stop.background} / ${dress.stop.box}`)
+	check('a command line to run keeps a disabled corner at full ink',
+		dress.command.opacity === '1' && dress.command.ink === dress.send.ink && dress.command.markSize === '18px',
+		`${dress.command.ink} at ${dress.command.opacity}, ${dress.command.markSize}`)
+
+	// The pair. The shell's voice input seats a microphone one step to the left of
+	// the send, in the same trailing group, and the send is dressed to be its
+	// sibling — so the two are seated side by side here, as the shell renders the
+	// microphone, and read off the engine together: one glyph size, one ink, one
+	// line, one surface under a real pointer, one disabled opacity. The tokens are
+	// set on the group they share, to values no other rule in the page uses, so a
+	// match is the two resolving the same token rather than two fallbacks
+	// agreeing by accident.
+	const seated = await tab.evaluate(() => {
+		const card = document.querySelector('[data-composer-card]')
+		const holder = card.querySelector("[class*='_trailing']")
+		const send = holder.querySelector("[class*='_primary']")
+		const activity = document.createElement('div')
+		activity.className = 'F_InputBar_activity__w'
+		activity.innerHTML = '<span class="V_VoiceInput_triggerAnchor__a"><button type="button" class="P_Button_button__b P_Button_ghost__c P_Button_sm__d V_VoiceInput_trigger__e" aria-label="Voice input">'
+			+ '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x="5" y="1.5" width="6" height="9" rx="3"/><path d="M2.35 8.675C3.075 11.3 5.2 13.125 8 13.125C10.8 13.125 12.925 11.3 13.65 8.675M8 13.125V15"/></svg>'
+			+ '</button></span>'
+		holder.insertBefore(activity, send)
+		for (const [name, value] of [
+			['--dsw-alias-label-primary', 'rgb(17, 34, 51)'],
+			['--dsw-alias-interactive-bg-hover', 'rgba(17, 34, 51, 0.08)'],
+			['--dsw-alias-interactive-bg-active', 'rgba(17, 34, 51, 0.14)'],
+			['--dsw-radius-sm', '8px'],
+			['--dsw-radius-md', '12px'],
+		]) holder.style.setProperty(name, value)
+		const mic = activity.querySelector('button')
+		const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+		const glyph = mic.querySelector('svg').getBoundingClientRect()
+		const sendBox = send.getBoundingClientRect()
+		const micBox = mic.getBoundingClientRect()
+		const sendMark = getComputedStyle(send, '::before')
+		const micStyle = getComputedStyle(mic)
+		const sendStyle = getComputedStyle(send)
+		return {
+			mic: { glyph: `${glyph.width}px ${glyph.height}px`, centre: centre(glyph), at: centre(micBox), ink: micStyle.color, radius: micStyle.borderRadius, box: `${micBox.width}px ${micBox.height}px` },
+			send: { glyph: `${sendMark.width} ${sendMark.height}`, centre: centre(sendBox), at: centre(sendBox), ink: sendStyle.color, radius: sendStyle.borderRadius, box: `${sendBox.width}px ${sendBox.height}px` },
+		}
+	})
+	check('the send\'s mark is the microphone\'s glyph size',
+		seated.send.glyph === seated.mic.glyph && seated.send.glyph === '18px 18px', `${seated.send.glyph} vs ${seated.mic.glyph}`)
+	check('in the microphone\'s box',
+		seated.send.box === seated.mic.box, `${seated.send.box} vs ${seated.mic.box}`)
+	check('and the microphone\'s ink, from the same token',
+		seated.send.ink === seated.mic.ink && seated.send.ink === 'rgb(17, 34, 51)', `${seated.send.ink} vs ${seated.mic.ink}`)
+	check('on the microphone\'s line',
+		Math.abs(seated.send.centre.y - seated.mic.centre.y) <= 1, `${seated.send.centre.y} vs ${seated.mic.centre.y}`)
+	check('with the Button\'s compact corners',
+		seated.send.radius === seated.mic.radius && seated.send.radius === '8px', `${seated.send.radius} vs ${seated.mic.radius}`)
+	// The pointer, for real: :hover and :active are the engine's to decide, so a
+	// mouse is moved onto each control in turn and the surface read under it. The
+	// press is let go off the control, so no click lands on either.
+	const surfaceUnder = async (at) => {
+		await tab.mouse.move(at.x, at.y)
+		return await tab.evaluate(({ x, y }) => new Promise((resolve) => requestAnimationFrame(() => {
+			const hit = document.elementFromPoint(x, y)?.closest('button')
+			resolve({ label: hit?.getAttribute('aria-label') ?? null, background: hit === undefined || hit === null ? null : getComputedStyle(hit).backgroundColor })
+		})), at)
+	}
+	const surfacePressed = async (at) => {
+		await tab.mouse.move(at.x, at.y)
+		await tab.mouse.down()
+		const read = await surfaceUnder(at)
+		await tab.mouse.move(5, 5)
+		await tab.mouse.up()
+		return read
+	}
+	const micHover = await surfaceUnder(seated.mic.at)
+	const sendHover = await surfaceUnder(seated.send.at)
+	const micPress = await surfacePressed(seated.mic.at)
+	const sendPress = await surfacePressed(seated.send.at)
+	await tab.mouse.move(5, 5)
+	check('the pointer raises the microphone\'s surface under the send',
+		micHover.label === 'Voice input' && sendHover.label === 'Send'
+			&& sendHover.background === micHover.background && sendHover.background === 'rgba(17, 34, 51, 0.08)',
+		`${sendHover.label}: ${sendHover.background} vs ${micHover.label}: ${micHover.background}`)
+	check('and a press, the microphone\'s pressed surface',
+		sendPress.background === micPress.background && sendPress.background === 'rgba(17, 34, 51, 0.14)',
+		`${sendPress.background} vs ${micPress.background}`)
+	const locked = await tab.evaluate(() => {
+		const card = document.querySelector('[data-composer-card]')
+		const holder = card.querySelector("[class*='_trailing']")
+		const send = holder.querySelector("[class*='_primary']")
+		const activity = holder.querySelector("[class*='_activity']")
+		const mic = activity.querySelector('button')
+		// Out of the command line's mode for the read, as above: an empty
+		// composer, not a marked line.
+		const marked = card.hasAttribute('data-dsh-purifier-cmd')
+		card.removeAttribute('data-dsh-purifier-cmd')
+		send.disabled = true
+		mic.disabled = true
+		const read = {
+			send: `${getComputedStyle(send).color} at ${getComputedStyle(send).opacity}`,
+			mic: `${getComputedStyle(mic).color} at ${getComputedStyle(mic).opacity}`,
+		}
+		if (marked) card.setAttribute('data-dsh-purifier-cmd', '')
+		send.disabled = false
+		document.activeElement?.blur?.()
+		activity.remove()
+		for (const name of ['--dsw-alias-label-primary', '--dsw-alias-interactive-bg-hover', '--dsw-alias-interactive-bg-active', '--dsw-radius-sm', '--dsw-radius-md']) holder.style.removeProperty(name)
+		return read
+	})
+	check('and a send that cannot be pressed stands down as a locked microphone does',
+		locked.send === locked.mic && locked.send.endsWith(' at 0.4'), `${locked.send} vs ${locked.mic}`)
 	// The hit box stays the shell's 28px, so the corner is still comfortably
 	// clickable while the mark inside it is not a target the eye has to find.
 	const corner2 = await tab.evaluate(() => {
@@ -3704,7 +3197,7 @@ try {
 	check('and the corner it sits in is unchanged',
 		corner2.right === 8 && corner2.bottom === 6, `right ${corner2.right}, bottom ${corner2.bottom}`)
 	check('the drawn mark is masked, not painted as a box',
-		mark.content !== 'none' && mark.mask.includes('url(') && mark.mask.includes('svg') && mark.size === '15px 15px',
+		mark.content !== 'none' && mark.mask.includes('url(') && mark.mask.includes('svg') && mark.size === '18px 18px',
 		`${mark.content} / ${mark.size} / ${String(mark.mask).slice(0, 60)}`)
 	// The card's top edge, lit while the field is focused. The gate is a `:has`
 	// over the field's own focus and the state is a pseudo-element's opacity,
@@ -3720,6 +3213,7 @@ try {
 			return {
 				content: style.content,
 				opacity: style.opacity,
+				transform: style.transform,
 				top: style.top,
 				height: style.height,
 				left: style.left,
@@ -3768,10 +3262,24 @@ try {
 		edge.onControl.opacity === '0', String(edge.onControl.opacity))
 	check('and the light goes with the focus it came in with',
 		edge.after.opacity === '0', String(edge.after.opacity))
-	// The ink is the label's, thinned: the mark is printed rather than set, and
-	// the state rules are the only thing that colours it.
+	// The light is drawn closed and dark, and the state is what opens it. Both are
+	// read off the engine, with the fade stood down, so what comes back is the sheet's
+	// two ends rather than a value on its way between them.
+	check('the light is drawn closed, and the state opens it across the edge',
+		edge.blurred.transform === 'matrix(0, 0, 0, 1, 0, 0)' && edge.focused.transform === 'matrix(1, 0, 0, 1, 0, 0)'
+		&& edge.after.transform === 'matrix(0, 0, 0, 1, 0, 0)',
+		`${edge.blurred.transform} -> ${edge.focused.transform} -> ${edge.after.transform}`)
+	// A reader who asked for less motion keeps the light and loses the move: the
+	// media query is the platform's to answer, so it is asked here rather than read
+	// off the sheet.
+	await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+	const calm = await tab.evaluate(() => getComputedStyle(document.querySelector('[data-composer-card]'), '::before').transitionDuration)
+	check('a reader who asked for less motion is handed the light whole', calm === '0s', String(calm))
+	await tab.emulateMediaFeatures([])
+	// The ink is the label's at full strength, as the microphone's is, and the
+	// state rules are the only thing that colours it.
 	check('and the mark is inked by the state, not by a colour of its own',
-		mark.ink.startsWith('color(srgb') && mark.ink.endsWith('/ 0.68)'), `${mark.ink} (${markInkHow})`)
+		mark.ink === 'rgb(249, 250, 251)', `${mark.ink} (${markInkHow})`)
 
 	await tab.evaluate(() => window.__remount())
 	seen = await state()
@@ -3825,12 +3333,37 @@ try {
 				subscribe: (listener) => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) },
 			},
 		}
+		const workspaceListeners = new Set()
+		const workspaces = [
+			{ workspaceId: 'w1', path: '/Users/example/Downloads/code/dsh-purifier', title: 'dsh-purifier', sessionIds: ['s1', 's2'] },
+			{ workspaceId: 'w2', path: '/Users/example/Downloads/code/other', title: 'other', sessionIds: ['s3'] },
+			{ workspaceId: 'w3', path: '/tmp', title: 'spare', sessionIds: ['s4', 'subagent', 'blank', 'archived'] },
+			{ workspaceId: 'w4', path: '/tmp/empty', title: 'empty', sessionIds: [] },
+		]
+		let archivedIds = ['archived']
+		const pinnedIds = []
 		window.__workspaces = {
-			getSnapshot: () => ({
-				items: [{ workspaceId: 'w1', path: '/tmp/ws', title: 'ws', sessionIds: railIds }],
-				archivedSessionIds: ['archived'],
-			}),
-			subscribe: () => () => {},
+			getSnapshot: () => ({ items: workspaces, archivedSessionIds: archivedIds, pinnedSessionIds: pinnedIds }),
+			subscribe: (listener) => { workspaceListeners.add(listener); return () => workspaceListeners.delete(listener) },
+		}
+		window.__touchWorkspaces = () => { for (const listener of workspaceListeners) listener() }
+		window.__setArchived = (ids) => { archivedIds = ids; window.__touchWorkspaces() }
+		window.__setRunning = (id, on) => { if (byId[id] !== undefined) byId[id].running = on === true; window.__touchSessions() }
+		window.__renameWorkspace = (id, title) => { const ws = workspaces.find(item => item.workspaceId === id); if (ws !== undefined) ws.title = title; window.__touchWorkspaces() }
+		window.__addSessions = (workspaceId, count) => {
+			const ws = workspaces.find(item => item.workspaceId === workspaceId)
+			if (ws === undefined) return []
+			const added = []
+			for (let at = 0; at < count; at += 1) {
+				const id = `extra-${workspaceId}-${railIds.length}-${at}`
+				byId[id] = { id, displayTitle: `Extra ${at + 1}`, cwd: ws.path, updatedAt: Date.now() - (at + 1) * 60_000 }
+				railIds = [...railIds, id]
+				ws.sessionIds = [...ws.sessionIds, id]
+				added.push(id)
+			}
+			window.__touchSessions()
+			window.__touchWorkspaces()
+			return added
 		}
 		// The open Session is a store the checks move, because the directory is
 		// supposed to follow it: the shell hands over whichever Session the reader
@@ -4047,6 +3580,26 @@ try {
 		draw('s2')
 		// The geometry is read off the running edge, the one state it is drawn in.
 		const strip = slot.querySelector('.dsh-purifier-flow')
+		// The shell's own running line: it stands after the transcript's last row and
+		// before the composer card, which is where the shell writes it while a turn is
+		// out. This page's column holds the card and nothing else, so the line goes in
+		// front of it — the box is the shell's, and what the check asks is whether this
+		// bundle's sheet leaves it standing.
+		const runningLine = document.createElement('div')
+		runningLine.setAttribute('data-chat-running', '')
+		runningLine.innerHTML = '<span role="status" aria-live="polite" aria-atomic="true">深度求索中</span>'
+			+ '<span aria-hidden="true"></span>'
+			+ '<span><span aria-hidden="true"></span><span>深度求索中，用时 2 分 57 秒</span></span>'
+		card.parentNode.insertBefore(runningLine, card)
+		const lineStyle = getComputedStyle(runningLine)
+		const line = {
+			display: lineStyle.display,
+			visibility: lineStyle.visibility,
+			opacity: lineStyle.opacity,
+			text: runningLine.textContent ?? '',
+			height: Math.round(box(runningLine).height),
+		}
+		runningLine.remove()
 		// The command line's layer shares the slot, and stands down with the anchor:
 		// it has to stay a zero-height line on the card's top edge, or the console it
 		// holds would hang from the card's foot instead of growing above it.
@@ -4097,7 +3650,7 @@ try {
 		setDisc({ stop: false, disabled: false, label: 'Send' })
 		window.__hooks.length = 0
 		window.__hooks.push(...lent)
-		return { missing: false, before, bareDisc, geometry, empty, ready, running, queued, unstoppable, off: off !== null, offDisc }
+		return { missing: false, before, bareDisc, geometry, line, empty, ready, running, queued, unstoppable, off: off !== null, offDisc }
 	  } catch (error) { return { missing: true, threw: String(error && error.stack || error).slice(0, 300) } }
 	})
 	const geometry = flow.geometry ?? {}
@@ -4145,6 +3698,13 @@ try {
 		running.drawn === true && running.light === true
 		&& running.text === '' && /\d/.test(running.label) === false,
 		`${running.label} / ${JSON.stringify(running.text)}`)
+	// The clock the strip deliberately does not carry is the shell's own line after
+	// the transcript. Hiding it with the disc took the only elapsed time off the
+	// screen, so the sheet must leave it painted while the strip is up.
+	check('the shell\'s running line keeps its clock while the strip is up',
+		flow.line !== undefined && flow.line.display !== 'none' && flow.line.visibility === 'visible'
+		&& flow.line.opacity !== '0' && /2 分 57 秒/.test(flow.line.text),
+		JSON.stringify(flow.line))
 	check('and a press on it is the shell\'s own stop, under the shell\'s own word for it',
 		running.kind === 'stop' && running.glyph === 'stop' && running.label === '停止'
 		&& running.discPressed === 1 && running.stopped === 0,
@@ -4307,1098 +3867,590 @@ try {
 	// over — so a page whose knobs all hold what the host serves, which is what an
 	// app booting into a collapsed column looks like, draws no directory at all
 	// unless the store's arrival asks for a pass of its own. That is what this
-	// reads: the rows the shell would draw (and the three it would not), the states
-	// the stylesheet hangs off them, and the card over them.
+	// reads: the folders the Workspace registry groups by, the states the sheet
+	// hangs off them, and the panel one hover to the right.
 	const directory = await tab.evaluate(() => {
 		const list = document.querySelector('.dsh-purifier-rail-list')
-		const tiles = [...document.querySelectorAll('.dsh-purifier-rail-tile')].map((tile) => {
-			const box = tile.getBoundingClientRect()
-			return {
-				id: tile.getAttribute('data-purifier-session'),
-				mark: tile.textContent,
-				running: tile.hasAttribute('data-purifier-running'),
-				current: tile.getAttribute('aria-current'),
-				box: `${Math.round(box.width)}x${Math.round(box.height)}`,
-			}
-		})
-		const region = document.querySelector("[class*='_regionArea']").getBoundingClientRect()
-		const listBox = list === null ? null : list.getBoundingClientRect()
+		const folders = [...document.querySelectorAll('.dsh-purifier-rail-folder')]
+		const column = document.querySelector("[class*='_sidebarCol']").getBoundingClientRect()
+		const box = list === null ? null : list.getBoundingClientRect()
 		return {
-			tiles,
 			list: list === null ? null : {
 				display: list.style.display,
 				width: list.style.width,
-				inside: Math.round(listBox.left) >= Math.round(region.left) && Math.round(listBox.right) <= Math.round(region.right) + 1,
-				tops: Math.round(listBox.top),
+				inside: Math.round(box.left) >= Math.round(column.left) && Math.round(box.right) <= Math.round(column.right) + 1,
+				over: Math.round(box.top),
 			},
+			folders: folders.map((folder) => {
+				const at = folder.getBoundingClientRect()
+				return {
+					key: folder.getAttribute('data-purifier-folder'),
+					label: folder.getAttribute('aria-label'),
+					title: folder.getAttribute('title'),
+					text: folder.textContent,
+					glyph: Math.round(folder.querySelector('svg')?.getBoundingClientRect().width ?? 0),
+					running: folder.hasAttribute('data-purifier-running'),
+					current: folder.hasAttribute('data-purifier-current'),
+					open: folder.hasAttribute('data-purifier-open'),
+					expanded: folder.getAttribute('aria-expanded'),
+					haspopup: folder.getAttribute('aria-haspopup'),
+					controls: folder.getAttribute('aria-controls'),
+					box: `${Math.round(at.width)}x${Math.round(at.height)}`,
+				}
+			}),
 		}
 	})
-	check('the directory stands in the rail at its own width, once its store has arrived',
+	check('the directory stands in the rail at its own width, once its stores have arrived',
 		directory.list !== null && directory.list.display === 'flex' && directory.list.width === '32px' && directory.list.inside,
 		JSON.stringify(directory.list))
-	check('it draws one tile per Session the shell would list, in the store\'s own order',
-		directory.tiles.map(tile => tile.id).join(',') === 's1,s2,s3,s4',
-		directory.tiles.map(tile => tile.id).join(','))
-	check('and leaves out the subagent\'s own Session, the blank one that is not open, and the archived one',
-		directory.tiles.every(tile => !['subagent', 'blank', 'archived'].includes(tile.id)),
-		directory.tiles.map(tile => tile.id).join(','))
-	check('every tile is the rail\'s box with one character in it',
-		directory.tiles.every(tile => tile.box === '32x32' && [...tile.mark].length === 1),
-		directory.tiles.map(tile => `${tile.id}:${tile.mark}:${tile.box}`).join(' '))
-	check('the open Session is marked and the running one is lit',
-		directory.tiles.find(tile => tile.id === 's1')?.current === 'page'
-			&& directory.tiles.find(tile => tile.id === 's2')?.running === true
-			&& directory.tiles.filter(tile => tile.current !== null).length === 1,
-		directory.tiles.map(tile => `${tile.id}:${tile.current ?? '-'}${tile.running ? ':running' : ''}`).join(' '))
-	check('a Session with no title still draws a character rather than an empty box',
-		directory.tiles.find(tile => tile.id === 's4')?.mark === '·',
-		JSON.stringify(directory.tiles.find(tile => tile.id === 's4')?.mark))
+	check('it draws one folder per Workspace that holds a Session, running ones first',
+		directory.folders.map(folder => folder.key).join(',') === 'w1,w2,w3',
+		directory.folders.map(folder => folder.key).join(','))
+	await tab.evaluate(() => { window.__setRunning('s2', false); window.__setRunning('s3', true) })
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	const lifted = await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-folder')].map(folder => folder.getAttribute('data-purifier-folder')).join(','))
+	check('a folder that starts running is lifted above the resting ones',
+		lifted === 'w2,w1,w3', lifted)
+	await tab.evaluate(() => { window.__setRunning('s2', true); window.__setRunning('s3', false) })
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	const lowered = await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-folder')].map(folder => folder.getAttribute('data-purifier-folder')).join(','))
+	check('and returns to the registry\'s order when the work ends',
+		lowered === 'w1,w2,w3', lowered)
+	check('a folder carries its Workspace\'s name, and no label or native tooltip of its own',
+		directory.folders.map(folder => folder.label).join('|') === 'dsh-purifier|other|spare'
+			&& directory.folders.every(folder => folder.text === '' && folder.title === null),
+		`${directory.folders.map(folder => folder.label).join('|')} / ${JSON.stringify(directory.folders.map(folder => folder.text))} / ${JSON.stringify(directory.folders.map(folder => folder.title))}`)
+	check('every folder is the rail\'s box with one glyph in it',
+		directory.folders.every(folder => folder.box === '32x32' && folder.glyph === 17),
+		directory.folders.map(folder => `${folder.key}:${folder.box}:${folder.glyph}`).join(' '))
+	check('the open Workspace is marked and the one with running work is lit',
+		directory.folders.find(folder => folder.key === 'w1')?.current === true
+			&& directory.folders.find(folder => folder.key === 'w1')?.running === true
+			&& directory.folders.find(folder => folder.key === 'w2')?.running === false
+			&& directory.folders.find(folder => folder.key === 'w3')?.running === false,
+		directory.folders.map(folder => `${folder.key}:${folder.current ? 'current' : '-'}${folder.running ? ':running' : ''}`).join(' '))
+	check('a folder says it controls a popup, and that the popup is closed',
+		directory.folders.every(folder => folder.haspopup === 'true' && folder.expanded === 'false'
+			&& folder.controls === 'dsh-purifier-rail-flyout' && folder.open === false),
+		JSON.stringify(directory.folders[0]))
+	// The folder containing the open Session wears the shell's accent, exactly as
+	// the expanded list's folder does while it contains the open Session.
+	const currentInk = await tab.evaluate(() => {
+		const folder = [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(node => node.hasAttribute('data-purifier-current'))
+		return folder === undefined ? null : getComputedStyle(folder).color
+	})
+	check('the folder the reader is in wears the shell\'s accent',
+		currentInk === 'rgb(65, 118, 230)', String(currentInk))
 
-	// The card's foot asks the host for a line about the Session it stands over
-	// — `/purifier/brief` — and this page is a file:// document with no host
-	// behind it: left alone, that fetch is a console error, and this tab's
-	// quiet is read at the end of the run. So the route is stubbed the way the
-	// composer's own are, answered the way a host without a model answers —
-	// with no line — and recorded, because the ask itself is what the drive
-	// can witness without one.
+	// The one animation in the column: a folder with work running in it breathes,
+	// and it does so on its own clock rather than on the decorative glow's. The
+	// switch is turned off under it and the breath is read again — state, not
+	// decoration, is the claim.
+	const folderBreath = await tab.evaluate(() => {
+		const folder = [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(node => node.hasAttribute('data-purifier-running'))
+		if (folder === undefined) return null
+		const after = getComputedStyle(folder, '::after')
+		const glyph = getComputedStyle(folder.querySelector('svg'))
+		return {
+			fill: { name: after.animationName, duration: after.animationDuration, cycles: after.animationIterationCount, opacity: after.opacity, image: after.backgroundImage },
+			glyph: { name: glyph.animationName, duration: glyph.animationDuration, cycles: glyph.animationIterationCount, opacity: glyph.opacity },
+		}
+	})
+	check('a running folder breathes, and its glyph breathes with it',
+		folderBreath !== null
+			&& folderBreath.fill.name === 'dsh-purifier-rail-folder-breathe' && folderBreath.fill.duration === '2.4s'
+			&& folderBreath.fill.cycles === 'infinite'
+			&& folderBreath.glyph.name === 'dsh-purifier-rail-folder-ink' && folderBreath.glyph.duration === '2.4s',
+		JSON.stringify(folderBreath))
+	check('and the light is the shell\'s own ink rather than the accent',
+		folderBreath !== null && String(folderBreath.fill.image).includes('linear-gradient')
+			&& String(folderBreath.fill.image).includes('rgb(15, 17, 21)'),
+		String(folderBreath?.fill.image).slice(0, 100))
+	await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+	await new Promise((resolve) => setTimeout(resolve, 140))
+	const folderStilled = await tab.evaluate(() => {
+		const folder = [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(node => node.hasAttribute('data-purifier-running'))
+		const after = getComputedStyle(folder, '::after')
+		const glyph = getComputedStyle(folder.querySelector('svg'))
+		return { fill: after.animationName, opacity: after.opacity, glyph: glyph.animationName }
+	})
+	await tab.emulateMediaFeatures([])
+	check('and a viewer who asked for less motion keeps the folder lit at the breath\'s midpoint',
+		folderStilled.fill === 'none' && folderStilled.glyph === 'none' && folderStilled.opacity === '0.21',
+		JSON.stringify(folderStilled))
+	await tab.evaluate(() => window.__project({ glowEnabled: 0 }))
+	await new Promise((resolve) => setTimeout(resolve, 160))
+	const folderStateUnder = await tab.evaluate(() => {
+		const folder = [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(node => node.hasAttribute('data-purifier-running'))
+		const after = getComputedStyle(folder, '::after')
+		return { name: after.animationName, cycles: after.animationIterationCount }
+	})
+	await tab.evaluate(() => window.__project({ glowEnabled: 1 }))
+	check('the decorative glow switch cannot stop the state: the folder keeps breathing',
+		folderStateUnder.name === 'dsh-purifier-rail-folder-breathe' && folderStateUnder.cycles === 'infinite',
+		JSON.stringify(folderStateUnder))
+
+	// The panel: one hover to the right, dressed from the expanded list's own
+	// numbers. It is read after a real move of the pointer, because that is the
+	// only way the engine's own delay and the gap into the panel are exercised.
+	const folderAt = (key) => tab.evaluate((id) => {
+		const folder = [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(node => node.getAttribute('data-purifier-folder') === id)
+		if (folder === undefined) return null
+		const at = folder.getBoundingClientRect()
+		return { x: at.left + at.width / 2, y: at.top + at.height / 2, top: at.top, bottom: at.bottom, right: at.right }
+	}, key)
+	const hoverFolder = async (key, wait = 320) => {
+		const at = await folderAt(key)
+		if (at === null) return null
+		// Leave the column first. A pointer that is already on the folder fires no
+		// second `pointerenter`, and a test that moved between two folders by hand
+		// would otherwise be reading the panel the last move opened.
+		await tab.mouse.move(700, 760)
+		await new Promise((resolve) => setTimeout(resolve, 60))
+		await tab.mouse.move(at.x, at.y)
+		await new Promise((resolve) => setTimeout(resolve, wait))
+		return at
+	}
+	const readPanel = () => tab.evaluate(() => {
+		const panel = document.querySelector('.dsh-purifier-rail-flyout')
+		if (panel === null || panel.style.display === 'none') return null
+		const rows = [...panel.querySelectorAll('.dsh-purifier-rail-row')]
+		const box = panel.getBoundingClientRect()
+		const column = document.querySelector("[class*='_sidebarCol']").getBoundingClientRect()
+		const style = getComputedStyle(panel)
+		return {
+			display: panel.style.display,
+			role: panel.getAttribute('role'),
+			label: panel.getAttribute('aria-label'),
+			htmlHidden: panel.hasAttribute('aria-hidden'),
+			box: { top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width), height: Math.round(box.height) },
+			columnRight: Math.round(column.right),
+			surface: { background: style.backgroundColor, radius: style.borderRadius, shadow: style.boxShadow === 'none' ? 'none' : 'shadow', animation: style.animationName, duration: style.animationDuration, transition: style.transitionProperty, transitionDuration: style.transitionDuration },
+			title: panel.querySelector('.dsh-purifier-rail-flyout-title')?.textContent ?? null,
+			openGlyph: panel.querySelector('.dsh-purifier-rail-flyout-icon svg') === null ? null : 'svg',
+			current: panel.hasAttribute('data-purifier-current'),
+			rows: rows.map((row) => {
+				const at = row.getBoundingClientRect()
+				const rowStyle = getComputedStyle(row)
+				const titleStyle = getComputedStyle(row.querySelector('.dsh-purifier-rail-row-title'))
+				const timeStyle = getComputedStyle(row.querySelector('.dsh-purifier-rail-row-time'))
+				return {
+					id: row.getAttribute('data-purifier-session'),
+					title: row.querySelector('.dsh-purifier-rail-row-title')?.textContent ?? null,
+					nativeTitle: row.getAttribute('title'),
+					last: row.querySelector('.dsh-purifier-rail-row-last')?.textContent ?? null,
+					lastState: row.getAttribute('data-purifier-last-state'),
+					time: row.querySelector('.dsh-purifier-rail-row-time')?.textContent ?? null,
+					current: row.getAttribute('aria-current'),
+					running: row.hasAttribute('data-purifier-running'),
+					spinner: row.querySelector('.dsh-purifier-rail-spinner') !== null,
+					box: `${Math.round(at.width)}x${Math.round(at.height)}`,
+					style: {
+						height: rowStyle.height, padding: rowStyle.padding, radius: rowStyle.borderRadius,
+						font: rowStyle.fontSize, titleFont: titleStyle.fontSize, titleLine: titleStyle.lineHeight,
+						timeFont: timeStyle.fontSize, timeLine: timeStyle.lineHeight,
+					},
+				}
+			}),
+		}
+	})
+	// The last-line route is stubbed here, before the first panel opens: the
+	// shipped client asks for the visible rows in one batch, and this page is a
+	// file document with no host behind `/purifier/last`. The answers are scripted
+	// per Session so a row's second line is read back from the DOM.
+	await tab.evaluate(() => {
+		window.__lastTexts = {
+			s1: { state: 'ok', text: 'Parsed the parser.' },
+			s2: { state: 'ok', text: 'The turn is still out.' },
+			s3: { state: 'ok', text: 'Renamed while open.' },
+			s4: { state: 'empty', text: '' },
+		}
+		window.__lastCalls = []
+		window.__lastRoute = (url, init) => {
+			const body = JSON.parse(String(init?.body ?? '{}'))
+			window.__lastCalls.push(body)
+			const items = (body.items ?? []).map((item) => {
+				const answer = window.__lastTexts[item.id] ?? { state: 'empty', text: '' }
+				return { id: item.id, state: answer.state, text: answer.text, updatedAt: item.updatedAt }
+			})
+			return Promise.resolve({ ok: true, json: () => Promise.resolve({ items }) })
+		}
+		const previous = window.fetch
+		window.__lastRestFetch = previous
+		window.fetch = (url, init) => String(url) === '/purifier/last'
+			? window.__lastRoute(url, init)
+			: previous(url, init)
+	})
+	const firstFolder = await hoverFolder('w1')
+	const flyout = await readPanel()
+	check('a rested pointer opens the folder\'s panel beside the column',
+		flyout !== null && flyout.display === 'flex' && flyout.box.left === flyout.columnRight + 8,
+		JSON.stringify(flyout?.box))
+	check('the panel stands on the shell\'s menu surface, with its radius and its shadow',
+		flyout !== null && flyout.surface.background === 'rgb(35, 35, 36)' && flyout.surface.radius === '16px'
+			&& flyout.surface.shadow !== 'none',
+		JSON.stringify(flyout?.surface))
+	check('it opens from the folder\'s own edge, on one side of it or the other',
+		flyout !== null && firstFolder !== null
+			&& (Math.abs(flyout.box.top - firstFolder.top) <= 1 || Math.abs(flyout.box.bottom - firstFolder.bottom) <= 1),
+		`panel ${JSON.stringify(flyout?.box)} folder ${JSON.stringify(firstFolder)}`)
+	check('and it opens with the shell\'s own wide-content fade',
+		flyout !== null && String(flyout.surface.animation).includes('dsh-purifier-rail-flyout-in') && flyout.surface.duration === '0.14s',
+		JSON.stringify(flyout?.surface))
+	check('once placed, the panel eases its own box when the folder it follows moves',
+		flyout !== null && String(flyout.surface.transition).includes('top')
+			&& String(flyout.surface.transitionDuration).includes('0.12s'),
+		JSON.stringify({ transition: flyout?.surface.transition, duration: flyout?.surface.transitionDuration }))
+	check('the panel names the folder it belongs to, under the open glyph',
+		flyout !== null && flyout.title === 'dsh-purifier' && flyout.openGlyph === 'svg' && flyout.role === 'group'
+			&& flyout.current === true,
+		`${String(flyout?.title)} / ${String(flyout?.openGlyph)} / ${String(flyout?.role)} / ${String(flyout?.current)}`)
+	check('it draws the folder\'s Sessions, in the store\'s order',
+		flyout !== null && flyout.rows.map(row => row.id).join(',') === 's1,s2',
+		flyout?.rows.map(row => row.id).join(','))
+	check('a row is two lines: the expanded title and time, then the last answer',
+		flyout !== null && flyout.rows.every(row => row.box === '276x48' && row.style.height === '48px'
+			&& row.style.padding === '4px 8px' && row.style.radius === '8px'
+			&& row.style.font === '14px' && row.style.titleFont === '14px' && row.style.titleLine === '20px'
+			&& row.style.timeFont === '10px' && row.style.timeLine === '16px'),
+		JSON.stringify(flyout?.rows[0]?.style))
+	check('a row has no native tooltip: its title is in the row and, in full, on the card',
+		flyout !== null && flyout.rows.every(row => row.nativeTitle === null),
+		JSON.stringify(flyout?.rows.map(row => row.nativeTitle)))
+	check('the row the reader is in is filled, and the running row carries the shell\'s spinner',
+		flyout !== null && flyout.rows[0]?.current === 'page' && flyout.rows[0]?.spinner === false
+			&& flyout.rows[1]?.current === null && flyout.rows[1]?.running === true && flyout.rows[1]?.spinner === true,
+		JSON.stringify(flyout?.rows.map(row => ({ id: row.id, current: row.current, running: row.running, spinner: row.spinner }))))
+	check('the time is the shell\'s own compact bucket, in the reader\'s language',
+		flyout !== null && flyout.rows[0]?.time === '1分钟' && flyout.rows[1]?.time === '4小时',
+		JSON.stringify(flyout?.rows.map(row => row.time)))
+	const firstLastBatch = await tab.evaluate(() => window.__lastCalls?.[0] ?? null)
+	check('the panel asks for the visible rows\' last lines in one batch',
+		firstLastBatch !== null && firstLastBatch.items.map(item => item.id).join(',') === 's1,s2',
+		JSON.stringify(firstLastBatch))
+	check('and each row draws the last assistant line the batch answered',
+		flyout !== null && flyout.rows[0]?.last === 'Parsed the parser.' && flyout.rows[0]?.lastState === 'ok'
+			&& flyout.rows[1]?.last === 'The turn is still out.' && flyout.rows[1]?.lastState === 'ok',
+		JSON.stringify(flyout?.rows.map(row => ({ id: row.id, last: row.last, state: row.lastState }))))
+	check('a folder that is open says so, to the sheet and to a reader',
+		await tab.evaluate(() => {
+			const folder = [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(node => node.getAttribute('data-purifier-folder') === 'w1')
+			return folder.hasAttribute('data-purifier-open') && folder.getAttribute('aria-expanded') === 'true'
+		}))
+	check('the open folder\'s glyph is the shell\'s open folder, not the closed one',
+		await tab.evaluate(() => {
+			const folder = [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(node => node.getAttribute('data-purifier-folder') === 'w1')
+			return folder.innerHTML.includes('opacity="0.16"')
+		}))
+
+	// The gap between the column and the panel is the pointer's to cross. This is
+	// a real pointer walk, because the delay and the grace are about where the
+	// pointer is between frames and nothing else can answer them.
+	const panelCentre = await tab.evaluate(() => {
+		const panel = document.querySelector('.dsh-purifier-rail-flyout')
+		const at = panel.getBoundingClientRect()
+		return { x: at.left + 60, y: at.top + 70 }
+	})
+	for (let step = 1; step <= 8; step += 1) {
+		await tab.mouse.move(firstFolder.x + (panelCentre.x - firstFolder.x) * step / 8, firstFolder.y + (panelCentre.y - firstFolder.y) * step / 8)
+		await new Promise((resolve) => setTimeout(resolve, 24))
+	}
+	await new Promise((resolve) => setTimeout(resolve, 300))
+	check('the pointer crosses the gap into the panel and the panel stays',
+		(await readPanel())?.title === 'dsh-purifier')
+	await tab.mouse.move(700, 500)
+	await new Promise((resolve) => setTimeout(resolve, 320))
+	check('and leaving the panel gives it back to the rail',
+		(await readPanel()) === null)
+	const callsBeforeReopen = await tab.evaluate(() => window.__lastCalls?.length ?? 0)
+	await hoverFolder('w1')
+	await new Promise((resolve) => setTimeout(resolve, 120))
+	check('reopening the same rows reuses their last lines rather than reading again',
+		(await tab.evaluate(() => window.__lastCalls?.length ?? 0)) === callsBeforeReopen,
+		`${callsBeforeReopen} -> ${await tab.evaluate(() => window.__lastCalls?.length ?? 0)}`)
+	await tab.mouse.move(700, 500)
+	await new Promise((resolve) => setTimeout(resolve, 260))
+
+	// A click pins what the hover opened, because a pointer that wants to read a
+	// row has to be able to leave the folder to do it. A press outside puts it away.
+	await tab.mouse.click(firstFolder.x, firstFolder.y)
+	await new Promise((resolve) => setTimeout(resolve, 240))
+	check('a click opens the panel and pins it',
+		(await readPanel()) !== null && await tab.evaluate(() => document.activeElement?.getAttribute('data-purifier-session') === 's1'))
+	await tab.mouse.move(700, 500)
+	await new Promise((resolve) => setTimeout(resolve, 360))
+	check('a pinned panel waits while the pointer is away',
+		(await readPanel()) !== null)
+	await tab.mouse.click(700, 500)
+	await new Promise((resolve) => setTimeout(resolve, 160))
+	check('and a press outside puts it away',
+		(await readPanel()) === null)
+
+	// The keyboard's own way into the panel: Escape closes it and hands focus back
+	// to the folder, and the folder's own name is the next thing a reader hears.
+	await tab.mouse.click(firstFolder.x, firstFolder.y)
+	await new Promise((resolve) => setTimeout(resolve, 220))
+	await tab.keyboard.press('Escape')
+	await new Promise((resolve) => setTimeout(resolve, 120))
+	const escaped = await tab.evaluate(() => ({
+		panel: document.querySelector('.dsh-purifier-rail-flyout')?.style.display,
+		focus: document.activeElement?.getAttribute('data-purifier-folder') ?? null,
+		names: [...document.querySelectorAll('.dsh-purifier-rail-folder')].map(folder => folder.getAttribute('data-purifier-folder')),
+	}))
+	check('Escape closes the panel and hands the keyboard back to its folder',
+		escaped.panel === 'none' && escaped.focus === 'w1', JSON.stringify(escaped))
+
+	// The other folder: the panel follows the pointer rather than only opening once.
+	await hoverFolder('w2')
+	const other = await readPanel()
+	check('hovering another folder turns the panel to that folder',
+		other !== null && other.title === 'other' && other.rows.map(row => row.id).join(',') === 's3'
+			&& other.current === false,
+		`${String(other?.title)} / ${other?.rows.map(row => row.id).join(',')}`)
+	check('the open glyph moves with it, and the old folder closes',
+		await tab.evaluate(() => {
+			const folders = [...document.querySelectorAll('.dsh-purifier-rail-folder')]
+			const open = folders.filter(folder => folder.hasAttribute('data-purifier-open')).map(folder => folder.getAttribute('data-purifier-folder'))
+			return open.join(',') === 'w2'
+				&& folders.find(folder => folder.getAttribute('data-purifier-folder') === 'w1')?.getAttribute('aria-expanded') === 'false'
+		}))
+
+	// A row opens its Session through the Client's own navigation, and the panel
+	// goes with it: the reader asked for the Session, not for the panel it was in.
+	await tab.evaluate(() => { window.__opened = null })
+	await hoverFolder('w2')
+	await tab.evaluate(() => {
+		document.querySelectorAll('.dsh-purifier-rail-flyout .dsh-purifier-rail-row')[0]?.click()
+	})
+	await new Promise((resolve) => setTimeout(resolve, 120))
+	check('a row opens the Session it stands for, and the panel goes with it',
+		await tab.evaluate(() => window.__opened) === 's3' && (await readPanel()) === null,
+		String(await tab.evaluate(() => window.__opened)))
+
+	// The rail's visibility rule, through the panel: a blank Session is a row only
+	// while it is the reader's, a subagent's own Session is its parent's, and an
+	// archived one is a row the reader put away. The folder with no other row
+	// leaves with them.
+	await tab.evaluate(() => window.__select('blank'))
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	await hoverFolder('w3')
+	const spare = await readPanel()
+	check('a blank Session is a row while it is the open one, named the shell\'s New Session',
+		spare !== null && spare.rows[0]?.id === 'blank' && spare.rows[0]?.title === '新会话' && spare.rows[0]?.time === '',
+		JSON.stringify(spare?.rows[0]))
+	check('and the subagent and the archived Session are not rows of it',
+		spare !== null && spare.rows.map(row => row.id).join(',') === 'blank,s4',
+		spare?.rows.map(row => row.id).join(','))
+	check('the empty Workspace has no folder at all',
+		await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-folder')].every(folder => folder.getAttribute('data-purifier-folder') !== 'w4')))
+	await tab.evaluate(() => window.__select('s1'))
+	await new Promise((resolve) => setTimeout(resolve, 160))
+
+	// Archiving the only Session in a folder takes the folder with it, and
+	// unarchiving brings both back: the folder list is the visible list, not a
+	// registry dump.
+	await tab.evaluate(() => window.__setArchived(['archived', 's3']))
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	const archivedFolder = await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-folder')].map(folder => folder.getAttribute('data-purifier-folder')).join(','))
+	check('a folder whose last Session is archived leaves the column',
+		archivedFolder === 'w1,w3', archivedFolder)
+	await tab.evaluate(() => window.__setArchived(['archived']))
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	check('and comes back when the Session is restored',
+		await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-folder')].map(folder => folder.getAttribute('data-purifier-folder')).join(',')) === 'w1,w2,w3')
+
+	// A title landing late is written on the row and on the folder's own name, and
+	// neither reopens the panel.
+	await hoverFolder('w2')
+	await tab.evaluate(() => { window.__rename('s3', 'Renamed while open'); window.__touchSessions() })
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	check('a title landing late is written on the row it belongs to',
+		(await readPanel())?.rows[0]?.title === 'Renamed while open',
+		String((await readPanel())?.rows[0]?.title))
+	await tab.evaluate(() => window.__renameWorkspace('w2', 'renamed workspace'))
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	check('a Workspace renamed under the panel is written in the header and on the folder',
+		(await readPanel())?.title === 'renamed workspace'
+			&& await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-folder')].find(folder => folder.getAttribute('data-purifier-folder') === 'w2')?.getAttribute('aria-label')) === 'renamed workspace',
+		String((await readPanel())?.title))
+	await tab.evaluate(() => { window.__renameWorkspace('w2', 'other'); window.__rename('s3', '会话标题很长很长很长很长很长'); window.__touchSessions() })
+
+	// A folder of more Sessions than the panel can show scrolls inside it, and the
+	// panel stays the height of the window rather than growing past it.
+	await tab.evaluate(() => window.__addSessions('w1', 22))
+	await new Promise((resolve) => setTimeout(resolve, 220))
+	await hoverFolder('w1', 360)
+	const tall = await tab.evaluate(() => {
+		const panel = document.querySelector('.dsh-purifier-rail-flyout')
+		const rows = panel.querySelector('.dsh-purifier-rail-rows')
+		const box = panel.getBoundingClientRect()
+		return {
+			rows: panel.querySelectorAll('.dsh-purifier-rail-row').length,
+			scrollHeight: rows.scrollHeight,
+			clientHeight: rows.clientHeight,
+			top: Math.round(box.top),
+			bottom: Math.round(box.bottom),
+			height: Math.round(box.height),
+			viewport: window.innerHeight,
+		}
+	})
+	check('a folder of more rows than it can show keeps its rows inside the panel',
+		tall.rows === 24 && tall.scrollHeight > tall.clientHeight && tall.height <= 480
+			&& tall.top >= 0 && tall.bottom <= tall.viewport,
+		JSON.stringify(tall))
+	await tab.mouse.move(700, 500)
+	await new Promise((resolve) => setTimeout(resolve, 240))
+	await tab.evaluate((ids) => {
+		// The extra rows live only in this list: taking their ids back out is the
+		// same edit an archive would make to the store the rail reads.
+		window.__setSessions(['s1', 's2', 's3', 's4', 'subagent', 'blank', 'archived'])
+	})
+
+	// The card: a row already says the title, the state and the time, so the card
+	// is where the whole title, the folder and the model-written line can breathe.
+	// The brief route is stubbed the way a host without a model answers, and the
+	// ask is recorded because the ask itself is what this drive can witness.
 	await tab.evaluate(() => {
 		window.__railAsks = []
 		window.fetch = (url, init) => {
+			if (String(url) === '/purifier/last') return window.__lastRoute(url, init)
 			window.__railAsks.push({ url, body: String(init?.body ?? '') })
 			return Promise.resolve({ ok: true, json: () => Promise.resolve({ brief: '', reason: 'empty' }) })
 		}
 	})
-
-	// The card: the whole of what a one-character tile cannot say. The pointer has
-	// to rest on a tile for it — the rail's own delay — so the event is real.
-	const cardOver = async (index) => {
-		await tab.evaluate((at) => {
-			document.querySelectorAll('.dsh-purifier-rail-tile')[at].dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
-		}, index)
-		await new Promise((resolve) => setTimeout(resolve, 320))
-		return tab.evaluate(() => {
-			const card = document.querySelector('.dsh-purifier-rail-card')
-			if (card === null || card.style.display === 'none') return null
-			const read = (line) => {
-				const node = card.querySelector(`.dsh-purifier-rail-card-${line}`)
-				return node === null ? null : { text: node.textContent, hidden: node.hidden }
-			}
-			return {
-				role: card.getAttribute('role'),
-				state: card.getAttribute('data-purifier-state'),
-				title: read('title'),
-				meta: read('meta'),
-				where: read('where'),
-			}
-		})
-	}
-	const runningCard = await cardOver(1)
+	await hoverFolder('w1')
+	const rowAt = await tab.evaluate(() => {
+		const row = document.querySelectorAll('.dsh-purifier-rail-flyout .dsh-purifier-rail-row')[0]
+		const at = row.getBoundingClientRect()
+		return { x: at.left + at.width / 2, y: at.top + at.height / 2, top: Math.round(at.top) }
+	})
+	await tab.mouse.move(rowAt.x, rowAt.y)
+	await new Promise((resolve) => setTimeout(resolve, 850))
+	const card = await tab.evaluate(() => {
+		const node = document.querySelector('.dsh-purifier-rail-card')
+		if (node === null || node.style.display === 'none') return null
+		const panel = document.querySelector('.dsh-purifier-rail-flyout').getBoundingClientRect()
+		const box = node.getBoundingClientRect()
+		const read = (line) => {
+			const part = node.querySelector(`.dsh-purifier-rail-card-${line}`)
+			return part === null ? null : { text: part.textContent, hidden: part.hidden }
+		}
+		return {
+			box: { left: Math.round(box.left), top: Math.round(box.top) },
+			panelRight: Math.round(panel.right),
+			state: node.getAttribute('data-purifier-state'),
+			title: read('title'),
+			meta: read('meta'),
+			where: read('where'),
+		}
+	})
 	const railAsks = await tab.evaluate(() => window.__railAsks ?? [])
+	check('a row that is not running raises a card with its whole title, its time and its folder',
+		card !== null && card.state === 'idle' && card.title.text === 'Fix the parser'
+			&& card.meta.text.includes('分钟') && card.where.text === 'dsh-purifier',
+		JSON.stringify(card))
 	check('the card asks the host for a line about the Session it stands over',
 		railAsks.length >= 1 && railAsks[0].url === '/purifier/brief'
-			&& JSON.parse(railAsks[0].body).session === 's2'
+			&& JSON.parse(railAsks[0].body).session === 's1'
 			&& JSON.parse(railAsks[0].body).language === 'zh',
 		`${railAsks.length} ask(s); first: ${JSON.stringify(railAsks[0] ?? null)}`)
-	// The other language, on a page whose shell reads Chinese. The card's own two words
-	// and the "how long ago" it adds are the only strings this bundle writes for the
-	// rail, and the language is read from the shell's service at the moment the card is
-	// drawn — so moving the stub's snapshot is enough to draw the other pair.
-	const railCardIn = async (language) => {
-		await tab.evaluate((active) => {
-			window.__localeWas = window.__localeWas ?? window.__locale.getSnapshot
-			window.__locale.getSnapshot = () => ({ active })
-		}, language)
+	check('the card stands beside the panel rather than over it',
+		card !== null && card.box.left === card.panelRight + 8, JSON.stringify(card?.box))
+	await tab.mouse.move(700, 500)
+	await new Promise((resolve) => setTimeout(resolve, 200))
+	check('and it goes when the pointer does',
 		await tab.evaluate(() => {
-			const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[1]
-			tile.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))
-			tile.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
-		})
-		await new Promise((resolve) => setTimeout(resolve, 320))
-		return tab.evaluate(() => {
-			const card = document.querySelector('.dsh-purifier-rail-card')
-			const read = (line) => card?.querySelector(`.dsh-purifier-rail-card-${line}`)?.textContent ?? null
-			return { meta: read('meta'), where: read('where'), title: read('title') }
-		})
-	}
-	const englishCard = await railCardIn('en')
-	const chineseCard = await railCardIn('zh')
+			const node = document.querySelector('.dsh-purifier-rail-card')
+			return node === null || node.style.display === 'none'
+		}))
+	// The running row's card says running, in the language the shell is reading;
+	// the panel and the card read the locale at the moment they are drawn rather
+	// than holding a subscription of their own.
+	await tab.evaluate(() => {
+		window.__localeWas = window.__locale.getSnapshot
+		window.__locale.getSnapshot = () => ({ active: 'en' })
+		window.__touchSessions()
+	})
+	await new Promise((resolve) => setTimeout(resolve, 160))
+	await hoverFolder('w1')
+	const runningRowAt = await tab.evaluate(() => {
+		const row = document.querySelectorAll('.dsh-purifier-rail-flyout .dsh-purifier-rail-row')[1]
+		const at = row.getBoundingClientRect()
+		return { x: at.left + at.width / 2, y: at.top + at.height / 2 }
+	})
+	await tab.mouse.move(runningRowAt.x, runningRowAt.y)
+	await new Promise((resolve) => setTimeout(resolve, 850))
+	const runningCard = await tab.evaluate(() => {
+		const node = document.querySelector('.dsh-purifier-rail-card')
+		if (node === null || node.style.display === 'none') return null
+		return {
+			state: node.getAttribute('data-purifier-state'),
+			meta: node.querySelector('.dsh-purifier-rail-card-meta')?.textContent ?? null,
+		}
+	})
+	check('a running row\'s card says so, and the panel\'s times follow the same locale',
+		runningCard !== null && runningCard.state === 'running' && String(runningCard.meta).startsWith('Running')
+			&& (await readPanel())?.rows[1]?.time === '4h',
+		JSON.stringify({ runningCard, time: (await readPanel())?.rows[1]?.time }))
 	await tab.evaluate(() => {
 		if (window.__localeWas !== undefined) window.__locale.getSnapshot = window.__localeWas
-		const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[1]
-		tile.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))
+		window.__touchSessions()
 	})
-	await new Promise((resolve) => setTimeout(resolve, 120))
-	check('and the card\'s own words follow the shell\'s language, both ways',
-		String(englishCard.meta).startsWith('Running') && String(chineseCard.meta).startsWith('运行中')
-			&& englishCard.meta !== chineseCard.meta && String(englishCard.meta).includes('ago')
-			&& String(chineseCard.meta).includes('前'),
-		`en ${JSON.stringify(englishCard.meta)} / zh ${JSON.stringify(chineseCard.meta)}`)
-	// The one animation the rail itself draws: a running Session's tile breathes, and the
-	// sheet asks for it only where the viewer has no preference — so a viewer who asked
-	// for less motion gets a tile with no animation at all rather than a slower one. Both
-	// readings are of the same element, so the media query is what differs between them.
-	const breatheUnder = async (preference) => {
-		await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: preference }])
-		await new Promise((resolve) => setTimeout(resolve, 120))
-		return tab.evaluate(() => {
-			const tile = document.querySelector('.dsh-purifier-rail-tile[data-purifier-running]')
-			if (tile === null) return null
-			const after = getComputedStyle(tile, '::after')
-			return { name: after.animationName ?? null, duration: after.animationDuration ?? null, running: tile.hasAttribute('data-purifier-running') }
-		})
-	}
-	const breathing = await breatheUnder('no-preference')
-	const stilled = await breatheUnder('reduce')
-	await tab.emulateMediaFeatures([])
-	check('a running tile breathes when the viewer has no preference against motion',
-		breathing !== null && breathing.running === true && String(breathing.name) === 'dsh-purifier-rail-breathe'
-			&& breathing.duration !== '0s',
-		JSON.stringify(breathing))
-	check('and it holds still when they do, with no animation rather than a slower one',
-		stilled !== null && String(stilled.name) === 'none' && String(stilled.duration) === '0s',
-		JSON.stringify(stilled))
-	// Where that breath's numbers come from: one knob is its seconds, and the other is
-	// whether it runs at all — the glow is switched off by counting no cycles rather than
-	// by taking the rule away, so the tile keeps its rule and stops breathing.
-	const breathOf = async (knobs) => {
-		await tab.evaluate((values) => window.__project(values), knobs)
-		await new Promise((resolve) => setTimeout(resolve, 160))
-		return tab.evaluate(() => {
-			const tile = document.querySelector('.dsh-purifier-rail-tile[data-purifier-running]')
-			if (tile === null) return null
-			const after = getComputedStyle(tile, '::after')
-			return {
-				name: after.animationName ?? null,
-				duration: after.animationDuration ?? null,
-				cycles: after.animationIterationCount ?? null,
-			}
-		})
-	}
-	const shortest = await breathOf({ glowBreath: 0.4, glowEnabled: 1 })
-	const longest = await breathOf({ glowBreath: 12, glowEnabled: 1 })
-	check('the breath lasts the seconds the knob gives it, at either end of its range',
-		shortest?.duration === '0.4s' && longest?.duration === '12s'
-			&& shortest?.name === 'dsh-purifier-rail-breathe' && longest?.cycles === 'infinite',
-		`${JSON.stringify(shortest)} / ${JSON.stringify(longest)}`)
-	const off = await breathOf({ glowBreath: 4.6, glowEnabled: 0 })
-	const on = await breathOf({ glowEnabled: 1 })
-	check('and turning the glow off counts no cycles rather than taking the rule away',
-		off?.name === 'dsh-purifier-rail-breathe' && off?.cycles === '0'
-			&& on?.cycles === 'infinite' && on?.duration === '4.6s',
-		`${JSON.stringify(off)} / ${JSON.stringify(on)}`)
-	// The tile's light is the shell's ink rather than the accent, which is the trade the
-	// sheet states outright: "a row this wide has room for a colour, a column of
-	// characters does not". Read by moving the accent under the tile and finding that
-	// nothing about the light moved — where the row's halo beside it does move.
-	const tileInk = await tab.evaluate(() => {
-		const tile = document.querySelector('.dsh-purifier-rail-tile[data-purifier-running]')
-		if (tile === null) return null
-		const root = document.documentElement
-		const ink = getComputedStyle(root).getPropertyValue('--dsw-alias-label-primary').trim()
-		const read = () => {
-			const style = getComputedStyle(tile, '::after')
-			return { image: style.backgroundImage, zIndex: style.zIndex, inset: [style.top, style.right, style.bottom, style.left].join(' '), radius: style.borderRadius }
-		}
-		const before = read()
-		root.style.setProperty('--dsw-alias-state-business-primary', '#c81e5a')
-		const afterAccent = read()
-		root.style.setProperty('--dsw-alias-label-primary', '#123456')
-		const afterInk = read()
-		root.style.removeProperty('--dsw-alias-label-primary')
-		root.style.removeProperty('--dsw-alias-state-business-primary')
-		return { ink, before, afterAccent, afterInk }
-	})
-	check('the tile\'s light is the shell\'s ink, and the accent does not touch it',
-		tileInk !== null && tileInk.before.image === tileInk.afterAccent.image
-			&& tileInk.afterInk.image !== tileInk.before.image
-			&& String(tileInk.afterInk.image).includes('18, 52, 86'),
-		`ink ${JSON.stringify(tileInk?.ink)}: accent moved -> ${String(tileInk?.afterAccent?.image).slice(0, 40)}…`)
-	check('and it is drawn behind the tile\'s character, filling the tile it belongs to',
-		tileInk?.before.zIndex === '-1' && tileInk?.before.inset === '0px 0px 0px 0px'
-			&& tileInk?.before.radius !== '0px',
-		JSON.stringify(tileInk?.before))
-	check('and the ink fades out of the light at the weight the sheet mixes it at',
-		/color\(srgb [\d. ]+\/ 0\.64\)/.test(String(tileInk?.before.image)) || String(tileInk?.before.image).includes('0.64'),
-		String(tileInk?.before.image))
-	await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-	await new Promise((resolve) => setTimeout(resolve, 140))
-	const tileStilled = await tab.evaluate(() => {
-		const tile = document.querySelector('.dsh-purifier-rail-tile[data-purifier-running]')
-		if (tile === null) return null
-		const style = getComputedStyle(tile, '::after')
-		return { name: style.animationName, opacity: style.opacity, image: style.backgroundImage }
-	})
-	await tab.emulateMediaFeatures([])
-	// The tile's two ends are 0.22 and 0.34, so its still value is their exact midpoint —
-	// which is the relation the sheet's comment states, and which is asserted here rather
-	// than the number alone: a read that only names 0.28 would pass a sheet whose comment
-	// had stopped being true.
-	check('and a viewer who asked for less motion keeps the tile lit at the breath\'s own midpoint',
-		tileStilled !== null && String(tileStilled.name) === 'none' && tileStilled.opacity === '0.28'
-			&& Math.abs(Number(tileStilled.opacity) - (0.22 + 0.34) / 2) < 0.005
-			&& String(tileStilled.image).includes('gradient'),
-		JSON.stringify(tileStilled))
-	// And what the projector writes, which is a step before the engine: the knobs are read
-	// into the stylesheet's own text, so a value at either end of its range is in the sheet
-	// the page carries — and putting the knobs back puts the default text back with them.
-	const writtenSheet = await tab.evaluate(() => {
-		const tag = document.querySelector('style[data-plugin="dsh-purifier"]')
-		if (tag === null) return null
-		const read = () => tag.textContent ?? ''
-		const before = read()
-		window.__project({ glowBreath: 12, glowDrift: 0 })
-		const extremes = read()
-		window.__project({ glowBreath: 4.6, glowDrift: 29.8 })
-		return { before, extremes, back: read() }
-	})
-	check('and the knobs reach the sheet\'s own text, at the ends of both ranges',
-		writtenSheet !== null
-			&& writtenSheet.extremes.includes('12s ease-in-out infinite')
-			&& writtenSheet.extremes.includes('0s ease-in-out infinite alternate')
-			&& writtenSheet.extremes !== writtenSheet.before
-			&& writtenSheet.back === writtenSheet.before,
-		`extremes ${String(writtenSheet?.extremes).includes('12s')} / ${String(writtenSheet?.extremes).includes('0s')}, back ${writtenSheet?.back === writtenSheet?.before}`)
-	check('the card over a running tile is a tooltip wearing the state',
-		runningCard !== null && runningCard.role === 'tooltip' && runningCard.state === 'running',
-		JSON.stringify(runningCard))
-	check('and it names the Session, says it is running, and says which folder it is in',
-		runningCard.title.text === 'A working session' && runningCard.meta.text.startsWith('运行中 · ')
-			&& runningCard.where.text === 'other' && runningCard.meta.hidden === false,
-		JSON.stringify(runningCard))
-	const idleCard = await cardOver(2)
-	check('a tile that is not running says how long ago it moved, in the shell\'s own language',
-		idleCard.state === 'idle' && idleCard.title.text.startsWith('会话标题')
-			&& idleCard.meta.text !== '' && idleCard.meta.text.includes('运行中') === false,
-		JSON.stringify(idleCard))
-	check('and the card is drawn beside the tile rather than over it',
-		await tab.evaluate(() => {
-			const card = document.querySelector('.dsh-purifier-rail-card').getBoundingClientRect()
-			const column = document.querySelector("[class*='_sidebarCol']").getBoundingClientRect()
-			return card.left >= column.right
-		}))
+	await tab.mouse.move(700, 500)
+	await new Promise((resolve) => setTimeout(resolve, 200))
 
-	// A tile opens its Session through the shell's own navigation, the way a row
-	// of the shell's own list does.
-	await tab.evaluate(() => document.querySelectorAll('.dsh-purifier-rail-tile')[0].click())
-	check('and a tile opens its Session through the shell\'s own navigation',
-		await tab.evaluate(() => window.__opened) === 's1', String(await tab.evaluate(() => window.__opened)))
-
-	// A list longer than the box it is drawn in. The shell keeps the Session list
-	// out of a collapsed column on purpose and a reader collapses the column to
-	// reach it, so the open Session's row has to be in view — the directory is
-	// drawn under a scrollbar this sheet hides, so a row below the fold is a row
-	// with nothing to say it is there. The box is shortened rather than the list
-	// lengthened: four rows over a 100px region is the same reading as forty over
-	// a window.
-	await tab.addStyleTag({ content: "[class*='_regionArea'] { height: 100px; flex: none; }" })
-	await tab.evaluate(() => window.dispatchEvent(new Event('resize')))
-	await new Promise((resolve) => setTimeout(resolve, 120))
-	/** The box the directory is drawn in, and where the rows stand in it. */
-	const directoryRows = () => tab.evaluate(() => {
-		const list = document.querySelector('.dsh-purifier-rail-list')
-		const box = list.getBoundingClientRect()
-		const rows = [...document.querySelectorAll('.dsh-purifier-rail-tile')].map((tile) => {
-			const at = tile.getBoundingClientRect()
-			return {
-				id: tile.getAttribute('data-purifier-session'),
-				current: tile.getAttribute('aria-current') === 'page',
-				inside: at.top >= box.top - 0.5 && at.bottom <= box.bottom + 0.5,
-			}
-		})
-		return {
-			clientHeight: list.clientHeight,
-			scrollHeight: list.scrollHeight,
-			scrollTop: list.scrollTop,
-			rows,
-			current: rows.find(row => row.current)?.id ?? null,
-		}
-	})
-	const short = await directoryRows()
-	check('the rows overflow the box the directory is drawn in',
-		short.scrollHeight > short.clientHeight, `${short.scrollHeight} of ${short.clientHeight}`)
-	check('and the row the reader is in is brought into view',
-		short.current === 's1' && short.rows.find(row => row.id === 's1').inside === true,
-		JSON.stringify(short.rows))
-	await tab.evaluate(() => window.__select('s4'))
-	await new Promise((resolve) => setTimeout(resolve, 120))
-	const followed = await directoryRows()
-	check('moving to another Session moves the list with it',
-		followed.current === 's4' && followed.rows.find(row => row.id === 's4').inside === true && followed.scrollTop > 0,
-		`scrollTop ${followed.scrollTop}, ${JSON.stringify(followed.rows)}`)
-	// And what a reader has scrolled to is theirs: a redraw that does not move the
-	// open Session — a title landing late, an archive set arriving — leaves the
-	// box where it was found.
-	await tab.evaluate(() => { document.querySelector('.dsh-purifier-rail-list').scrollTop = 0 })
-	await tab.evaluate(() => window.__touchSessions())
-	await new Promise((resolve) => setTimeout(resolve, 120))
-	const stayed = await directoryRows()
-	check('and a redraw that moves nothing leaves the reader\'s own scroll alone',
-		stayed.scrollTop === 0 && stayed.current === 's4', `scrollTop ${stayed.scrollTop}`)
-
-	// The list moves under the directory. Tiles are reused by position — a row
-	// that keeps its place keeps its node — so a Session leaving in the middle
-	// hands its tile to the Session below it, and everything written on that tile
-	// has to be rewritten. The card is the one reader of it that is a real element
-	// anchored to a real box: it has to describe the Session the tile holds *now*,
-	// and it has to come down when its tile leaves the list rather than keep a
-	// title for a row that is gone.
-	await tab.evaluate(() => {
-		const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[1]
-		tile.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
-	})
-	await new Promise((resolve) => setTimeout(resolve, 320))
-	const cardTitle = () => tab.evaluate(() => {
-		const card = document.querySelector('.dsh-purifier-rail-card')
-		if (card === null || card.style.display === 'none') return null
-		return card.querySelector('.dsh-purifier-rail-card-title')?.textContent ?? null
-	})
-	const hovered = await tab.evaluate(() => document.querySelectorAll('.dsh-purifier-rail-tile')[1].getAttribute('aria-label'))
-	check('the card over a tile names the Session that tile stands for',
-		await cardTitle() === hovered, `${JSON.stringify(await cardTitle())} for ${JSON.stringify(hovered)}`)
-	await tab.evaluate(() => { window.__select('s1'); window.__setSessions(['s2', 's3', 's4', 'subagent', 'blank', 'archived']) })
-	await new Promise((resolve) => setTimeout(resolve, 320))
-	const handed = await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-tile')].map(tile => tile.getAttribute('aria-label')))
-	check('a Session leaving the middle hands its tile to the Session below it',
-		handed.length === 3 && handed[1] !== hovered && handed[1] === '会话标题很长很长很长很长很长',
-		`${JSON.stringify(handed)} (tile 1 was ${JSON.stringify(hovered)})`)
-	// And what the card says about that tile. The shift above scrolled the list — the
-	// list is shorter now, so the browser clamped its scroll — and a scroll is this
-	// card's own rule for coming down; the reader's pointer is still over the tile,
-	// so it is armed again the way a reader would arm it. The rename below is then
-	// the one list change that moves nothing, which is what makes it read the card
-	// rather than the scroll.
-	await tab.evaluate(() => {
-		const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[1]
-		tile.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
-	})
-	await new Promise((resolve) => setTimeout(resolve, 320))
-	check('and the card comes back over it, naming the Session the tile holds now',
-		await cardTitle() === handed[1], `${JSON.stringify(await cardTitle())} for ${JSON.stringify(handed[1])}`)
-	await tab.evaluate(() => { window.__rename('s3', 'Renamed while hovered'); window.__touchSessions() })
-	await new Promise((resolve) => setTimeout(resolve, 320))
-	const renamed = await tab.evaluate(() => document.querySelectorAll('.dsh-purifier-rail-tile')[1].getAttribute('aria-label'))
-	// And the card's own box, once the list has moved under the pointer. The card is
-	// anchored to the tile it describes, so a tile that scrolled has a card that
-	// scrolled with it — and a tile at the foot of the list gets a card that stays in
-	// the window rather than one hanging off it.
-	const cardBoxOver = (index) => tab.evaluate((at) => {
-		const card = document.querySelector('.dsh-purifier-rail-card')
-		const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[at]
-		if (card === null || tile === undefined || card.style.display === 'none') return null
-		const cardAt = card.getBoundingClientRect()
-		const tileAt = tile.getBoundingClientRect()
-		return {
-			card: { top: Math.round(cardAt.top), bottom: Math.round(cardAt.bottom), left: Math.round(cardAt.left) },
-			tile: { top: Math.round(tileAt.top), right: Math.round(tileAt.right) },
-			height: window.innerHeight,
-		}
-	}, index)
-	const hoverRailTile = async (index) => {
-		await tab.evaluate((at) => {
-			const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[at]
-			tile.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
-		}, index)
-		await new Promise((resolve) => setTimeout(resolve, 320))
-	}
-	// A scroll is the card's own reason to come down, and its event lands a turn
-	// after the assignment: the scroll is made, waited out, and only then is the
-	// pointer armed — otherwise the two race and the card ends up down.
-	const railScrollTo = async (where) => {
-		await tab.evaluate((to) => {
-			const list = document.querySelector('.dsh-purifier-rail-list')
-			list.scrollTop = to === 'bottom' ? list.scrollHeight : 0
-		}, where)
-		await new Promise((resolve) => setTimeout(resolve, 160))
-	}
-	await railScrollTo('top')
-	await hoverRailTile(1)
-	const beforeScroll = await cardBoxOver(1)
-	await tab.evaluate(() => { document.querySelector('.dsh-purifier-rail-list').scrollTop += 40 })
-	await new Promise((resolve) => setTimeout(resolve, 160))
-	const whileScrolled = await cardBoxOver(1)
-	await hoverRailTile(1)
-	const afterScroll = await cardBoxOver(1)
-	check('a card that comes down for a scroll comes back beside the tile where it is now',
-		whileScrolled === null && beforeScroll !== null && afterScroll !== null
-			&& beforeScroll.tile.top !== afterScroll.tile.top
-			&& Math.abs(afterScroll.card.top - afterScroll.tile.top) <= 1
-			&& afterScroll.card.left > afterScroll.tile.right,
-		`${JSON.stringify(beforeScroll)} -> hidden -> ${JSON.stringify(afterScroll)}`)
-	await railScrollTo('bottom')
-	await hoverRailTile(2)
-	const atFoot = await cardBoxOver(2)
-	check('and a card for the last tile of a scrolled list still stands inside the window',
-		atFoot !== null && atFoot.card.top >= 0 && atFoot.card.bottom <= atFoot.height
-			&& atFoot.card.left > atFoot.tile.right,
-		JSON.stringify(atFoot))
-	// The pointer is put back where this block found it: the check below reads the
-	// card over the second tile, and a section that moves the pointer has to say so
-	// by moving it back. Scrolling back is a scroll, and a scroll is the card's own
-	// reason to come down — so the scroll is allowed to land before the pointer is
-	// armed again, or the two race and the card ends up down.
-	await railScrollTo('top')
-	await hoverRailTile(1)
-	check('and the card follows what its tile says when that Session is renamed under it',
-		renamed === 'Renamed while hovered' && await cardTitle() === renamed,
-		`${JSON.stringify(await cardTitle())} for ${JSON.stringify(renamed)}`)
-	await tab.evaluate(() => window.__setSessions(['s2']))
-	await new Promise((resolve) => setTimeout(resolve, 140))
-	const left = await tab.evaluate(() => ({
-		tiles: document.querySelectorAll('.dsh-purifier-rail-tile').length,
-		list: document.querySelector('.dsh-purifier-rail-list')?.style.display ?? null,
-	}))
-	check('and a tile that leaves the list takes the card standing on it down',
-		left.tiles === 1 && await cardTitle() === null, `${left.tiles} tile(s), card ${JSON.stringify(await cardTitle())}`)
-
-	// The ends of the list: a directory with no rows is hidden rather than left
-	// standing empty, and one that grows again from nothing draws its rows back
-	// with the open Session marked — the two states a reader reaches by archiving
-	// the last Session and then opening another.
+	// The ends of the list: a directory with no folders is hidden rather than left
+	// standing empty, and one that grows again draws its folders back.
 	await tab.evaluate(() => window.__setSessions([]))
-	await new Promise((resolve) => setTimeout(resolve, 140))
-	const emptied = await tab.evaluate(() => ({
-		tiles: document.querySelectorAll('.dsh-purifier-rail-tile').length,
-		display: document.querySelector('.dsh-purifier-rail-list')?.style.display ?? null,
-	}))
-	check('a directory with no rows is hidden rather than left standing empty',
-		emptied.tiles === 0 && emptied.display === 'none', JSON.stringify(emptied))
-	await tab.evaluate(() => { window.__select('s3'); window.__setSessions(['s2', 's3']) })
-	await new Promise((resolve) => setTimeout(resolve, 140))
-	const regrown = await tab.evaluate(() => {
-		const tiles = [...document.querySelectorAll('.dsh-purifier-rail-tile')]
-		return {
-			ids: tiles.map(tile => tile.getAttribute('data-purifier-session')).join(','),
-			current: tiles.filter(tile => tile.getAttribute('aria-current') === 'page').map(tile => tile.getAttribute('data-purifier-session')).join(','),
-			display: document.querySelector('.dsh-purifier-rail-list')?.style.display ?? null,
-		}
-	})
-	check('and one that grows again from nothing draws its rows back, with the open one marked',
-		regrown.ids === 's2,s3' && regrown.current === 's3' && regrown.display === 'flex', JSON.stringify(regrown))
-
-	// The one character a tile carries, for titles that are not one unit wide. A
-	// surrogate pair read by index is half an emoji, and a combining mark read by index
-	// is a mark with no letter under it: both are the kind of thing a reader sees
-	// immediately and a check reads only if it looks.
-	const trickyTitles = await tab.evaluate(async () => {
-		const list = window.__sessions.list.getSnapshot()
-		const rows = {
-			's5': { id: 's5', displayTitle: '🚀 Launch notes', updatedAt: Date.now() },
-			's6': { id: 's6', displayTitle: 'e\u0301tude in C', updatedAt: Date.now() },
-			's7': { id: 's7', displayTitle: '👩\u200d💻 writes code', updatedAt: Date.now() },
-			's8': { id: 's8', displayTitle: '    leading spaces', updatedAt: Date.now() },
-		}
-		for (const [id, row] of Object.entries(rows)) list.byId[id] = row
-		const before = list.ids.slice()
-		window.__setSessions([...before, 's5', 's6', 's7', 's8'])
-		await new Promise((resolve) => setTimeout(resolve, 160))
-		const marks = {}
-		for (const tile of document.querySelectorAll('.dsh-purifier-rail-tile')) {
-			const id = tile.getAttribute('data-purifier-session')
-			if (id in rows) marks[id] = tile.textContent
-		}
-		window.__setSessions(before)
-		await new Promise((resolve) => setTimeout(resolve, 160))
-		return marks
-	})
-	check('a title that starts with an emoji draws the whole emoji, not half of it',
-		trickyTitles.s5 === '🚀' && [...(trickyTitles.s5 ?? '')].length === 1,
-		JSON.stringify(trickyTitles.s5))
-	check('and a title that starts with a combining mark draws the letter under it',
-		trickyTitles.s6 === 'E' && !/^\p{M}/u.test(trickyTitles.s6 ?? ''), JSON.stringify(trickyTitles.s6))
-	check('and a title that starts with a joined emoji draws a character, not a lone surrogate',
-		[...(trickyTitles.s7 ?? '')].length === 1 && !/\uFFFD/.test(trickyTitles.s7 ?? '')
-			&& trickyTitles.s7 === '👩', JSON.stringify(trickyTitles.s7))
-	check('and leading spaces are not the character the tile carries',
-		trickyTitles.s8 === 'L', JSON.stringify(trickyTitles.s8))
-	// And the same titles with the knob asking for two letters. The projection is the
-	// pair the mark checks above use — a knob table is written whole, so asking for the
-	// marks alone would put the width back to its default and read a different row.
-	const trickyMarks = await tab.evaluate(async () => {
-		const knobs = { railWidth: 40, railMarks: 2 }
-		window.__project(knobs)
-		const list = window.__sessions.list.getSnapshot()
-		const rows = {
-			's5': { id: 's5', displayTitle: '🚀 Launch notes', updatedAt: Date.now() },
-			's6': { id: 's6', displayTitle: 'e\u0301tude in C', updatedAt: Date.now() },
-			's7': { id: 's7', displayTitle: '👩\u200d💻 writes code', updatedAt: Date.now() },
-		}
-		for (const [id, row] of Object.entries(rows)) list.byId[id] = row
-		const before = list.ids.slice()
-		window.__setSessions([...before, 's5', 's6', 's7'])
-		await new Promise((resolve) => setTimeout(resolve, 200))
-		const marks = {}
-		for (const tile of document.querySelectorAll('.dsh-purifier-rail-tile')) {
-			const id = tile.getAttribute('data-purifier-session')
-			if (id in rows) marks[id] = tile.textContent
-		}
-		marks.knob = window.__config.railMarks
-		window.__setSessions(before)
-		window.__project({ railWidth: 40, railMarks: 1 })
-		await new Promise((resolve) => setTimeout(resolve, 180))
-		return marks
-	})
-	// A tile is one character *by definition* — "a tile is a single character, that is
-	// what makes the rail a rail" — and the knob's two-letter initials are for the rail's
-	// own controls, whose labels are shell names like "New session". So the knob moves and
-	// the tiles do not: what is read here is that the two rules stay apart.
-	// And the knob at nothing. `0` is documented as "draws none", and what it turns off
-	// is the mark on the rail's own rows — a tile has no glyph to fall back on, so it
-	// keeps the one character whatever the knob says. The attribute is written only when
-	// there is something to write, so "none" is read as an absence.
-	const quietMarks = await tab.evaluate(async () => {
-		window.__project({ railWidth: 40, railMarks: 0 })
-		await new Promise((resolve) => setTimeout(resolve, 220))
-		const tiles = [...document.querySelectorAll('.dsh-purifier-rail-tile')].map((tile) => tile.textContent)
-		const marked = [...document.querySelectorAll('[data-purifier-mark]')].map((row) => row.getAttribute('data-purifier-mark'))
-		window.__project({ railWidth: 40, railMarks: 1 })
-		await new Promise((resolve) => setTimeout(resolve, 200))
-		return { tiles, marked }
-	})
-	check('and the knob at nothing takes the marks off the rail\'s rows and leaves the tiles alone',
-		quietMarks.marked.length === 0 && quietMarks.tiles.length > 0
-			&& quietMarks.tiles.every((text) => text !== ''),
-		`${quietMarks.marked.length} mark(s), tiles ${JSON.stringify(quietMarks.tiles)}`)
-	check('and the knob\'s two letters are for the rail\'s own controls, not for its tiles',
-		trickyMarks.knob === 2 && trickyMarks.s5 === '🚀' && trickyMarks.s6 === 'E' && trickyMarks.s7 === '👩',
-		`knob ${String(trickyMarks.knob)}: ${JSON.stringify(trickyMarks.s5)} / ${JSON.stringify(trickyMarks.s6)} / ${JSON.stringify(trickyMarks.s7)}`)
-	// A card that is up when the list under it changes. A Tile is reused by row, not kept
-	// by Session, so an insertion above the card hands its Tile another Session — and the
-	// card is redrawn from what that Tile now holds rather than left describing the one
-	// that moved down. The rule the sheet writes out is the one read here: under the
-	// pointer a reader must never be shown the title of the Session that just left.
-	const cardUnder = await tab.evaluate(async () => {
-		const tiles = () => [...document.querySelectorAll('.dsh-purifier-rail-tile')]
-		const meta = (node) => node === null || node === undefined ? null : {
-			id: node.getAttribute('data-purifier-session'),
-			label: node.getAttribute('aria-label'),
-			top: Math.round(node.getBoundingClientRect().top),
-		}
-		const list = window.__sessions.list.getSnapshot()
-		const before = list.ids.slice()
-		const raisedOn = meta(tiles()[1])
-		tiles()[1].dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
-		await new Promise((resolve) => setTimeout(resolve, 320))
-		const raised = {
-			title: document.querySelector('.dsh-purifier-rail-card-title')?.textContent ?? null,
-			top: Math.round(document.querySelector('.dsh-purifier-rail-card')?.getBoundingClientRect().top ?? -1),
-		}
-		window.__setSessions(['s1', ...before])
-		await new Promise((resolve) => setTimeout(resolve, 280))
-		const after = {
-			row: meta(tiles()[1]),
-			title: document.querySelector('.dsh-purifier-rail-card-title')?.textContent ?? null,
-			top: Math.round(document.querySelector('.dsh-purifier-rail-card')?.getBoundingClientRect().top ?? -1),
-		}
-		window.__setSessions(before)
-		await new Promise((resolve) => setTimeout(resolve, 220))
-		return { before, raisedOn, raised, after }
-	})
-	check('a card up when a Session is inserted above it is redrawn from the row it stands on',
-		cardUnder.raisedOn !== null && cardUnder.after.row !== null
-			&& cardUnder.after.row.id !== cardUnder.raisedOn.id
-			&& cardUnder.after.title === cardUnder.after.row.label
-			&& cardUnder.after.title !== cardUnder.raised.title
-			&& cardUnder.after.top === cardUnder.raised.top,
-		`row 1 was ${JSON.stringify(cardUnder.raisedOn)} carrying ${JSON.stringify(cardUnder.raised.title)}, now ${JSON.stringify(cardUnder.after)}`)
-	// A reader's pass along the path the rail is for: find a Session in the directory,
-	// click it, and read its card. Each half is checked on its own elsewhere; together they
-	// are the reading path, and what they hold is that the Tile the reader clicked is the
-	// Tile the card then describes — the same element, the same Session, one gesture apart.
-	const readingPath = await tab.evaluate(async () => {
-		const tiles = () => [...document.querySelectorAll('.dsh-purifier-rail-tile')]
-		window.__opened = null
-		const tile = tiles()[1]
-		const id = tile.getAttribute('data-purifier-session')
-		const label = tile.getAttribute('aria-label')
-		tile.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-		tile.click()
-		await new Promise((resolve) => setTimeout(resolve, 120))
-		const asked = window.__opened ?? null
-		tile.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
-		await new Promise((resolve) => setTimeout(resolve, 320))
-		const card = document.querySelector('.dsh-purifier-rail-card')
-		return {
-			id,
-			label,
-			asked,
-			card: card === null ? null : {
-				title: card.querySelector('.dsh-purifier-rail-card-title')?.textContent ?? null,
-				onThisTile: card.style.display !== 'none',
-			},
-		}
-	})
-	check('a reader clicks the Tile they were reading and the shell is asked for that Session',
-		readingPath.id !== null && readingPath.asked === readingPath.id,
-		`tile ${JSON.stringify(readingPath.id)} -> asked ${JSON.stringify(readingPath.asked)}`)
-	check('and the card over that same Tile describes the Session it stands for',
-		readingPath.card !== null && readingPath.card.onThisTile === true
-			&& readingPath.card.title === readingPath.label,
-		`${JSON.stringify(readingPath.card)} for ${JSON.stringify(readingPath.label)}`)
-	await tab.evaluate(() => {
-		const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[1]
-		tile.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))
-	})
-	await new Promise((resolve) => setTimeout(resolve, 140))
-
-	// A reader's pass over the rail's own states: collapsed, expanded, collapsed again.
-	// Every reading here is checked somewhere else; what this adds is that the directory
-	// comes back as the one that was left — the same Tiles, in the same order, with the
-	// Session that was open still open.
-	const railStates = () => tab.evaluate(() => {
-		const tiles = [...document.querySelectorAll('.dsh-purifier-rail-tile')]
-		const list = document.querySelector('.dsh-purifier-rail-list')
-		return {
-			stage: document.documentElement.getAttribute('data-purifier-rail'),
-			ids: tiles.map((tile) => tile.getAttribute('data-purifier-session')).join(),
-			marks: tiles.map((tile) => tile.textContent).join('|'),
-			current: tiles.filter((tile) => tile.getAttribute('aria-current') === 'page').map((tile) => tile.getAttribute('data-purifier-session')).join(),
-			shown: list !== null && list.offsetHeight > 0,
-		}
-	})
-	const railCollapsed = await railStates()
-	await tab.evaluate(() => document.documentElement.setAttribute('data-purifier-rail', 'hidden'))
-	await new Promise((resolve) => setTimeout(resolve, 200))
-	const railExpanded = await railStates()
-	await tab.evaluate(() => document.documentElement.setAttribute('data-purifier-rail', 'mini'))
-	await new Promise((resolve) => setTimeout(resolve, 220))
-	const railAgain = await railStates()
-	// What the stages are read for is the round trip, not the list's height: under the
-	// expanded stage the rail's own rules are gated off, so the rows keep a box even
-	// though the rail is not the thing on screen.
-	check('a reader collapses the rail, expands it, and finds it collapsed again',
-		railCollapsed.stage === 'mini' && railExpanded.stage === 'hidden' && railAgain.stage === 'mini'
-			&& railCollapsed.ids !== '',
-		`${JSON.stringify(railCollapsed.stage)}/${String(railCollapsed.shown)} -> ${JSON.stringify(railExpanded.stage)}/${String(railExpanded.shown)} -> ${JSON.stringify(railAgain.stage)}/${String(railAgain.shown)}`)
-	check('and the directory that comes back is the one that was left',
-		railCollapsed.ids !== '' && railAgain.ids === railCollapsed.ids
-			&& railAgain.marks === railCollapsed.marks && railAgain.current === railCollapsed.current,
-		`${JSON.stringify(railCollapsed.ids)} / ${JSON.stringify(railCollapsed.current)} -> ${JSON.stringify(railAgain.ids)} / ${JSON.stringify(railAgain.current)}`)
-	// The box the directory is drawn in changes shape under the list. It is the
-	// shell's browsing region, so a shorter window shortens it; its rows are the
-	// knob's, so a wider rail makes every tile taller. Either moves the rows under
-	// a scroll position that was chosen for the old box — and the open Session's
-	// row is the one the directory is for, so a box of a new shape brings it back
-	// into view, while a box that is only re-placed leaves the reader alone.
-	await tab.evaluate(() => { window.__select('s4'); window.__setSessions(['s1', 's2', 's3', 's4', 'subagent', 'blank', 'archived']) })
-	await tab.addStyleTag({ content: "[class*='_regionArea'] { height: 160px; flex: none; min-height: 0; }" })
-	await tab.evaluate(() => window.dispatchEvent(new Event('resize')))
-	await new Promise((resolve) => setTimeout(resolve, 220))
-	const revealOf = () => tab.evaluate(() => {
-		const list = document.querySelector('.dsh-purifier-rail-list')
-		const tile = [...document.querySelectorAll('.dsh-purifier-rail-tile')]
-			.find(node => node.getAttribute('data-purifier-session') === 's4')
-		const box = list.getBoundingClientRect()
-		const at = tile.getBoundingClientRect()
-		const most = list.scrollHeight - list.clientHeight
-		return {
-			box: Math.round(box.height),
-			tile: Math.round(at.height),
-			overflowing: list.scrollHeight > list.clientHeight,
-			// What the directory's own rule puts the scroll at: the tile's head,
-			// clamped to what the box can scroll.
-			wanted: Math.max(0, Math.min(tile.offsetTop, most)),
-			scrollTop: list.scrollTop,
-			inside: at.top >= box.top - 0.5 && at.bottom <= box.bottom + 0.5,
-		}
-	})
-	const tall = await revealOf()
-	check('the directory keeps the open Session\'s row at the head of its box',
-		tall.overflowing && tall.inside && Math.abs(tall.scrollTop - tall.wanted) <= 1,
-		JSON.stringify(tall))
-	await tab.addStyleTag({ content: "[class*='_regionArea'] { height: 120px; flex: none; }" })
-	await tab.evaluate(() => window.dispatchEvent(new Event('resize')))
-	await new Promise((resolve) => setTimeout(resolve, 220))
-	const shortened = await revealOf()
-	check('and a box that shortens brings that row back into view',
-		shortened.box < tall.box && shortened.inside && Math.abs(shortened.scrollTop - shortened.wanted) <= 1,
-		`${tall.box}px box -> ${shortened.box}px, scrollTop ${shortened.scrollTop} wanted ${shortened.wanted}`)
-	await tab.evaluate(() => window.__project({ railWidth: 56 }))
-	await new Promise((resolve) => setTimeout(resolve, 420))
-	const wider = await revealOf()
-	check('and so does a wider rail, whose every row is taller',
-		wider.tile > tall.tile && wider.inside && Math.abs(wider.scrollTop - wider.wanted) <= 1,
-		`${tall.tile}px row -> ${wider.tile}px, scrollTop ${wider.scrollTop} wanted ${wider.wanted}`)
-	await tab.evaluate(() => window.__project({ railWidth: 40 }))
-	await new Promise((resolve) => setTimeout(resolve, 420))
-
-	// The rail at a window smaller than any app would ship: the column is the knob's
-	// own width rather than the window's, so the parts have to stay inside it and the
-	// frame has to still add up. Both are read from the boxes rather than from the
-	// numbers the sheet was given.
-	await tab.setViewport({ width: 380, height: 420 })
-	await tab.evaluate(() => window.__project({ railWidth: 56, railMarks: 2 }))
-	await new Promise((resolve) => setTimeout(resolve, 220))
-	const cramped = await tab.evaluate(() => {
-		const box = (node) => {
-			const at = node?.getBoundingClientRect() ?? null
-			return at === null ? null : { left: Math.round(at.left), right: Math.round(at.right), top: Math.round(at.top), bottom: Math.round(at.bottom), width: Math.round(at.width), height: Math.round(at.height) }
-		}
-		const column = document.querySelector("[class*='_sidebarCol']")
-		const centre = document.querySelector("[class*='_centerCol']")
-		const parts = [...document.querySelectorAll('.dsh-purifier-rail-tile, .dsh-purifier-rail-list, .dsh-purifier-rail-mark')]
-		return {
-			column: box(column),
-			centre: box(centre),
-			parts: parts.map((node) => box(node)),
-			viewport: { width: window.innerWidth, height: window.innerHeight },
-		}
-	})
-	check('a rail in a window narrower than its own column keeps every part inside it',
-		cramped.column !== null && cramped.parts.length > 0
-			&& cramped.parts.every((part) => part !== null && part.left >= cramped.column.left - 1
-				&& part.right <= cramped.column.right + 1 && part.width > 0 && part.height > 0),
-		`column ${JSON.stringify(cramped.column)} of ${JSON.stringify(cramped.viewport)}, parts ${JSON.stringify(cramped.parts)}`)
-	check('and the frame still adds up: the conversation starts where the rail ends',
-		cramped.centre !== null && Math.abs(cramped.centre.left - cramped.column.right) <= 1,
-		`rail ends ${cramped.column?.right}, conversation starts ${cramped.centre?.left}`)
-	await tab.setViewport({ width: 1280, height: 800 })
-	await tab.evaluate(() => window.__project({ railWidth: 40 }))
-	await new Promise((resolve) => setTimeout(resolve, 200))
-
-	// The keyboard's own way into the list the rail draws. The directory is this
-	// bundle's list and the vim layer is this bundle's keyboard: a list only the
-	// pointer can reach is the one thing the rail exists not to be, and the tiles
-	// are drawn outside the shell's three columns, so nothing but this layer would
-	// ever have put them in a stop pool. The box the directory is drawn in here
-	// holds about one row, which is also the case the cursor has to survive: every
-	// step of the walk is a step that scrolls the list under it. The layer is turned
-	// on for the walk and off again after it, because the sections below read the
-	// rail and not the keyboard.
-	await tab.evaluate(() => window.__project({ vimEnabled: 1 }))
-	await tab.evaluate(() => document.documentElement.setAttribute('data-purifier-rail', 'mini'))
-	await new Promise((resolve) => setTimeout(resolve, 140))
-	// A shifted key, pressed the way a keyboard sends it: `press('G')` is a `g` with
-	// the shift bit clear as far as the layer is concerned, which is a key no row
-	// claims and a jump that never happens.
-	const pressShift = async (key) => {
-		await tab.keyboard.down('Shift')
-		await tab.keyboard.press(key)
-		await tab.keyboard.up('Shift')
-	}
-	/** What the status line names, and the tile the cursor is drawn on, together. */
-	const railCursor = () => tab.evaluate(() => {
-		const cursor = document.querySelector('.dsh-purifier-vim-cursor')
-		const detail = document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null
-		const transform = cursor?.style.transform ?? null
-		const tile = [...document.querySelectorAll('.dsh-purifier-rail-tile')].find((node) => {
-			const at = node.getBoundingClientRect()
-			return transform === `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`
-		})
-		return {
-			name: detail === null ? null : detail.replace(/^\d+\/\d+ · /, ''),
-			tile: tile?.getAttribute('data-purifier-session') ?? null,
-			label: tile?.getAttribute('aria-label') ?? null,
-		}
-	})
-	const drawnTiles = await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-tile')]
-		.map(tile => ({ id: tile.getAttribute('data-purifier-session'), label: tile.getAttribute('aria-label') })))
-	const railWalk = []
-	for (let step = 0; step < 10; step += 1) {
-		await tab.keyboard.press('j')
-		await new Promise((resolve) => setTimeout(resolve, 24))
-		railWalk.push(await railCursor())
-	}
-	check('the layer\'s stops include the directory\'s own tiles, named by their Sessions',
-		drawnTiles.length > 0 && drawnTiles.every(tile => railWalk.some(seen => seen.name === tile.label)),
-		`drawn ${JSON.stringify(drawnTiles.map(tile => tile.label))} — walked ${railWalk.map(seen => seen.name).join(' / ')}`)
-	// And the drawing keeps up with the naming: the layer scrolls a stop it moved to
-	// into view, so a cursor painted from the box measured before that scroll stands
-	// on whatever row now occupies it — which is what this reads, one row tall and
-	// every step a scroll.
-	const namedTiles = railWalk.filter(seen => drawnTiles.some(tile => tile.label === seen.name))
-	check('and every tile the status line names is the tile the cursor is drawn on',
-		namedTiles.length >= drawnTiles.length
-			&& drawnTiles.every(tile => namedTiles.some(seen => seen.tile === tile.id))
-			&& namedTiles.every(seen => seen.tile !== null && seen.label === seen.name),
-		namedTiles.map(seen => `${seen.name} -> ${seen.tile}`).join(' / ') || 'no tile stops walked')
-	// And the key that presses it: the last tile the walk named is the one Enter
-	// opens, through the shell's own navigation — the call the shell's rows make.
-	const lastTile = namedTiles.at(-1)?.tile ?? null
-	await tab.keyboard.press('Enter')
-	await new Promise((resolve) => setTimeout(resolve, 120))
-	const openedTile = await tab.evaluate(() => window.__opened ?? null)
-	check('and Enter on a tile opens that Session the way a row does',
-		lastTile !== null && openedTile === lastTile, `${String(openedTile)} vs ${String(lastTile)}`)
-
-	// And the selection's own drawing. `v` marks the stop it opens on, every step
-	// extends what is marked — the marks are painted from the range on each move,
-	// not only when the mode is entered — and a list that scrolls under the
-	// selection carries the marks with the stops they stand for.
-	await tab.keyboard.press('g')
-	await tab.keyboard.press('g')
-	await tab.keyboard.press('v')
-	/** The marks on screen, each beside the tile whose box it is drawn on. */
-	const markBoxes = () => tab.evaluate(() => {
-		const tiles = [...document.querySelectorAll('.dsh-purifier-rail-tile')].map((tile) => {
-			const at = tile.getBoundingClientRect()
-			return { id: tile.getAttribute('data-purifier-session'), box: `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)` }
-		})
-		return [...document.querySelectorAll('.dsh-purifier-vim-mark')]
-			.filter(mark => mark.style.display !== 'none')
-			.map(mark => ({ transform: mark.style.transform, tile: tiles.find(tile => tile.box === mark.style.transform)?.id ?? null }))
-	})
-	const growing = []
-	for (let step = 0; step < 6; step += 1) {
-		await tab.keyboard.press('j')
-		await new Promise((resolve) => setTimeout(resolve, 24))
-		growing.push(await markBoxes())
-	}
-	check('a visual selection is drawn, one mark more for every stop it takes',
-		growing.every((marks, at) => marks.length === at + 2), growing.map(marks => marks.length).join(','))
-	await pressShift('g')
-	await new Promise((resolve) => setTimeout(resolve, 60))
-	const across = await markBoxes()
-	const lastMark = across.at(-1) ?? null
-	check('and a selection that reaches a scrolling list marks the stops it stands on',
-		lastMark !== null && lastMark.tile !== null && lastMark.tile === drawnTiles.at(-1)?.id,
-		`${across.length} mark(s), newest ${JSON.stringify(lastMark)} vs the last tile ${String(drawnTiles.at(-1)?.id)}`)
-	await tab.keyboard.press('Escape')
-	await new Promise((resolve) => setTimeout(resolve, 60))
-	check('and leaving the selection takes every mark away',
-		(await markBoxes()).length === 0, JSON.stringify(await markBoxes()))
-
-	// And the labels `f` puts on every stop. They are read from the same boxes the
-	// cursor is, so a list that scrolls under them has to carry them: a label left
-	// standing over the row that moved into its place names one control and presses
-	// another, which is worse than no label at all.
-	await tab.keyboard.press('f')
-	await new Promise((resolve) => setTimeout(resolve, 80))
-	/** The labels that stand on a tile, paired with it. */
-	const labelsOnTiles = () => tab.evaluate(() => {
-		const tiles = [...document.querySelectorAll('.dsh-purifier-rail-tile')].map((tile) => {
-			const at = tile.getBoundingClientRect()
-			return { id: tile.getAttribute('data-purifier-session'), box: `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)` }
-		})
-		return [...document.querySelectorAll('.dsh-purifier-vim-hint')]
-			.filter(badge => badge.style.display !== 'none')
-			.map(badge => ({ label: badge.textContent, tile: tiles.find(tile => tile.box === badge.style.transform)?.id ?? null }))
-			.filter(entry => entry.tile !== null)
-	})
-	const labelled = await labelsOnTiles()
-	await tab.evaluate(() => { document.querySelector('.dsh-purifier-rail-list').scrollTop += 40 })
-	// The layer's own scroll handler defers to a frame, and this machine has been
-	// known to produce none; a resize asks for the same work without one, so what is
-	// read below is about the drawing rather than about the clock.
-	await tab.evaluate(() => window.dispatchEvent(new Event('resize')))
-	await new Promise((resolve) => setTimeout(resolve, 200))
-	const stillLabelled = await labelsOnTiles()
-	check('a hint label follows the list it points into when that list scrolls',
-		labelled.length === drawnTiles.length
-			&& labelled.every(one => stillLabelled.some(two => two.label === one.label && two.tile === one.tile)),
-		`before ${JSON.stringify(labelled)} after ${JSON.stringify(stillLabelled)}`)
-	await tab.keyboard.press('Escape')
-	await new Promise((resolve) => setTimeout(resolve, 60))
-
-	// And taking one. A label is the whole point of the mode — it is how a stop is
-	// reached in one keystroke — and the label is read off the badge that stands on the
-	// tile, so what is pressed is what the reader would press.
-	await tab.keyboard.press('g')
-	await tab.keyboard.press('g')
-	await new Promise((resolve) => setTimeout(resolve, 60))
-	await tab.keyboard.press('f')
-	await new Promise((resolve) => setTimeout(resolve, 120))
-	const badgeFor = await tab.evaluate(() => {
-		const tile = document.querySelectorAll('.dsh-purifier-rail-tile')[1]
-		const at = tile?.getBoundingClientRect() ?? null
-		if (at === null) return null
-		const box = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`
-		const badge = [...document.querySelectorAll('.dsh-purifier-vim-hint')]
-			.find((node) => node.style.display !== 'none' && node.style.transform === box)
-		return {
-			label: badge?.textContent ?? null,
-			tile: tile.getAttribute('data-purifier-session'),
-			// The name the layer gives a stop is its accessible name, which for a tile is
-			// the Session's title — not the id the tile carries.
-			title: tile.getAttribute('aria-label'),
-			before: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-			labels: [...document.querySelectorAll('.dsh-purifier-vim-hint')].filter((node) => node.style.display !== 'none').length,
-		}
-	})
-	await tab.keyboard.press(badgeFor.label)
-	await new Promise((resolve) => setTimeout(resolve, 120))
-	const taken = await tab.evaluate(() => ({
-		mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
-		labels: [...document.querySelectorAll('.dsh-purifier-vim-hint')].filter((node) => node.style.display !== 'none').length,
-		name: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-	}))
-	check('pressing the label a hint stands on goes to that stop',
-		badgeFor !== null && badgeFor.label !== null && badgeFor.title !== null
-			&& String(taken.name).includes(badgeFor.title), `${JSON.stringify(badgeFor)} -> ${JSON.stringify(taken)}`)
-	check('and the hints go with it, back to the level they were opened from',
-		taken.mode === 'NORMAL' && taken.labels === 0, JSON.stringify(taken))
-	// The other hint: `F` goes *into* the stop a label stands on rather than pressing it.
-	// The pair is taken on the same label, so the two keys are told apart by where the
-	// cursor ends up rather than by what the mode says afterwards.
-	const hintInto = async (into) => {
-		await tab.evaluate(() => window.__project({ vimEnabled: 1 }))
-		await new Promise((resolve) => setTimeout(resolve, 80))
-		await tab.keyboard.press('g')
-		await tab.keyboard.press('g')
-		await new Promise((resolve) => setTimeout(resolve, 60))
-		// The first label the level offers, read off the badge that carries it: which
-		// stop the cursor happened to be on does not matter, only that both keys take
-		// the same one.
-		if (into) {
-			await tab.keyboard.down('Shift')
-			await tab.keyboard.press('f')
-			await tab.keyboard.up('Shift')
-		} else {
-			await tab.keyboard.press('f')
-		}
-		await new Promise((resolve) => setTimeout(resolve, 140))
-		const at = await tab.evaluate(() => {
-			const badge = [...document.querySelectorAll('.dsh-purifier-vim-hint')]
-				.find((node) => node.style.display !== 'none')
-			return {
-				label: badge?.textContent ?? null,
-				labels: [...document.querySelectorAll('.dsh-purifier-vim-hint')].filter((node) => node.style.display !== 'none').length,
-				before: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-			}
-		})
-		if (at.label === null) {
-			// A run that dies here would say nothing about why; the state it found is
-			// what the check below reports instead.
-			return { ...at, after: { name: null, mode: 'no labels' } }
-		}
-		await tab.keyboard.press(at.label)
-		await new Promise((resolve) => setTimeout(resolve, 160))
-		const after = await tab.evaluate(() => ({
-			name: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-			mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	check('a directory with no folders is hidden rather than left standing empty',
+		await tab.evaluate(() => {
+			const list = document.querySelector('.dsh-purifier-rail-list')
+			const panel = document.querySelector('.dsh-purifier-rail-flyout')
+			return list?.style.display === 'none' && (panel === null || panel.style.display === 'none')
 		}))
-		// `F` left the cursor a level down — that is what it is for — and the level is
-		// what the next reading has to start from the top of, or the pair is not taken
-		// on the same label at all.
-		await tab.keyboard.press('h')
-		await new Promise((resolve) => setTimeout(resolve, 100))
-		return { ...at, after }
-	}
-	const intoWithF = await hintInto(true)
-	const intoWithf = await hintInto(false)
-	check('F takes a label and goes into the stop it stands on',
-		intoWithF.label !== null && intoWithF.after.mode === 'NORMAL'
-			&& intoWithF.after.name !== intoWithF.before
-			&& intoWithF.after.name !== intoWithf.after.name,
-		JSON.stringify(intoWithF))
-	check('and f takes the same label and stops at the stop instead',
-		intoWithf.label === intoWithF.label && intoWithf.after.mode === 'NORMAL'
-			&& intoWithf.after.name !== intoWithF.after.name, JSON.stringify(intoWithf))
-	await tab.evaluate(() => document.querySelector('[data-composer-input]')?.blur?.())
-	await new Promise((resolve) => setTimeout(resolve, 60))
-	// `r` re-reads the page and says so; the reading is the word, since a re-read that
-	// changed nothing looks exactly like a key that did nothing.
-	await tab.keyboard.press('r')
+	await tab.evaluate(() => { window.__select('s1'); window.__setSessions(['s1', 's2', 's3', 's4', 'subagent', 'blank', 'archived']) })
+	await new Promise((resolve) => setTimeout(resolve, 180))
+	check('and one that grows again draws its folders back, with the open one marked',
+		await tab.evaluate(() => {
+			const list = document.querySelector('.dsh-purifier-rail-list')
+			const folders = [...document.querySelectorAll('.dsh-purifier-rail-folder')]
+			return list?.style.display === 'flex' && folders.length === 3
+				&& folders.filter(folder => folder.hasAttribute('data-purifier-current')).map(folder => folder.getAttribute('data-purifier-folder')).join(',') === 'w1'
+		}))
+
+	// The keyboard's own way through the column and into a panel. The folder
+	// buttons live outside the shell's three columns, so the vim layer is the one
+	// thing that can put them in a stop pool at all; what this reads is that the
+	// pool includes them, that Enter opens one, and that the rows it opens join
+	// the pool beside it.
+	await tab.evaluate(() => { window.__opened = null; window.__project({ vimEnabled: 1 }) })
+	await tab.keyboard.press('g')
+	await tab.keyboard.press('g')
+	await tab.keyboard.down('Shift')
+	await tab.keyboard.press('g')
+	await tab.keyboard.up('Shift')
 	await new Promise((resolve) => setTimeout(resolve, 120))
-	const reread = await tab.evaluate(() => document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null)
-	check('and r re-reads the page and says that it did',
-		String(reread).includes('re-read'), JSON.stringify(reread))
-
-	// Enter while a command line waits in the composer. The line's own hint promises
-	// that Enter runs it, and the shell's command feature only answers that key while
-	// the composer holds the focus — which the vim layer takes away when it leaves
-	// INSERT. So the key must not fall through to the layer's own binding: activating
-	// the stop under the cursor can open a Session, and opening one takes the draft —
-	// the line the reader was about to run — with it.
-	await tab.evaluate(() => {
-		const composer = document.querySelector('[data-composer-input]')
-		composer.textContent = '!ls'
-		window.__opened = null
-	})
-	await tab.keyboard.press('g')
-	await tab.keyboard.press('g')
-	for (let step = 0; step < 9; step += 1) await tab.keyboard.press('j')
-	await new Promise((resolve) => setTimeout(resolve, 60))
-	const onTile = await tab.evaluate(() => ({
-		name: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-		opened: window.__opened ?? null,
-	}))
+	const lastStop = await tab.evaluate(() => document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null)
 	await tab.keyboard.press('Enter')
-	await new Promise((resolve) => setTimeout(resolve, 140))
-	const withLine = await tab.evaluate(() => ({
-		opened: window.__opened ?? null,
-		draft: document.querySelector('[data-composer-input]').textContent,
-	}))
-	check('Enter with a command line waiting does not activate the stop under the cursor',
-		onTile.name !== null && withLine.opened === null && withLine.draft === '!ls',
-		`${JSON.stringify(onTile)} -> ${JSON.stringify(withLine)}`)
-	await tab.evaluate(() => { document.querySelector('[data-composer-input]').textContent = '' })
+	await new Promise((resolve) => setTimeout(resolve, 260))
+	const openedByKey = await readPanel()
+	check('the keyboard\'s last stop is the last folder, and Enter opens its panel',
+		String(lastStop).includes('spare') && openedByKey?.title === 'spare', `${String(lastStop)} -> ${String(openedByKey?.title)}`)
+	const rowCount = openedByKey?.rows.length ?? 0
+	await tab.keyboard.press('j')
+	await new Promise((resolve) => setTimeout(resolve, 120))
+	const rowStop = await tab.evaluate(() => document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null)
 	await tab.keyboard.press('Enter')
-	await new Promise((resolve) => setTimeout(resolve, 140))
-	const withoutLine = await tab.evaluate(() => window.__opened ?? null)
-	check('and the same key with an ordinary draft still opens the Session the tile holds',
-		withoutLine !== null, `opened ${String(withoutLine)}`)
-
-	// `gd` with the rail collapsed: the column it enters is the rail's own chrome, and
-	// the directory — the session list a reader sees — is drawn outside the frame's
-	// columns, so it is not what a pane jump lands on. This is the reading that says
-	// which of the two the key means.
-	await tab.keyboard.press('g')
-	await tab.keyboard.press('d')
-	await new Promise((resolve) => setTimeout(resolve, 80))
-	const railPaneJump = await tab.evaluate(() => {
-		const column = document.querySelector("[class*='_sidebarCol'], [class*='_collapsed']")
-		const cursor = document.querySelector('.dsh-purifier-vim-cursor')
-		const at = column?.getBoundingClientRect() ?? null
-		const box = cursor?.getBoundingClientRect() ?? null
-		return {
-			inside: at !== null && box !== null
-				&& box.left + box.width / 2 >= at.left && box.left + box.width / 2 <= at.right
-				&& box.top + box.height / 2 >= at.top && box.top + box.height / 2 <= at.bottom,
-			name: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-			onTile: [...document.querySelectorAll('.dsh-purifier-rail-tile')].some((tile) => {
-				const own = tile.getBoundingClientRect()
-				return box !== null && Math.round(own.left) === Math.round(box.left) && Math.round(own.top) === Math.round(box.top)
-			}),
-		}
-	})
-	check('and gd with the rail collapsed enters the rail itself, not the directory it draws',
-		railPaneJump.inside === true && railPaneJump.onTile === false && String(railPaneJump.name).includes('Open sidebar'),
-		JSON.stringify(railPaneJump))
-	// And stepping between the columns here, where one of them is collapsed and the
-	// directory is drawn outside all three: `[` and `]` move to the next column that
-	// has stops, and a tile — which belongs to no column — is stepped out of into the
-	// sidebar. What is read is the column the cursor's own box lands in.
-	const railInColumn = async (selector) => {
-		let read = null
-		for (let attempt = 0; attempt < 6; attempt += 1) {
-			read = await tab.evaluate((forSelector) => {
-				const box = document.querySelector('.dsh-purifier-vim-cursor')?.getBoundingClientRect() ?? null
-				if (box === null) return null
-				const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-				return {
-					inside: under !== null && typeof under.closest === 'function' && under.closest(forSelector) !== null,
-					stepTile: under !== null && typeof under.closest === 'function' && under.closest('.dsh-purifier-rail-tile') !== null,
-					name: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-				}
-			}, selector)
-			if (read !== null && read.inside === true) return read
-			await new Promise((resolve) => setTimeout(resolve, 60))
-		}
-		return read
-	}
-	await tab.keyboard.press(']')
-	const steppedToConversation = await railInColumn("[class*='_centerCol']")
-	check('] steps from the rail\'s column into the conversation one',
-		steppedToConversation !== null && steppedToConversation.inside === true, JSON.stringify(steppedToConversation))
-	await tab.keyboard.press('[')
-	const steppedBackToRail = await railInColumn("[class*='_sidebarCol']")
-	check('and [ steps back into the rail\'s own column',
-		steppedBackToRail !== null && steppedBackToRail.inside === true, JSON.stringify(steppedBackToRail))
-	// A tile is in no column, and stepping out of it lands in the first one that has
-	// stops — the sidebar, which is where the pointer would also find it.
-	await tab.keyboard.press('G')
-	await tab.keyboard.press('g')
-	await tab.keyboard.press('g')
-	for (let step = 0; step < 9; step += 1) await tab.keyboard.press('j')
-	await new Promise((resolve) => setTimeout(resolve, 80))
-	const stepTile = await tab.evaluate(() => document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null)
-	await tab.keyboard.press(']')
-	const fromTile = await railInColumn("[class*='_sidebarCol']")
-	check('and stepping out of a tile lands in a column, since a tile is in none',
-		fromTile !== null && fromTile.inside === true && fromTile.stepTile === false,
-		`${JSON.stringify(stepTile)} -> ${JSON.stringify(fromTile)}`)
+	await new Promise((resolve) => setTimeout(resolve, 160))
+	check('the rows join the walk, and Enter on one opens that Session',
+		rowCount > 0 && rowStop !== null && !String(rowStop).includes('spare')
+			&& await tab.evaluate(() => window.__opened) !== null,
+		`${String(rowStop)} -> ${String(await tab.evaluate(() => window.__opened))}`)
+	await tab.keyboard.press('Escape')
 	await tab.evaluate(() => window.__project({ vimEnabled: 0 }))
-	await new Promise((resolve) => setTimeout(resolve, 80))
+	await tab.mouse.move(5, 5)
+	await new Promise((resolve) => setTimeout(resolve, 200))
 
 	// The buttons macOS draws at (16, 18) are three 12px circles 20px apart, so
 	// the band they stand in runs to 68px — past any width the knob reaches — and
@@ -5845,7 +4897,19 @@ try {
 			return found
 		}
 		const of = (tree, suffix) => walk(tree, (node) => String(node.props?.className).endsWith(suffix))
-		const text = (tree, suffix) => of(tree, suffix).map((node) => node.props.children).join('')
+		/**
+		 * The words a node holds, however deeply they are nested. The status line
+		 * keeps its ring and its sentence in two children, so the sentence is one
+		 * level down; a node contributes its own children's text rather than being
+		 * stringified into the join.
+		 */
+		const words = (value) => {
+			if (Array.isArray(value)) return value.map(words).join('')
+			if (typeof value === 'string' || typeof value === 'number') return String(value)
+			if (value === null || typeof value !== 'object') return ''
+			return words(value.props?.children)
+		}
+		const text = (tree, suffix) => of(tree, suffix).map((node) => words(node.props.children)).join('')
 		/** One render pass, with the effects it committed run and settled. */
 		const draw = async () => {
 			for (const effect of (window.__effects ?? []).splice(0)) effect()
@@ -5857,7 +4921,31 @@ try {
 		/** One render with no effect run: what the last answer left on screen. */
 		const render = () => expand(window.__render(claim.occupant, props))
 		const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+		// The panel's first pass is the one face no later question can bring back:
+		// nothing has been answered yet. Hold the host there, read what the panel
+		// draws while it waits, and only then let the answer land.
+		const listing = window.fetch
+		let releaseFirst = null
+		window.fetch = (url, init) => new Promise((resolve) => {
+			releaseFirst = () => {
+				window.fetch = listing
+				resolve(listing(url, init))
+			}
+		})
 		let tree = await draw()
+		const firstFlight = {
+			busy: walk(tree, (node) => node.props?.['data-import'] === 'panel')[0]?.props?.['aria-busy'],
+			scan: text(tree, '-scan'),
+			scanBusy: of(tree, '-scan')[0]?.props?.['data-busy'],
+			spins: of(tree, '-spin').length,
+			status: text(tree, '-status'),
+			statusState: of(tree, '-status')[0]?.props?.['data-state'],
+			bones: of(tree, '-bone').length,
+			rows: walk(tree, (node) => node.props?.['data-session'] !== undefined).length,
+		}
+		releaseFirst?.()
+		await settle()
+		tree = render()
 		const opened = {
 			panels: walk(tree, (node) => node.props?.['data-import'] === 'panel').length,
 			sources: walk(tree, (node) => node.props?.['data-source'] !== undefined).map((node) => node.props['data-source']),
@@ -5899,10 +4987,78 @@ try {
 		of(tree, 'dsh-purifier-import-open')[0]?.props.onClick()
 		const openedSession = window.__opened
 
+		// A rescan: the rows stay on screen, dimmed, and both the bar and the foot
+		// say the list is being read again. The loading face's first job is to not
+		// blank a list the reader is still reading.
+		const answered = window.fetch
+		let releaseRescan = null
+		window.fetch = (url, init) => new Promise((resolve) => {
+			releaseRescan = () => {
+				window.fetch = answered
+				resolve(answered(url, init))
+			}
+		})
+		tree = render()
+		of(tree, '-scan')[0].props.onClick()
+		await settle()
+		tree = render()
+		const rescan = {
+			rows: walk(tree, (node) => node.props?.['data-session'] !== undefined).length,
+			bones: of(tree, '-bone').length,
+			scan: text(tree, '-scan'),
+			scanBusy: of(tree, '-scan')[0]?.props?.['data-busy'],
+			listBusy: of(tree, '-list')[0]?.props?.['data-busy'],
+			status: text(tree, '-status'),
+			statusState: of(tree, '-status')[0]?.props?.['data-state'],
+			spins: of(tree, '-spin').length,
+		}
+		releaseRescan?.()
+		await settle()
+		window.fetch = answered
+
 		// A batch: two rows ticked, imported one request at a time in the list's
 		// order, the first refusal named in the note and the rest still brought
 		// over, and the shell's list re-read once at the end.
 		let batchTree = await draw()
+		// The master tick above the list: one gesture for every row it is showing,
+		// and the same gesture to undo it. What is read is the batch it produces —
+		// a tick nothing acts on is a tick that has not happened — and the three
+		// states the control can be in: offered, done, half done. The drive ends
+		// where it started, with nothing ticked, which is the state the batch
+		// below begins from.
+		const allBefore = {
+			controls: of(batchTree, '-pickAll').length,
+			label: text(batchTree, '-allLabel'),
+			checked: of(batchTree, '-pickAll')[0]?.props.checked,
+			batch: of(batchTree, '-batch').length,
+		}
+		of(batchTree, '-pickAll')[0]?.props.onChange()
+		batchTree = render()
+		const allTicked = {
+			ticked: of(batchTree, '-pick').map((node) => node.props.checked),
+			label: text(batchTree, '-allLabel'),
+			checked: of(batchTree, '-pickAll')[0]?.props.checked,
+			batch: text(batchTree, '-batch'),
+		}
+		of(batchTree, '-pickAll')[0]?.props.onChange()
+		batchTree = render()
+		const allCleared = {
+			ticked: of(batchTree, '-pick').map((node) => node.props.checked),
+			label: text(batchTree, '-allLabel'),
+			batch: of(batchTree, '-batch').length,
+		}
+		of(batchTree, '-pick')[0]?.props.onChange()
+		batchTree = render()
+		const allHalf = {
+			checked: of(batchTree, '-pickAll')[0]?.props.checked,
+			label: text(batchTree, '-allLabel'),
+			ticked: of(batchTree, '-pick').map((node) => node.props.checked),
+		}
+		of(batchTree, '-pickAll')[0]?.props.onChange()
+		batchTree = render()
+		const allFinished = of(batchTree, '-pick').map((node) => node.props.checked)
+		of(batchTree, '-pickAll')[0]?.props.onChange()
+		batchTree = render()
 		const pickBefore = of(batchTree, '-pick').map((node) => node.props.checked)
 		const batchBefore = of(batchTree, '-batch').length
 		for (const tick of of(batchTree, '-pick')) tick.props.onChange()
@@ -5920,6 +5076,10 @@ try {
 		}
 		const refreshedBefore = window.__refreshed
 		of(batchTree, '-batch')[0]?.props.onClick()
+		// A batch in flight: the rows it is working through are disabled, and the
+		// master that made them is disabled with them — a second press would be a
+		// second batch behind the first.
+		const allBusy = of(render(), '-pickAll')[0]?.props.disabled
 		await settle()
 		batchTree = render()
 		const batch = {
@@ -5933,6 +5093,7 @@ try {
 			button: of(batchTree, '-batch').length,
 			refreshed: window.__refreshed - refreshedBefore,
 			open: of(batchTree, 'dsh-purifier-import-open').length,
+			afterMaster: of(batchTree, '-pickAll')[0]?.props.checked,
 		}
 		window.fetch = listFetch
 
@@ -5958,6 +5119,7 @@ try {
 			title: text(chineseTree, '-title'),
 			note: text(chineseTree, '-note'),
 			status: text(chineseTree, '-status'),
+			all: text(chineseTree, '-allLabel'),
 			groups: of(chineseTree, '-groupTitle').map((node) => node.props.children),
 			hints: of(chineseTree, '-hint').map((node) => node.props.children),
 			units: of(chineseTree, '-unit').map((node) => node.props.children),
@@ -6019,7 +5181,7 @@ try {
 		window.fetch = goodFetch
 		window.__project({ importEnabled: 0 })
 		const off = await draw()
-		return { opened, imported, openedSession, batch, englishCopy, chineseCopy, readFailed, refused, threw, empty, offPanels: walk(off, (node) => node.props?.['data-import'] === 'panel').length }
+		return { opened, firstFlight, rescan, imported, openedSession, batch, all: { before: allBefore, ticked: allTicked, cleared: allCleared, half: allHalf, finished: allFinished, busyDisabled: allBusy }, englishCopy, chineseCopy, readFailed, refused, threw, empty, offPanels: walk(off, (node) => node.props?.['data-import'] === 'panel').length }
 	})
 	check('every row carries a tick, and nothing is offered as a batch until one is ticked',
 		panel.batch.pickBefore.length === 2 && panel.batch.pickBefore.every((checked) => checked === false) && panel.batch.batchBefore === 0
@@ -6032,11 +5194,49 @@ try {
 			&& panel.batch.open === 1,
 		`${panel.batch.status} / ${panel.batch.state} / ${panel.batch.open} open`)
 	check('the ticks are cleared once the batch is done, and the session list is re-read once',
-		panel.batch.after.every((checked) => checked === false) && panel.batch.button === 0 && panel.batch.refreshed === 1,
-		JSON.stringify({ after: panel.batch.after, button: panel.batch.button, refreshed: panel.batch.refreshed }))
+		panel.batch.after.every((checked) => checked === false) && panel.batch.afterMaster === false
+			&& panel.batch.button === 0 && panel.batch.refreshed === 1,
+		JSON.stringify({ after: panel.batch.after, master: panel.batch.afterMaster, button: panel.batch.button, refreshed: panel.batch.refreshed }))
+	// The master tick: one box above the rows for all of them, and the batch it
+	// makes rather than the box it draws. It counts the rows on screen — the
+	// agent's newest twenty-five, not its whole history — because those are the
+	// rows the foot's button imports.
+	check('the list carries one tick above its rows, offering the count of them and nothing until one is ticked',
+		panel.all.before.controls === 1 && panel.all.before.checked === false && panel.all.before.batch === 0
+			&& panel.all.before.label === 'Select all (2)',
+		JSON.stringify(panel.all.before))
+	check('one press takes every row the list is showing, and the foot offers that batch',
+		panel.all.ticked.ticked.length === 2 && panel.all.ticked.ticked.every((checked) => checked === true)
+			&& panel.all.ticked.checked === true && panel.all.ticked.batch === 'Import 2 selected',
+		JSON.stringify(panel.all.ticked))
+	check('and it says what pressing it again would do, because that is what pressing it does',
+		panel.all.ticked.label === 'Clear all', panel.all.ticked.label)
+	check('pressed again it takes them all back, and the foot stops offering the batch',
+		panel.all.cleared.ticked.every((checked) => checked === false) && panel.all.cleared.batch === 0
+			&& panel.all.cleared.label === 'Select all (2)',
+		JSON.stringify(panel.all.cleared))
+	check('half a batch is not all of it: the master stands unticked over one ticked row, and finishes the batch rather than clearing it',
+		panel.all.half.ticked.filter((checked) => checked === true).length === 1 && panel.all.half.checked === false
+			&& panel.all.half.label === 'Select all (2)'
+			&& panel.all.finished.length === 2 && panel.all.finished.every((checked) => checked === true),
+		JSON.stringify({ half: panel.all.half, finished: panel.all.finished }))
+	check('and a batch in flight takes the master with the rows it speaks for',
+		panel.all.busyDisabled === true, String(panel.all.busyDisabled))
 	check('the import panel is drawn inside the configuration form', panel.opened.panels === 1, String(panel.opened.panels))
+	check('a first scan waits in place: a ring in the button and the status line, the long sentence in the foot, and bones where the rows will be',
+		panel.firstFlight?.busy === 'true' && panel.firstFlight?.scanBusy === 'true'
+			&& panel.firstFlight?.scan === 'Scanning…' && panel.firstFlight?.spins === 2
+			&& panel.firstFlight?.statusState === 'busy' && panel.firstFlight?.status?.startsWith('Reading')
+			&& panel.firstFlight?.bones === 3 && panel.firstFlight?.rows === 0,
+		JSON.stringify(panel.firstFlight))
+	check('a rescan keeps the rows it already has and dims them, rather than dropping back to bones',
+		panel.rescan?.rows === 2 && panel.rescan?.bones === 0 && panel.rescan?.listBusy === 'true'
+			&& panel.rescan?.scanBusy === 'true' && panel.rescan?.scan === 'Scanning…'
+			&& panel.rescan?.statusState === 'busy' && panel.rescan?.spins === 2,
+		JSON.stringify(panel.rescan))
 	check('and the panel follows the shell\'s language, drawing its own words in the other one',
 		panel.englishCopy.title === 'Import a session' && panel.chineseCopy.title === '导入会话'
+			&& panel.chineseCopy.all === '全选（2）'
 			&& panel.chineseCopy.note !== panel.englishCopy.note
 			&& !String(panel.chineseCopy.status).includes('undefined'),
 		JSON.stringify({ en: panel.englishCopy, zh: panel.chineseCopy }))
@@ -8546,6 +7746,10 @@ try {
 		// dashboard beside it reads.
 		const drawn = window.__fleetBody() === null ? null
 			: window.__render(window.__fleetBody().occupant, { sessionId: 'session-fleet', useProjection: () => null })
+		// The panel is a column now: the run's graph above, the plugin's own view
+		// in the body under it. The graph draws nothing for this Session (no plan
+		// was ever declared for it), so what the check below reads is the view.
+		const drawnView = drawn === null ? null : drawn.props?.children?.[1]?.props?.children ?? null
 		// A ledger whose Fleet view is gone takes the door with it, and closes the
 		// panel it left standing — a tab whose type is gone has no body to draw. A
 		// tab of another kind is none of this feature's business.
@@ -8572,9 +7776,10 @@ try {
 		return {
 			opened,
 			drawn: drawn === null ? null : {
-				sameView: drawn.type === window.__fleetStub,
-				sessionId: drawn.props?.sessionId,
-				projected: typeof drawn.props?.useProjection,
+				panel: drawn.props?.className ?? null,
+				sameView: drawnView?.type === window.__fleetStub,
+				sessionId: drawnView?.props?.sessionId,
+				projected: typeof drawnView?.props?.useProjection,
 			},
 			gone,
 			back,
@@ -8591,6 +7796,7 @@ try {
 	check('its body is dispatched by that type, and the panel is the plugin\'s own view with the seat\'s props',
 		fleet.opened.bodyKey === 'sidebar.right.pane.tab' && fleet.opened.bodySlotKey === 'dsh-purifier/fleet'
 			&& fleet.opened.watched.includes('conversation.view')
+			&& fleet.drawn?.panel === 'dsh-purifier-fleet'
 			&& fleet.drawn?.sameView === true && fleet.drawn?.sessionId === 'session-fleet' && fleet.drawn?.projected === 'function',
 		JSON.stringify({ opened: fleet.opened, drawn: fleet.drawn }))
 	check('a ledger with no Fleet view takes the door down, closes that panel, and leaves other tabs alone',
@@ -8603,6 +7809,150 @@ try {
 		fleet.off.types === 0 && fleet.off.bodyKey === null && fleet.off.closed.join(',') === 'tab-again'
 			&& fleet.on.types === 1 && fleet.on.bodyKey === 'sidebar.right.pane.tab',
 		JSON.stringify({ off: fleet.off, on: fleet.on }))
+
+	// The graph above the Fleet view. dsh-context draws the agent family, and a
+	// terran run's nodes are not Sessions in that family: the engine starts them
+	// through the workflow seam, so the family reads one agent while the run is a
+	// graph. This band reads the board the head's core control reads and draws
+	// the nodes, their edges and their states for the Session the panel serves.
+	// The checks below mount the band itself — the panel's first child — with a
+	// stubbed host posting one plan, then move the board under it, collapse it,
+	// and read a board with no plan.
+	const graph = await tab.evaluate(async () => {
+		const claim = window.__fleetBody()
+		if (claim === null) return null
+		const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+		const lent = window.__hooks.splice(0)
+		const previousFetch = window.fetch
+		const reads = []
+		let board = {
+			objective: 'count the files in lib and test, then add them up',
+			mode: 'terran',
+			phase: 'running',
+			criteria: [],
+			nodes: [
+				{ id: 'lib', goal: 'count lib', dependsOn: [], wave: 0, state: 'success', attempts: 1, summary: '41 files' },
+				{ id: 'test', goal: 'count test', dependsOn: [], wave: 0, state: 'running', attempts: 2, summary: '' },
+				{ id: 'total', goal: 'add them up', dependsOn: ['lib', 'test'], wave: 1, state: 'pending', attempts: 0, summary: '' },
+			],
+		}
+		window.fetch = (url, init) => {
+			reads.push({ url, body: String(init?.body ?? '') })
+			return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, board }) })
+		}
+		const panel = window.__render(claim.occupant, { sessionId: 'session-graph', useProjection: () => null })
+		const band = panel?.props?.children?.[0] ?? null
+		const walk = (node, out = []) => {
+			if (node === null || typeof node !== 'object') return out
+			out.push(node)
+			for (const child of [].concat(node.props?.children ?? [])) walk(child, out)
+			return out
+		}
+		const named = (nodes, suffix) => nodes.filter(node =>
+			typeof node.props?.className === 'string' && node.props.className.split(' ').some(name => name.endsWith(suffix)))
+		const mount = async () => {
+			window.__hooks.length = 0
+			window.__effects = []
+			window.__render(band.type, band.props)
+			const cleanups = window.__effects.splice(0).map(effect => effect())
+			await settle()
+			const tree = window.__render(band.type, band.props)
+			return { tree, cleanups }
+		}
+		const first = await mount()
+		const nodes = walk(first.tree)
+		const chips = named(nodes, '-node')
+		const edges = nodes.filter(node => node.type === 'path')
+		const head = named(nodes, '-head')[0] ?? null
+		const headText = (head?.props?.children ?? []).map(child => child?.props?.children ?? null)
+		const stage = named(nodes, '-stage')[0] ?? null
+		const ids = chips.map(chip => named(walk(chip), '-id')[0]?.props?.children ?? null)
+		const toggle = named(nodes, '-toggle')[0] ?? null
+		toggle?.props?.onClick?.()
+		const closed = window.__render(band.type, band.props)
+		const closedNamed = walk(closed)
+		const closedOpen = named(closedNamed, '-viewport').length
+		const closedToggle = named(closedNamed, '-toggle')[0] ?? null
+		closedToggle?.props?.onClick?.()
+		const reopened = window.__render(band.type, band.props)
+		const reopenedOpen = named(walk(reopened), '-viewport').length
+
+		// A zerg plan has no edges by construction: the shards are independent,
+		// and the band still shows them, in one row.
+		board = {
+			objective: 'read three files',
+			mode: 'zerg',
+			phase: 'settled',
+			criteria: [],
+			nodes: [
+				{ id: 'a', goal: 'read a', dependsOn: [], wave: 0, state: 'success', attempts: 1, summary: 'a is read' },
+				{ id: 'b', goal: 'read b', dependsOn: [], wave: 0, state: 'success', attempts: 1, summary: '' },
+			],
+		}
+		for (const cleanup of first.cleanups) if (typeof cleanup === 'function') cleanup()
+		const zergRound = await mount()
+		const zergNodes = walk(zergRound.tree)
+		const zergEdges = zergNodes.filter(node => node.type === 'path')
+		const zergChips = named(zergNodes, '-node')
+
+		// A Session that never declared a plan is a Session the band does not
+		// draw in, so the Fleet view is the whole panel for it.
+		board = null
+		for (const cleanup of zergRound.cleanups) if (typeof cleanup === 'function') cleanup()
+		const emptyRound = await mount()
+		const empty = emptyRound.tree
+
+		for (const cleanup of emptyRound.cleanups) if (typeof cleanup === 'function') cleanup()
+		window.fetch = previousFetch
+		window.__hooks.length = 0
+		window.__hooks.push(...lent)
+		return {
+			reads,
+			panel: panel?.props?.className ?? null,
+			band: band?.type?.name ?? null,
+			live: first.tree === null ? null : {
+				className: first.tree.props?.className ?? null,
+				mode: first.tree.props?.['data-mode'] ?? null,
+				phase: first.tree.props?.['data-phase'] ?? null,
+				head: headText,
+				chips: ids,
+				attempts: named(nodes, '-attempts').map(node => node.props?.children ?? null),
+				edges: edges.map(node => ({ state: node.props?.['data-state'] ?? null, live: node.props?.['data-live'] ?? null, d: node.props?.d ?? null })),
+				stage: stage?.props?.style ?? null,
+				objective: named(nodes, '-objective')[0]?.props?.children ?? null,
+			},
+			collapsed: { viewport: closedOpen, toggle: closedToggle?.props?.['aria-expanded'] ?? null },
+			reopened: reopenedOpen,
+			zerg: { mode: zergRound.tree?.props?.['data-mode'] ?? null, edges: zergEdges.length, chips: zergChips.length },
+			empty: empty === null ? null : empty?.props?.className ?? String(empty),
+		}
+	})
+	check('the Fleet panel is a column: the run\'s graph above, the plugin\'s view in the body',
+		graph?.panel === 'dsh-purifier-fleet' && graph?.band === 'FleetGraph', JSON.stringify({ panel: graph?.panel, band: graph?.band }))
+	check('a terran plan draws its nodes and its edges, in the plan\'s own order',
+		graph?.live?.className === 'dsh-purifier-graph' && graph.live.mode === 'terran' && graph.live.phase === 'running'
+			&& graph.live.chips?.join(',') === 'lib,test,total' && graph.live.edges.length === 2
+			&& graph.live.edges.every(edge => typeof edge.d === 'string' && edge.d.startsWith('M ')),
+		JSON.stringify(graph?.live))
+	check('and the head says the mode, how far it has got, and where the run is',
+		graph?.live?.head?.[0] === 'core graph' && graph.live.head?.[1] === 'terran'
+			&& graph.live.head?.[2] === '1/3' && graph.live.head?.[3] === 'running…',
+		JSON.stringify(graph?.live?.head))
+	check('a node carries its own state, the attempts a repair took, and the shape of its wave',
+		graph?.live?.attempts?.join(',') === '×2'
+			&& graph?.live?.stage?.width === '440px' && graph?.live?.stage?.height === '78px',
+		JSON.stringify({ attempts: graph?.live?.attempts, stage: graph?.live?.stage }))
+	check('the band collapses to its head and opens again',
+		graph?.collapsed?.viewport === 0 && graph?.collapsed?.toggle === 'false' && graph?.reopened === 1,
+		JSON.stringify({ collapsed: graph?.collapsed, reopened: graph?.reopened }))
+	check('a zerg plan shows its shards and no edges',
+		graph?.zerg?.mode === 'zerg' && graph?.zerg?.edges === 0 && graph?.zerg?.chips === 2,
+		JSON.stringify(graph?.zerg))
+	check('a Session with no plan adds no band at all', graph?.empty === null, String(graph?.empty))
+	check('each mount reads its own Session once, from the board route',
+		Array.isArray(graph?.reads) && graph.reads.length === 3
+			&& graph.reads.every(read => read.url === '/purifier/core' && read.body === JSON.stringify({ session: 'session-graph' })),
+		JSON.stringify(graph?.reads))
 
 	// The loader serves a bundle as a same-origin classic script and evaluates it
 	// again on every re-sync — an HMR rebuild, a second revision of the same row,

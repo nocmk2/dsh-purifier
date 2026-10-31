@@ -228,3 +228,168 @@
     transition: none;
   }
 }
+
+/* The composer in the modes that do not type.
+
+   NORMAL owns the keys, which is the whole of the mode, and the one thing the
+   card never said was that it was not listening. It stood exactly as INSERT left
+   it: the same height, the same placeholder inviting a sentence, the same
+   controls row, and a caret this bundle draws for any focused field. A reader
+   who came back to the composer with a question typed a key and watched it move
+   the cursor over a message, with nothing on the card to explain why — the field
+   looked open and was not. The mode chip in the dock said NORMAL, but it was a
+   word under the card rather than a property of it, read after the mistake
+   rather than before it. The shelf now carries that word itself, and stands the
+   focus light down: the two rules after the fold are that word and that light.
+
+   So the card is folded to a shelf outside INSERT. One line of the draft is left
+   — the beginning of it, which is what the field's own scrollport is put back to
+   — and the controls row stands down: those are the pointer's controls, and the
+   mode is the keyboard's. What is left is 36px of card under the conversation
+   with the draft's first line on it, and when the draft is empty the line says
+   the one thing a reader needs at that moment: how to get back. The fold is
+   keyed on the layer's own attribute rather than on a class written into the
+   shell's card, so the layer still owns no shell element and a mode change costs
+   one rule and no render. There is no transition: the fold changes the very
+   boxes the layer measures its stops from, and a height still moving when the
+   next key arrives is a cursor drawn from a box that has already gone.
+
+   The one card left alone is the workspace trigger — a composer with no
+   workspace is a picker, and the picker is what its own row is for. The same
+   rule is why a locked field keeps the shell's placeholder: "Press i to type"
+   would be a promise the editor cannot keep. */
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])) {
+  gap: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  cursor: default;
+}
+
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])) [data-composer-input] {
+  box-sizing: border-box;
+  /* All three, because the field is a contenteditable whose height is its
+     content's everywhere else: the cap is what makes the fold survive the shell's
+     own inline height, and the min-height is what keeps the shelf a shelf when
+     the draft is empty. A paragraph wider than the bar stays one line. */
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0 8px 0 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  cursor: default;
+}
+
+/* The row is the pointer's. Hidden rather than moved, so nothing about it is
+   laid out: the card's own gap is zero above, and the only thing left in the
+   card after this is the line the reader is looking at. The local name is the
+   one the composer sheet already binds the row's padding to. */
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])) [class*='_row'] {
+  display: none;
+}
+
+/* The empty shelf says how to get back, in the shell's own placeholder dress:
+   its grey, its line box, its left edge. The shell's own placeholder is hidden
+   because it is a node this bundle does not own and cannot rewrite — and because
+   it is the invitation that was read as "type here" in the first place. */
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):has([data-composer-placeholder]):not(:has([data-composer-input][aria-disabled='true'])) [data-composer-placeholder] {
+  visibility: hidden;
+}
+
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):has([data-composer-placeholder]):not(:has([data-composer-input][aria-disabled='true'])) [data-composer-input]::before {
+  content: 'Press i to type';
+  color: var(--dsw-alias-label-caption, #81858c);
+}
+
+/* The light on the card's top edge is the draft's, so it goes with the draft.
+   That light answers one question — would a key arriving now land in the field?
+   — and the fold answers it a second way: outside INSERT this field is a shelf,
+   and the next key belongs to the layer. The shell still hands the composer the
+   focus when a session opens, and a click on the shelf still leaves it there, so
+   the field's focus alone kept the edge lit over a card that would not take a
+   character: the strongest thing on the card said "type here" while the letter
+   keys walked the conversation. The rule below is keyed on the attribute the
+   fold is keyed on and stands after the composer sheet's own light, so the two
+   states are one condition rather than two. A shell without this layer never
+   carries the attribute, and the light is still the shell's there; in INSERT it
+   is the field's again. It leaves as the fold lands rather than staying lit over
+   a card that has just changed shape. */
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]::before {
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+/* The tab's edge is that same light turned up over the tab (see the next sheet),
+   so it goes with the light: a shelf that will not take a character should not
+   wear the line that says it will. The extra ancestor class outranks the next
+   sheet's focus rule, which is assembled after this one; the fold has to win on
+   specificity rather than on order. */
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card] .dsh-purifier-next .dsh-purifier-next-tab::after {
+  opacity: 0;
+}
+
+/* The shelf says which mode it is in. The dock says it too, but the dock is
+   under the card and is read after the mistake; the card is what a reader looks
+   at when they are about to type. So the folded card carries the word at its
+   leading edge, in the mode's own ink — the blue the dock's chip takes — and the
+   draft begins after it. The word hangs on '::after', the pseudo the light does
+   not use; the no-workspace picker, which draws its dashed outline there, is
+   excluded, as is a locked field that cannot keep the promise the mode makes.
+   It is gated on the status line's own data-mode as well as the typing
+   attribute: VISUAL, HINT, HELP and the : line are not NORMAL and do not wear
+   its name. The padding is what keeps the word a gutter rather than a label
+   lying over the draft: the first character of a written line and the first
+   character of Press i to type begin in the same column. The word takes no
+   pointer events — a click on it is a click on the shelf. */
+html:has(.dsh-purifier-vim[data-typing='off'] .dsh-purifier-vim-mode[data-mode='normal'])
+  [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):not(:has([data-composer-input][aria-disabled='true']))::after {
+  content: 'NORMAL';
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  z-index: 2;
+  transform: translateY(-50%);
+  color: var(--dsw-alias-state-business-primary, #4176e6);
+  font-family: var(--dsw-font-family, inherit);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 12px;
+  letter-spacing: 0.09em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+html:has(.dsh-purifier-vim[data-typing='off'] .dsh-purifier-vim-mode[data-mode='normal'])
+  [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):not(:has([data-composer-input][aria-disabled='true'])) [data-composer-input] {
+  padding-left: 78px;
+}
+
+/* The run edge is still the stop while a turn is out, and still has to be
+   findable from the shelf: the strip's 12px of vertical padding was cut for a
+   card four times this tall, and in the bar it would push its own mark out of
+   the box. */
+html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card] .dsh-purifier-flow {
+  padding: 0;
+}
+
+/* The next-prompts tab keeps its place on the shelf — the suggestions are for the
+   reading state — but its keycap is the one thing there that is not true: Tab
+   walks the shell's controls in NORMAL, and only INSERT hands it back to the
+   draft. The label and the pointer's press stay; the promise goes. */
+html:has(.dsh-purifier-vim[data-typing='off']) .dsh-purifier-next-key {
+  display: none;
+}
+
+/* And the caret is not seen in a field that will not take a character. The
+   caret knows which field it is standing in; this is the sheet deciding that a
+   composer in NORMAL is not one of the places it means what it says. Hidden
+   rather than taken out: the overlay is still where the layout put it, which is
+   what keeps a repaint from moving it, and the field's own caret is already
+   transparent behind the attribute the caret writes — so the shelf has neither
+   caret, and the one it would have had is still measurable to anything that
+   asks where it stands. */
+html:has(.dsh-purifier-vim[data-typing='off']) .dsh-purifier-caret[data-field='composer'] {
+  visibility: hidden;
+}

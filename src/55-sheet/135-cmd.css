@@ -212,21 +212,23 @@ html [data-composer-card][data-dsh-purifier-cmd] [data-composer-input] {
 /* The corner control, in a command line. It is the card's own action button —
    the arrow that sends a prompt — and a command line is never a prompt, so the
    mark is redrawn as the shell's prompt instead: a chevron with the cursor
-   under it, at the same 15px inside the 28px box the send mark takes. The
+   under it, at the same 18px inside the 28px box the send mark takes, and in
+   the same hand — the shell's own chevron, on its 16-unit grid at the regular
+   one-unit stroke, drawn tall enough to stand as large as the send arrow. The
    press is taken by script and runs the line; this is only what it looks
    like. */
 html [data-composer-card][data-dsh-purifier-cmd] [class*='_standardControls'] ~ [class*='_primary'] {
-	--dsh-purifier-run-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.1 4.8 9.4 8l-3.3 3.2'/%3E%3Cpath d='M10.6 11.2h2.3'/%3E%3C/svg%3E");
+	--dsh-purifier-run-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1'%3E%3Cpath d='M3 13.5 7.79289 8.70711C8.18342 8.31658 8.18342 7.68342 7.79289 7.29289L3 2.5'/%3E%3Cpath d='M10 13.5h3.5'/%3E%3C/svg%3E");
 }
 
 html [data-composer-card][data-dsh-purifier-cmd] [class*='_standardControls'] ~ [class*='_primary']::before {
-	-webkit-mask: var(--dsh-purifier-run-mark) center / 15px 15px no-repeat;
-	mask: var(--dsh-purifier-run-mark) center / 15px 15px no-repeat;
+	-webkit-mask: var(--dsh-purifier-run-mark) center / 18px 18px no-repeat;
+	mask: var(--dsh-purifier-run-mark) center / 18px 18px no-repeat;
 }
 
 /* A command line to run is something to run even when it is one character
-   long, so the corner keeps the reader's ink rather than standing down to the
-   caption grey the shell gives a composer with nothing to send. */
+   long, so the corner keeps the reader's full ink rather than standing down to
+   the 40% the shell gives a composer with nothing to send. */
 html [data-composer-card][data-dsh-purifier-cmd] [class*='_standardControls'] ~ [class*='_primary']:disabled {
-	color: var(--dsw-alias-label-primary);
+	opacity: 1;
 }

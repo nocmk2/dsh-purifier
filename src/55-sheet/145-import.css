@@ -108,6 +108,9 @@
 }
 
 .${IMPORT_CLASS}-scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
   padding: 3px 8px;
   border-radius: var(--dsw-radius-sm);
@@ -120,6 +123,65 @@
 .${IMPORT_CLASS}-scan:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+/* The scan's waiting face: the control keeps its place and its ink, and says
+   the two things a pressed control can honestly say — it is still holding the
+   work, and the work has a name. Disabled, it would have faded to half ink and
+   read as unavailable, which is the opposite of what a scan in flight is. */
+.${IMPORT_CLASS}-scan[data-busy='true']:disabled {
+  opacity: 1;
+  cursor: progress;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The ring is the shell's spinner at 12px: a track at a quarter ink under an
+   arc that both turns and lengthens. It is the same glyph the rail draws for a
+   running session, so "this is working" is one language across the bundle. */
+.${IMPORT_CLASS}-spin {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.${IMPORT_CLASS}-scan[data-busy='true'] .${IMPORT_CLASS}-spin {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.${IMPORT_CLASS}-spinRing {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+
+.${IMPORT_CLASS}-spinTrack,
+.${IMPORT_CLASS}-spinArc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.${IMPORT_CLASS}-spinTrack {
+  opacity: 0.22;
+}
+
+.${IMPORT_CLASS}-spinArc {
+  stroke-dasharray: 12 52;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation:
+    dsh-purifier-import-turn 0.9s linear infinite,
+    dsh-purifier-import-dash 1.4s ease-in-out infinite;
+}
+
+@keyframes dsh-purifier-import-turn {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dsh-purifier-import-dash {
+  0%, 100% { stroke-dasharray: 12 52; }
+  50% { stroke-dasharray: 32 52; }
 }
 
 /* ------------------------------------------------------------- the target */
@@ -158,6 +220,160 @@
   outline-offset: 1px;
 }
 
+/* ------------------------------------------------------- the first scan */
+
+/* The list has not been answered yet, and these three rows hold its shape so
+   the panel does not open at the height of its head and then grow. They are
+   bars rather than sentences on purpose: the sentence is the status line's,
+   and a placeholder that spoke would say the same thing twice. */
+.${IMPORT_CLASS}-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.${IMPORT_CLASS}-bone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 5px 8px;
+}
+
+.${IMPORT_CLASS}-boneTick,
+.${IMPORT_CLASS}-boneLine,
+.${IMPORT_CLASS}-boneGo {
+  display: block;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.${IMPORT_CLASS}-boneTick {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+}
+
+.${IMPORT_CLASS}-boneText {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.${IMPORT_CLASS}-boneLine {
+  height: 8px;
+  border-radius: 3px;
+}
+
+.${IMPORT_CLASS}-boneLine[data-line='title'] {
+  width: 46%;
+}
+
+.${IMPORT_CLASS}-boneLine[data-line='meta'] {
+  width: 68%;
+  height: 6px;
+  opacity: 0.72;
+}
+
+.${IMPORT_CLASS}-boneGo {
+  flex: none;
+  width: 46px;
+  height: 16px;
+  border-radius: var(--dsw-radius-sm);
+}
+
+/* The three rows breathe in step, a sixteenth of a second apart: enough to
+   read as a list being filled rather than three bars flickering together,
+   slow enough that it does not compete with the ring above it. */
+@media (prefers-reduced-motion: no-preference) {
+  .${IMPORT_CLASS}-bone {
+    animation: dsh-purifier-import-breathe 1.6s ease-in-out infinite;
+  }
+
+  .${IMPORT_CLASS}-bone:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+
+  .${IMPORT_CLASS}-bone:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+}
+
+@keyframes dsh-purifier-import-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* ------------------------------------------------------ the master tick */
+
+/* The row above the rows: one box for the whole list.
+
+   A batch is one gesture repeated, and the list holds up to twenty-five
+   sessions — twenty-five clicks before the foot offers a batch at all. The
+   master stands exactly where the rows' own ticks stand: the same 8px inset,
+   the same 12px gap, the same platform checkbox, so the column of boxes it
+   heads reads as one column and the words after it start on the rows' own
+   title edge.
+
+   It stands outside the list's scroller rather than as its first row. A reader
+   who has scrolled to the twenty-fifth session is still deciding about all of
+   them, and a tick that scrolls away is a tick they have to hunt for. The
+   hairline under it is the panel's one divider rather than the edge of a
+   control, and it answers one question at a glance: this box is not a row's.
+   Above it the list is one thing; below it the list is the rows. */
+.${IMPORT_CLASS}-all {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 5px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  transition: opacity 120ms var(--ds-ease-in-out, ease);
+}
+
+/* A rescan dims it with the rows it speaks for: one answer old, not absent. */
+.${IMPORT_CLASS}-all[data-busy='true'] {
+  opacity: 0.5;
+}
+
+.${IMPORT_CLASS}-pickAll {
+  flex: none;
+  margin: 0 0 0 8px;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.${IMPORT_CLASS}-pickAll:disabled {
+  cursor: default;
+}
+
+/* The words are the state: unticked the control offers the whole list, ticked
+   it offers to undo it. Quieter than a row's title, because it is a statement
+   about the list rather than an entry in it. */
+.${IMPORT_CLASS}-allLabel {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.${IMPORT_CLASS}-allLabel:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.${IMPORT_CLASS}-pickAll:disabled + .${IMPORT_CLASS}-allLabel {
+  cursor: default;
+  color: var(--dsw-alias-label-caption);
+}
+
 /* --------------------------------------------------------------- the list */
 
 .${IMPORT_CLASS}-list {
@@ -168,8 +384,17 @@
   padding: 0;
   list-style: none;
   max-height: 320px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  transition: opacity 120ms var(--ds-ease-in-out, ease);
+}
+
+/* A rescan keeps the rows the reader is looking at — they are still the rows
+   the buttons under them act on — and dims them instead of replacing them with
+   the bones: the list is one answer old, not absent. */
+.${IMPORT_CLASS}-list[data-busy='true'] {
+  opacity: 0.5;
 }
 
 /* One session: what it is called over how much of it there is, and the button
@@ -189,13 +414,20 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.${IMPORT_CLASS}-row > .${IMPORT_CLASS}-row {
+/* The row's text needs a class of its own. Sharing the row class with the li
+   meant the li's align-items: center reached this column as well, and a centred
+   column shrinks each line to its content: a long path then starts under the
+   checkbox and runs off both ends of the list, and a short title floats to the
+   middle of the row. Stretching is what keeps both lines on the same left edge,
+   each one ending in an ellipsis when it is too long. */
+.${IMPORT_CLASS}-rowText {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 1px;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0;
+  text-align: start;
 }
 
 /* The tick that puts a session in a batch: the platform's own checkbox, in the
@@ -274,12 +506,24 @@
   min-width: 0;
 }
 
+/* The status line is the panel's one sentence at a time: while a scan is out
+   it is the long one — what is being read, and that it takes a moment — and
+   once the answer is here it is the count or the refusal. The ring sits before
+   the words rather than inside them, so the line keeps the single text node a
+   screen reader announces. */
 .${IMPORT_CLASS}-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+.${IMPORT_CLASS}-statusText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -293,6 +537,10 @@
 
 .${IMPORT_CLASS}-status[data-state='done'] {
   color: var(--dsw-alias-state-business-primary);
+}
+
+.${IMPORT_CLASS}-status[data-state='busy'] {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .${IMPORT_CLASS}-open {
@@ -313,4 +561,13 @@
 .${IMPORT_CLASS}-open:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
+}
+
+/* A reader who asked for less motion keeps a still arc: a gap in a track still
+   says "not finished", and the status line says it in words as well. */
+@media (prefers-reduced-motion: reduce) {
+  .${IMPORT_CLASS}-spinArc {
+    animation: none;
+    stroke-dasharray: 20 52;
+  }
 }

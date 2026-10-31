@@ -40,98 +40,48 @@
  * `configForms` service whose `get('purifier')` answers a scope with
  * `getSnapshot()`, a `subscribe()` and a recording `mutate()`.
  *
- * Puppeteer is not a dependency of this package — it is whatever the machine
- * already has installed globally. The check says so and skips when it is absent,
+ * Puppeteer is a locked development dependency, with legacy global fallback.
+ * The check says so and skips locally when it is absent (strict runs fail),
  * and it skips when the shell's bundle cannot be read.
  *
  * Usage:
  *   node wordmark.browser.mjs
+ *   node wordmark.browser.mjs --docs      # explicitly refresh docs/wordmark-*.png
  *   node wordmark.browser.mjs --keep      # leave the fixture page on disk
- *   node wordmark.browser.mjs --refresh   # re-read the shell sources from the asar
+ *   Shell sources are always read fresh from DSH_PURIFIER_ASAR.
  */
 
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { readAsarText } from './test/support/asar.mjs'
+import { createChecks } from './test/support/check.mjs'
+import { loadPuppeteer } from './test/support/dependencies.mjs'
+import { environment } from './test/support/environment.mjs'
+import { BOOT } from './test/browser/boot.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
-const refresh = process.argv.includes('--refresh')
-const failures = []
-const lines = []
-
-/**
- * Record one check.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+const shotDir = process.argv.includes('--docs') ? path.join(here, 'docs') : path.join(os.tmpdir(), 'dsh-purifier-wordmark-shots')
+const { check, lines, failures } = createChecks()
 
 /** A note that is not a check: the fixture saying what it was built out of. */
 function note(text) {
 	lines.push(`      ${text}`)
 }
 
-/**
- * Find a puppeteer this machine already has. The package does not depend on one,
- * and shipping a browser with a cosmetic profile bundle would be absurd, so the
- * check borrows the global install and skips itself when there is none.
- * @returns the module, or null.
- */
-function loadPuppeteer() {
-	const roots = []
-	try {
-		roots.push(execFileSync('npm', ['root', '-g'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())
-	} catch { /* npm is not on PATH; the other roots may still answer. */ }
-	roots.push(path.join(process.env.HOME ?? '', '.dsh/profiles/desktop/node_modules'))
-	for (const root of roots) {
-		if (root === '' || !fs.existsSync(path.join(root, 'puppeteer', 'package.json'))) continue
-		try {
-			const require = createRequire(path.join(root, 'anchor.cjs'))
-			return require('puppeteer')
-		} catch { /* try the next root */ }
-	}
-	return null
-}
 
 /** Where the installed shell lives on this machine. */
-const ASAR = '/Applications/DeepSeek Harness.app/Contents/Resources/app.asar'
+const ASAR = environment.asar
 const SIDEBAR = 'dsh/node_modules/@deepseek-ai/dsh-client-ui-sidebar/lib/client.js'
 const THEME = 'dsh/node_modules/@deepseek-ai/dsh-client-ui-theme/lib/client.js'
 
-/**
- * Pull one file out of the installed shell's asar, through whatever `asar` this
- * machine can run. The extraction is cached, so a second run is instant;
- * `--refresh` re-reads the app.
- * @param entry - the path inside the archive.
- * @param label - a short name for the cache key.
- * @returns the file's text, or null when the shell cannot be read.
- */
-function fromAsar(entry, label) {
-	const cache = path.join(os.tmpdir(), 'dsh-purifier-wordmark-fixture', `${label}.js`)
-	if (!refresh && fs.existsSync(cache) && fs.statSync(cache).size > 0) return fs.readFileSync(cache, 'utf8')
-	if (!fs.existsSync(ASAR)) return null
-	const out = path.join(os.tmpdir(), 'dsh-purifier-wordmark-extract', label)
-	fs.rmSync(out, { recursive: true, force: true })
-	fs.mkdirSync(out, { recursive: true })
-	try {
-		execFileSync('npx', ['--yes', 'asar', 'extract-file', ASAR, entry], { cwd: out, stdio: ['ignore', 'ignore', 'pipe'] })
-	} catch {
-		return null
-	}
-	const produced = path.join(out, path.basename(entry))
-	if (!fs.existsSync(produced)) return null
-	fs.mkdirSync(path.dirname(cache), { recursive: true })
-	fs.copyFileSync(produced, cache)
-	return fs.readFileSync(cache, 'utf8')
+/** Read the selected archive on every run; --refresh remains a harmless legacy flag. */
+function fromAsar(entry) {
+	try { return readAsarText(ASAR, entry) }
+	catch { return null }
 }
 
 /**
@@ -765,11 +715,11 @@ function layerCount(value) {
 const puppeteer = loadPuppeteer()
 if (puppeteer === null) {
 	console.log('skip  puppeteer is not installed on this machine; the wordmark drive did not run')
-	console.log('      install it with: npm install -g puppeteer')
+	console.log('      install dev dependencies with: npm ci')
 	process.exit(0)
 }
 
-const sidebarSource = fromAsar(SIDEBAR, 'sidebar')
+const sidebarSource = fromAsar(SIDEBAR)
 const parsed = sidebarSource === null ? null : parseSidebar(sidebarSource)
 if (parsed === null) {
 	console.log(`skip  the shell's sidebar bundle could not be read from ${ASAR}; the wordmark drive did not run`)
@@ -797,7 +747,7 @@ function themeMarker(theme) {
 	return match === null ? null : match[1]
 }
 
-const themeSource = fromAsar(THEME, 'theme')
+const themeSource = fromAsar(THEME)
 const sources = { ...parsed, theme: themeSource === null ? '' : parseTheme(themeSource) }
 const classes = sources.classes
 
@@ -902,6 +852,7 @@ try {
 		await tab.goto(pathToFileURL(page).href)
 		await tab.addScriptTag({ content: REACT })
 		await tab.addScriptTag({ content: SHELL })
+		await tab.addScriptTag({ content: BOOT })
 		await tab.addScriptTag({ path: path.join(here, 'lib/client.js') })
 		// The page-side boot is this harness's own code, so a failure in it is
 		// reported as such rather than as a missing element further down.
@@ -1052,9 +1003,9 @@ try {
 	check('the tracking is opened past the shell\'s own .04em cell',
 		Math.abs(Number.parseFloat(seen.service.spacing) - 1.08) < 0.02, `${seen.service.spacing} for 18px x .06em`)
 
-	fs.mkdirSync(path.join(here, 'docs'), { recursive: true })
+	fs.mkdirSync(shotDir, { recursive: true })
 	const rowClip = (box) => ({ x: box.left - 4, y: box.top - 4, width: box.width + 8, height: box.height + 8 })
-	const lightShot = path.join(here, 'docs', 'wordmark-light.png')
+	const lightShot = path.join(shotDir, 'wordmark-light.png')
 	const lightRefused = await shoot(tab, lightShot, rowClip(seen.rowBox))
 	const lightGround = await tab.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
@@ -1076,7 +1027,7 @@ try {
 		`${darkLayers} layer(s), ${dark.service.image === seen.service.image ? 'identical to the light layers' : 'different from the light layers'}`)
 	note(`light paint: ${seen.service.image}`)
 	note(`dark paint:  ${dark.service.image}`)
-	const darkShot = path.join(here, 'docs', 'wordmark-dark.png')
+	const darkShot = path.join(shotDir, 'wordmark-dark.png')
 	const darkRefused = await shoot(tab, darkShot, rowClip(dark.rowBox))
 
 	// Back to the light theme for the magnified crop and for the edit path, so
@@ -1086,7 +1037,7 @@ try {
 	await tab.setViewport({ width: 900, height: 400, deviceScaleFactor: 3 })
 	const zoom = await read()
 	const zoomClip = { x: zoom.box.left - 2, y: zoom.box.top - 2, width: zoom.box.width + 4, height: zoom.box.height + 4 }
-	const zoomShot = path.join(here, 'docs', 'wordmark-zoom.png')
+	const zoomShot = path.join(shotDir, 'wordmark-zoom.png')
 	const zoomRefused = await shoot(tab, zoomShot, zoomClip)
 	await tab.setViewport({ width: 900, height: 400, deviceScaleFactor: 2 })
 	// A shot the engine refused is not a wordmark defect: it is a page the machine

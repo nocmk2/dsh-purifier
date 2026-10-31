@@ -135,6 +135,14 @@
         # leaves the column the doors the shell ships. The door needs that
         # plugin — with no Fleet tab of its own to mount, nothing is listed.
         fleetEnabled: 1
+        # The IP pet in the corner of the page: a transparent clip that idles,
+        # breathes and answers a press. 1 stands her in the bottom-right corner;
+        # 0 leaves the page without her. Her two clips are served by this
+        # bundle's own routes from lib/pet/.
+        petEnabled: 1
+        # How wide the pet is drawn, 96-384 pixels. The height follows the
+        # clip's own 16:9 frame.
+        petSize: 190
         # The wordmark drawn beside the sidebar mark. It is typed in place on
         # the sidebar — double-click the text — and stored here, at most 32
         # characters; emptying it clears the wordmark.

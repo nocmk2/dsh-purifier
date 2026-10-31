@@ -14,13 +14,16 @@
 		 * the guide entry that opens it, beside the doors the shell ships for Files,
 		 * Context, the terminal and the browser.
 		 *
-		 * Nothing is re-drawn here. The panel under the door is the component
+		 * The family is not re-drawn. The panel under the door is the component
 		 * `dsh-context` registered, mounted where the conversation would have mounted
 		 * it, so a release that changes the Fleet tab changes this panel with it —
-		 * and a column whose plugin is gone simply has no door. The door is also the
-		 * one thing the shell counts: the guide drops every entry's description once
-		 * more than four entries are listed, so a column with this door shows five
-		 * titles and no subtitles. `fleetEnabled` is how a reader takes it back.
+		 * and a column whose plugin is gone simply has no door. What the door does
+		 * add above it is the run's graph (`73-fleet-graph.js`), because a terran
+		 * plan's nodes are not subagent Sessions and the family alone cannot show
+		 * them. The door is also the one thing the shell counts: the guide drops
+		 * every entry's description once more than four entries are listed, so a
+		 * column with this door shows five titles and no subtitles. `fleetEnabled`
+		 * is how a reader takes it back, graph and all.
 		 */
 
 		/** The slot the plugin registers its Fleet view in. */
@@ -36,6 +39,9 @@
 		const FLEET_TYPE = 'dsh-purifier/fleet'
 		const FLEET_KIND = 'purifier-fleet'
 
+		/** The panel's own box: the graph band and the plugin's view under it. */
+		const FLEET_PANEL_CLASS = 'dsh-purifier-fleet'
+
 		/**
 		 * Where the guide stands it: after Context (20) and the terminal (20), which
 		 * are the two doors whose order it must not disturb, and before the browser
@@ -50,11 +56,11 @@
 		const FLEET_COPY = {
 			en: {
 				title: 'Fleet',
-				description: 'This agent, its parents and every subagent, live.',
+				description: 'This agent, its parents and every subagent, live — with a core run’s plan above them.',
 			},
 			zh: {
 				title: '编队',
-				description: '本代理、它的上级与每个子代理，实时。',
+				description: '本代理、它的上级与每个子代理，实时；核心运行的图在其上。',
 			},
 		}
 
@@ -124,7 +130,13 @@
 		/**
 		 * The panel: whatever the Fleet view is at this render, mounted with the props
 		 * this seat was handed — the column's own session share, which is the same one
-		 * the context dashboard beside it reads.
+		 * the context dashboard beside it reads — under the run's graph.
+		 *
+		 * The graph sits above the view rather than inside it because the Fleet view
+		 * is the plugin's and is not edited here: the view knows the agent family,
+		 * and the plan a terran Session runs is not in that family. The band asks the
+		 * same board the head's core control does, so the two cannot disagree, and a
+		 * Session with no plan adds no band at all — the view is the whole panel then.
 		 *
 		 * The view is looked up per render rather than captured when the door was
 		 * registered, because the registration behind it can be replaced under a live
@@ -136,7 +148,19 @@
 		function fleetPanel(slots) {
 			return function FleetPanel(props) {
 				const view = fleetView(slots)
-				return view === null ? null : jsx(view, props)
+				if (view === null) return null
+				const sessionId = typeof props?.sessionId === 'string' ? props.sessionId : undefined
+				return jsxs('div', {
+					className: FLEET_PANEL_CLASS,
+					children: [
+						jsx(FleetGraph, { key: 'graph', sessionId }),
+						jsx('div', {
+							key: 'view',
+							className: `${FLEET_PANEL_CLASS}-body`,
+							children: jsx(view, props),
+						}),
+					],
+				})
 			}
 		}
 

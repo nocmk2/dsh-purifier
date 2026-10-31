@@ -1,15 +1,15 @@
 /* The session's views, out of the head and onto the side.
 
    The shell keeps the view switcher as a second row of the conversation header:
-   the strip is 'grid-column: 1 / -1' under the title row, so the header is an
-   even 76px tall and its hairline stands that far down the column. The tabs are
-   not chrome the head needs — they switch between two readings of the same
-   Session — so the 'viewRail' knob can stand them on their end instead, in the
-   gutter the transcript's own axis leaves at either edge of the column: the same
-   gutter, and the same 28px box, the shell's own turn rail already stands in on
-   the right. The head then drops back to the single row the shell draws for a
-   Session with one view — 10px of padding, the 30px title row, 10px under it —
-   and its hairline comes up with it, from 76px to 50px.
+   the box around the strip is 'grid-column: 1 / -1' under the title row, so the
+   header is an even 76px tall and its hairline stands that far down the column.
+   The tabs are not chrome the head needs — they switch between two readings of
+   the same Session — so the 'viewRail' knob can stand them on their end instead,
+   in the gutter the transcript's own axis leaves at either edge of the column:
+   the same gutter, and the same 28px box, the shell's own turn rail already
+   stands in on the right. The head then drops back to the single row the shell
+   draws for a Session with one view — 10px of padding, the 30px title row, 10px
+   under it — and its hairline comes up with it, from 76px to 50px.
 
    Which edge is the stage attribute's business, and the stage is the script's
    (src/28-view-rail.js): every rule below is inert unless the document carries
@@ -18,7 +18,7 @@
    two edges differ in two declarations, and in which side of a full-bleed view
    the band is reserved on.
 
-   Nothing moves in the DOM. The strip stays the header's own child, so React
+   Nothing moves in the DOM. The strip stays where the shell put it, so React
    still owns it: the click, the arrow keys a tablist answers, 'aria-selected'
    and the browser's focus ring are all untouched. What changes is paint — the
    strip is taken out of the head's flow and stood on its end — which is why this
@@ -46,6 +46,32 @@ html[data-purifier-view-rail] header[data-window-drag]:has([data-conversation-ta
   position: relative;
   min-height: 0;
   padding-bottom: 10px;
+}
+
+/* Since 0.2.1-rc.3 the strip is not the head's own child: the row under the
+   title is a box of its own, and the strip is one of its children. The other is
+   the entry menu's '...' button — the shell's 'More conversation views' control
+   — which comes with the row and stays in its flow. Left alone the row is a
+   third line the head never had: its 10px lead-in plus the 20.5px the menu's box
+   adds push the hairline from 50px to 81px, the rail down with it, and the
+   button lands in the head's leading gutter, where the rail begins.
+
+   That row is only the strip's wrapper, so it keeps none of the space it took:
+   no lead-in, no height, and the menu goes with it. The row keeps its width —
+   the shell measures that to decide how many views fit beside the menu — so
+   which tab stands where does not move, and 'position: static' hands the strip
+   the head's own padding box as its containing block, which is what
+   'top: 100%' below is written against. On a shell with no such row the two
+   rules match nothing. */
+html[data-purifier-view-rail] header[data-window-drag] > :not([data-conversation-tabs]):has([data-conversation-tabs]) {
+  position: static;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+html[data-purifier-view-rail] header[data-window-drag] > :not([data-conversation-tabs]):has([data-conversation-tabs]) > :not([data-conversation-tabs]) {
+  display: none;
 }
 
 /* The rail. The shell's strip is a row of 13/16 tabs 36px apart with 8px of

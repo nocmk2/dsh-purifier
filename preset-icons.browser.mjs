@@ -14,8 +14,8 @@
  * four have no Loader row this bundle owns, so their mark is drawn by the
  * client overlay rather than by a row icon, and the file is the same either way.
  *
- * Puppeteer is not a dependency of this package — it is whatever the machine
- * already has installed globally. The check says so and skips when it is absent.
+ * Puppeteer is a locked development dependency, with legacy global fallback.
+ * CI and strict runs require it; it is never a runtime dependency of the plugin.
  *
  * Usage:
  *   node preset-icons.browser.mjs
@@ -26,42 +26,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { createChecks } from './test/support/check.mjs'
+import { loadPuppeteer } from './test/support/dependencies.mjs'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
 const docs = process.argv.includes('--docs')
-const failures = []
-const lines = []
+const { check, lines, failures } = createChecks()
 
-/**
- * Record one check.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
-
-/** Find a puppeteer this machine already has. */
-function loadPuppeteer() {
-	const roots = []
-	try {
-		roots.push(execFileSync('npm', ['root', '-g'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())
-	} catch { /* npm is not on PATH; the other root may still answer. */ }
-	roots.push(path.join(process.env.HOME ?? '', '.dsh', 'profiles', 'node_modules'))
-	for (const root of roots) {
-		if (root === '' || !fs.existsSync(path.join(root, 'puppeteer', 'package.json'))) continue
-		try {
-			return createRequire(path.join(root, 'anchor.cjs'))('puppeteer')
-		} catch { /* try the next root */ }
-	}
-	return null
-}
 
 // The whole roster the bundle can draw a mark for, in the order the picker
 // lists it: the shell's own four presets first, then the three this bundle
@@ -109,7 +82,7 @@ const asTheAppDrawsIt = icons.map((icon) => {
 const puppeteer = loadPuppeteer()
 if (puppeteer === null) {
 	console.log('skip  puppeteer is not installed on this machine; the icon drive did not run')
-	console.log('      install it with: npm install -g puppeteer')
+	console.log('      install dev dependencies with: npm ci')
 	process.exit(0)
 }
 

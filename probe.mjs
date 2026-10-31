@@ -44,19 +44,8 @@ const REPORT = process.env.DSH_PURIFIER_PROBE_REPORT ?? '/tmp/dsh-purifier-probe
 const TOP_REPORT = REPORT.replace(/\.json$/, '-purifier-core-probe.json')
 const PRESET_REPORT = REPORT.replace(/\.json$/, '-core-probe-row.json')
 
-const failures = []
-const lines = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './test/support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 /** The scratch profile's manifest: the two shipped layers plus this bundle. */
 const MANIFEST = {

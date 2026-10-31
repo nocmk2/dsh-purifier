@@ -68,7 +68,8 @@
 				title: 'Import a session',
 				note: 'Read a conversation another coding agent kept on this machine, and open it here as a Session of this harness — its turns become the context the next reply is written against.',
 				rescan: 'Scan again',
-				scanning: 'Reading what the other agents on this machine have…',
+				scanning: 'Scanning…',
+				scanHint: 'Reading the sessions the other agents kept on this machine — this can take a moment…',
 				unavailable: 'Nothing to read: this page could not reach the host’s importer.',
 				empty: 'No sessions found.',
 				target: 'File the import under',
@@ -81,6 +82,8 @@
 				refused: (reason) => `The import did not happen: ${reason}.`,
 				ready: (agent, count) => `${agent} has ${count} sessions; showing the newest.`,
 				pickRow: (title) => `Select “${title}”`,
+				selectAll: (count) => `Select all (${count})`,
+				clearAll: 'Clear all',
 				importPicked: (count) => `Import ${count} selected`,
 				batching: (at, count) => `Importing ${at} of ${count}…`,
 				batched: (ok, count, reason) => (ok === count
@@ -93,7 +96,8 @@
 				title: '导入会话',
 				note: '把本机其他编程 agent 的会话读进来，在这里开成一个 DSH 会话——它原本的对话会成为下一轮回答所依据的上下文。',
 				rescan: '重新扫描',
-				scanning: '正在读取本机其他 agent 的会话…',
+				scanning: '扫描中…',
+				scanHint: '正在读取本机其他 agent 的会话，可能要等一会儿…',
 				unavailable: '读不到内容：这个页面联系不上宿主机的导入接口。',
 				empty: '没有找到会话。',
 				target: '导入到',
@@ -106,6 +110,8 @@
 				refused: (reason) => `没有导入成功：${reason}。`,
 				ready: (agent, count) => `${agent} 共 ${count} 个会话，这里显示最新的。`,
 				pickRow: (title) => `选中「${title}」`,
+				selectAll: (count) => `全选（${count}）`,
+				clearAll: '取消全选',
 				importPicked: (count) => `导入所选的 ${count} 个`,
 				batching: (at, count) => `正在导入第 ${at} 个，共 ${count} 个…`,
 				batched: (ok, count, reason) => (ok === count
@@ -157,6 +163,68 @@
 		}
 
 		/**
+		 * The ring that turns while the panel is waiting on the host.
+		 *
+		 * A scan walks every other agent's transcript tree, so it is the one
+		 * thing this panel does that is not over by the next frame. The ring is
+		 * the shell's own spinner — a track at a quarter ink under an arc that
+		 * both turns and lengthens — drawn at the 12px the scan's line box can
+		 * hold, so the wait reads the same in the bar, in the foot's status
+		 * line, and in the rail's running rows above.
+		 * @returns the ring, hidden from a reader that cannot see it.
+		 */
+		function importSpin() {
+			return jsx('span', {
+				className: `${IMPORT_CLASS}-spin`,
+				'aria-hidden': 'true',
+				children: jsx('svg', {
+					className: `${IMPORT_CLASS}-spinRing`,
+					viewBox: '0 0 24 24',
+					width: 12,
+					height: 12,
+					focusable: 'false',
+					children: [
+						jsx('circle', { className: `${IMPORT_CLASS}-spinTrack`, cx: 12, cy: 12, r: 9 }, 'track'),
+						jsx('circle', { className: `${IMPORT_CLASS}-spinArc`, cx: 12, cy: 12, r: 9 }, 'arc'),
+					],
+				}, 'ring'),
+			}, 'spin')
+		}
+
+		/**
+		 * Three rows of the list's own shape, for the first scan.
+		 *
+		 * A scan that has not answered yet has nothing to draw, and an empty
+		 * list under a spinner is a panel that appears to have finished with
+		 * nothing. The bones hold the lines the rows will take — a tick, a
+		 * title, a place-and-age line, a button — so the panel opens at close
+		 * to the height it will keep, and they say nothing at all, because a
+		 * reader who cannot see them already has the status line's sentence.
+		 * @returns the placeholder rows.
+		 */
+		function importBones() {
+			return jsx('div', {
+				className: `${IMPORT_CLASS}-skeleton`,
+				'data-import': 'skeleton',
+				'aria-hidden': 'true',
+				children: [0, 1, 2].map((at) => jsxs('div', {
+					className: `${IMPORT_CLASS}-bone`,
+					children: [
+						jsx('span', { className: `${IMPORT_CLASS}-boneTick` }, 'tick'),
+						jsxs('span', {
+							className: `${IMPORT_CLASS}-boneText`,
+							children: [
+								jsx('span', { className: `${IMPORT_CLASS}-boneLine`, 'data-line': 'title' }, 'title'),
+								jsx('span', { className: `${IMPORT_CLASS}-boneLine`, 'data-line': 'meta' }, 'meta'),
+							],
+						}, 'text'),
+						jsx('span', { className: `${IMPORT_CLASS}-boneGo` }, 'go'),
+					],
+				}, `bone-${at}`)),
+			}, 'skeleton')
+		}
+
+		/**
 		 * The panel itself.
 		 *
 		 * It reads once when it appears — a scan is the host's work, and the page
@@ -183,6 +251,7 @@
 			// The sessions ticked for a batch, by id, in the agent the list shows.
 			const [picked, setPicked] = useState([])
 			const targetId = `${props.view.formId}-import-target`
+			const allId = `${props.view.formId}-import-all`
 			/**
 			 * Read what the other agents have. The panel keeps the last answer
 			 * while a new one is in flight, so pressing "scan again" does not blank
@@ -215,6 +284,18 @@
 			if (!enabled) return null
 			const current = (sources ?? []).find((entry) => entry.id === agent) ?? null
 			const workspaces = IMPORT_SHELL.workspaces?.() ?? []
+			// Waiting is wider than `scanning`: on the panel's first pass the
+			// effect has not asked yet, and a list with nothing in it and no word
+			// about why is the state this loading face exists to replace. Once the
+			// host has answered, `sources` is an array even when it is empty, so
+			// "nothing found" and "still reading" stay two different faces.
+			const waiting = sources === null || scanning
+			// The rows the master tick speaks for: the ones on screen, which is the
+			// set the foot's batch acts on. The agent's history is longer than the
+			// list — the listing carries its newest twenty-five — so a tick that
+			// meant "all twelve" would promise rows nothing here can name.
+			const rowIds = (current?.sessions ?? []).map((session) => session.id)
+			const allTicked = rowIds.length > 0 && rowIds.every((id) => picked.includes(id))
 			/**
 			 * The one request an import is, for one session.
 			 * @param session - the row to import.
@@ -292,9 +373,20 @@
 			}
 			/** Tick or untick one session for the batch. */
 			const toggle = (id) => setPicked((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]))
+			/**
+			 * The master tick above the rows: every row the list is showing, or —
+			 * when it already holds them all — none of them. It is the batch, made
+			 * with one gesture: what it writes is the same `picked` the rows' own
+			 * ticks write, so the foot's button and the route behind it never learn
+			 * where the batch came from. Half a batch is not "all": a list with two
+			 * of seven ticked draws the master unticked, and pressing it finishes the
+			 * batch rather than clearing it.
+			 */
+			const toggleAll = () => setPicked((held) => (rowIds.every((id) => held.includes(id)) ? [] : [...rowIds]))
 			return jsxs('section', {
 				className: IMPORT_CLASS,
 				'data-import': 'panel',
+				'aria-busy': waiting ? 'true' : 'false',
 				children: [
 					jsxs('div', {
 						className: `${IMPORT_CLASS}-head`,
@@ -318,12 +410,16 @@
 									jsx('span', { className: `${IMPORT_CLASS}-count`, children: String(entry.found) }, 'count'),
 								],
 							}, entry.id)),
-							jsx('button', {
+							jsxs('button', {
 								type: 'button',
 								className: `${IMPORT_CLASS}-scan`,
-								disabled: scanning,
+								'data-busy': waiting ? 'true' : 'false',
+								disabled: waiting,
 								onClick: () => { scan() },
-								children: scanning ? strings.scanning : strings.rescan,
+								children: [
+									waiting ? importSpin() : null,
+									jsx('span', { children: waiting ? strings.scanning : strings.rescan }, 'label'),
+								],
 							}, 'scan'),
 						],
 					}, 'bar'),
@@ -347,8 +443,29 @@
 							}, 'select'),
 						],
 					}, 'target'),
-					jsx('ul', {
+					current === null ? null : jsxs('div', {
+						className: `${IMPORT_CLASS}-all`,
+						'data-import': 'all',
+						'data-busy': scanning ? 'true' : 'false',
+						children: [
+							jsx('input', {
+								type: 'checkbox',
+								id: allId,
+								className: `${IMPORT_CLASS}-pickAll`,
+								checked: allTicked,
+								disabled: busy !== '',
+								onChange: () => { toggleAll() },
+							}, 'pickAll'),
+							jsx('label', {
+								htmlFor: allId,
+								className: `${IMPORT_CLASS}-allLabel`,
+								children: allTicked ? strings.clearAll : strings.selectAll(rowIds.length),
+							}, 'label'),
+						],
+					}, 'all'),
+					sources === null ? importBones() : jsx('ul', {
 						className: `${IMPORT_CLASS}-list`,
+						'data-busy': scanning ? 'true' : 'false',
 						children: (current?.sessions ?? []).map((session) => jsxs('li', {
 							className: `${IMPORT_CLASS}-row`,
 							'data-agent': current.id,
@@ -363,7 +480,7 @@
 									onChange: () => toggle(session.id),
 								}, 'pick'),
 								jsxs('span', {
-									className: `${IMPORT_CLASS}-row`,
+									className: `${IMPORT_CLASS}-rowText`,
 									children: [
 										jsx('span', {
 											className: `${IMPORT_CLASS}-rowTitle`,
@@ -389,11 +506,19 @@
 					jsxs('div', {
 						className: `${IMPORT_CLASS}-foot`,
 						children: [
-							jsx('span', {
+							jsxs('span', {
 								className: `${IMPORT_CLASS}-status`,
-								'data-state': failed ? 'failed' : done === null ? 'idle' : 'done',
+								'data-state': waiting ? 'busy' : failed ? 'failed' : done === null ? 'idle' : 'done',
 								role: 'status',
-								children: note === '' && current !== null ? strings.ready(current.label, current.found) : note,
+								children: [
+									waiting ? importSpin() : null,
+									jsx('span', {
+										className: `${IMPORT_CLASS}-statusText`,
+										children: waiting
+											? strings.scanHint
+											: note === '' && current !== null ? strings.ready(current.label, current.found) : note,
+									}, 'text'),
+								],
 							}, 'status'),
 							picked.length === 0 ? null : jsx('button', {
 								type: 'button',

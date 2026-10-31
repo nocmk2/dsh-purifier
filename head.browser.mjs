@@ -27,45 +27,15 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { createChecks } from './test/support/check.mjs'
+import { loadPuppeteer } from './test/support/dependencies.mjs'
+import { BOOT } from './test/browser/boot.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
 const docs = process.argv.includes('--docs')
-const failures = []
-const lines = []
-
-/**
- * Record one check.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
-
-/**
- * Find a puppeteer this machine already has, the way the other drives do.
- * @returns the module, or null.
- */
-function loadPuppeteer() {
-	const roots = []
-	try {
-		roots.push(execFileSync('npm', ['root', '-g'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())
-	} catch { /* npm is not on PATH; the other roots may still answer. */ }
-	roots.push(path.join(process.env.HOME ?? '', '.dsh/profiles/desktop/node_modules'))
-	for (const root of roots) {
-		if (root === '' || !fs.existsSync(path.join(root, 'puppeteer', 'package.json'))) continue
-		try {
-			return createRequire(path.join(root, 'anchor.cjs'))('puppeteer')
-		} catch { /* try the next root */ }
-	}
-	return null
-}
+const { check, lines, failures } = createChecks()
 
 /**
  * The shell's own conversation column, at the numbers the installed
@@ -100,7 +70,10 @@ function system() {
   .CV7X_W_headerUtilities:empty { display: none; }
   .CV7X_W_headerCorner { flex: none; display: flex; align-items: center; margin-left: 8px; margin-right: -16px; }
   .CV7X_W_headerCorner:empty { display: none; }
-  .CV7X_W_tabs { position: relative; z-index: 1; display: flex; grid-column: 1 / -1; gap: 36px; margin-top: 10px; padding-left: 8px; }
+  .CV7X_W_tabs { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: flex-start; grid-column: 1 / -1; gap: 16px 20px; width: 100%; min-width: 0; margin-top: 10px; padding-left: 8px; }
+  .CV7X_W_viewTabs { display: flex; flex-wrap: wrap; gap: 36px; min-width: 0; min-height: 25px; }
+  .CV7X_W_viewsMoreAnchor { flex: none; }
+  .CV7X_W_viewsMore { width: 22px; height: 22px; margin-top: -3px; padding: 0; border: 0; background: 0 0; color: var(--dsw-alias-label-tertiary); }
   .CV7X_W_tab { position: relative; border: 0; padding: 0 0 9px; background: 0 0; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 13px; line-height: 16px; font-weight: 500; cursor: pointer; }
   .CV7X_W_tab::after { content: ''; position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
   .CV7X_W_tabActive { color: var(--dsw-alias-state-business-primary); }
@@ -144,9 +117,12 @@ function fixture() {
           <div class="CV7X_W_headerUtilities"></div>
           <div class="CV7X_W_headerCorner" data-conversation-header-corner=""></div>
         </div>
-        <div class="CV7X_W_tabs" role="tablist" data-conversation-tabs="">
-          <button type="button" role="tab" aria-selected="true" class="CV7X_W_tab CV7X_W_tabActive">对话</button>
-          <button type="button" role="tab" aria-selected="false" class="CV7X_W_tab">轨迹</button>
+        <div class="CV7X_W_tabs">
+          <div class="CV7X_W_viewTabs" role="tablist" data-conversation-tabs="">
+            <button type="button" role="tab" aria-selected="true" class="CV7X_W_tab CV7X_W_tabActive">对话</button>
+            <button type="button" role="tab" aria-selected="false" class="CV7X_W_tab">轨迹</button>
+          </div>
+          <div class="CV7X_W_viewsMoreAnchor"><button type="button" class="CV7X_W_viewsMore" aria-label="More conversation views">···</button></div>
         </div>
       </header>
       <div class="CV7X_W_body" data-conversation-content="" data-conversation-region="chat" data-content-phase="active">
@@ -223,6 +199,7 @@ const READ = `(() => {
 	const root = header.parentElement
 	const view = document.querySelector('[data-view-root]')
 	const handle = document.querySelector("[class*='_widthHandle'][data-side='left']")
+	const more = document.querySelector("[class*='_viewsMoreAnchor']")
 	const box = (element) => {
 		if (element === null || element === undefined) return null
 		const rect = element.getBoundingClientRect()
@@ -271,6 +248,7 @@ const READ = `(() => {
 		tabsPointerEvents: tabs === null ? null : getComputedStyle(tabs).pointerEvents,
 		tabsPosition: tabs === null ? null : getComputedStyle(tabs).position,
 		tabsGap: tabs === null ? null : getComputedStyle(tabs).rowGap,
+		moreDisplay: more === null ? null : getComputedStyle(more).display,
 		first: cell(0),
 		second: cell(1),
 	}
@@ -279,7 +257,7 @@ const READ = `(() => {
 const puppeteer = loadPuppeteer()
 if (puppeteer === null) {
 	console.log('skip  puppeteer is not installed on this machine; the head drive did not run')
-	console.log('      install it with: npm install -g puppeteer')
+	console.log('      install dev dependencies with: npm ci')
 	process.exit(0)
 }
 
@@ -325,10 +303,11 @@ try {
 		shell.header.h === 76 && shell.headerMinHeight === '76px', `${shell.header.h}px — min-height ${shell.headerMinHeight}`)
 	check('the shell keeps the strip in that row', shell.tabsPresent && shell.tabsGap === '36px' && shell.tabsDirection === 'row',
 		`${shell.tabsDirection}, gap ${shell.tabsGap}`)
+	check('the shell keeps the entry menu in that row', shell.moreDisplay !== null && shell.moreDisplay !== 'none', String(shell.moreDisplay))
 	if (docs) await shoot(tab, 'conversation-head-before.png')
 
 	await tab.evaluate(() => { window.__knobs = { viewRail: 1 } })
-	await tab.addScriptTag({ content: 'window.__ModuleLoader__ = { load: (row) => { window.__row = row } }' })
+	await tab.addScriptTag({ content: BOOT })
 	await tab.addScriptTag({ path: path.join(here, 'lib', 'client.js') })
 	await tab.evaluate(MOUNT)
 	await new Promise((resolve) => setTimeout(resolve, 200))
@@ -351,6 +330,10 @@ try {
 	check('the head keeps its hairline', head.headerBorder !== '0px', head.headerBorder)
 	check('the title row is what is left in the head', head.headerPaddingBottom === '10px' && head.headerMinHeight === '0px',
 		`${head.headerPaddingBottom} / ${head.headerMinHeight}`)
+	// The row the shell grows around the strip in 0.2.1-rc.3: the entry menu that
+	// rides in it is chrome of that row, not of the rail, and it is what would put
+	// the third line back.
+	check('the entry menu gives the head its row back', head.moreDisplay === 'none', String(head.moreDisplay))
 
 	// The rail: hung from the head's own padding box, at the column's leading
 	// edge, in the shell's 28px. `top: 100%` measures that box, so the rule's own
@@ -403,6 +386,7 @@ try {
 	check('with the switch laid back into its row',
 		off.tabsDirection === 'row' && off.tabsGap === '36px' && off.tabs.y < off.header.bottom,
 		`${off.tabsDirection}, gap ${off.tabsGap}, strip at ${off.tabs.y} inside a head to ${off.header.bottom}`)
+	check('and the entry menu comes back with the shell\'s row', off.moreDisplay !== 'none', String(off.moreDisplay))
 
 	// The third stop: the same rail on the column's trailing edge, which is the
 	// only thing the two stops disagree about.
@@ -472,10 +456,14 @@ try {
 			&& JSON.stringify(headAtNone) === JSON.stringify(headAtPage),
 		`${JSON.stringify(headAtPage)} / ${JSON.stringify(headAtRail)} / ${JSON.stringify(headAtNone)}`)
 
-	// A Session with one view: the shell renders no strip at all, and the head
-	// must be exactly what the shell drew, stage or no stage.
+	// A Session with one view: the shell renders no strip at all — since 0.2.1-rc.3
+	// the row that carries it is not rendered either — and the head must be exactly
+	// what the shell drew, stage or no stage.
 	const blank = await tab.evaluate(`(() => {
-		document.querySelector('[data-conversation-tabs]').remove()
+		const strip = document.querySelector('[data-conversation-tabs]')
+		const row = strip === null ? null : strip.closest("[class*='_tabs']")
+		strip?.remove()
+		row?.remove()
 		const header = document.querySelector("[class*='_header'][data-window-drag]")
 		const rect = header.getBoundingClientRect()
 		const round = (value) => Math.round(value * 10) / 10

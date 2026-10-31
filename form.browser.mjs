@@ -17,41 +17,31 @@
  * itself installs. The occupant is rendered by the real React the profile
  * already has, against the same `configForms` scope shape the app serves.
  *
- * Puppeteer is not a dependency of this package — it is whatever the machine
- * already has installed globally. The check says so and skips when it is absent,
+ * Puppeteer is a locked development dependency, with legacy global fallback.
+ * The check says so and skips locally when it is absent (strict runs fail),
  * and it skips when the shell's theme cannot be read.
  *
  * Usage:
  *   node form.browser.mjs
  *   node form.browser.mjs --keep      # leave the fixture page on disk
- *   node form.browser.mjs --refresh   # re-read the theme from the asar
+ *   Shell sources are always read fresh from DSH_PURIFIER_ASAR.
  *   node form.browser.mjs --docs      # write docs/form-*.png from the run
  */
 
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { readAsarText } from './test/support/asar.mjs'
+import { createChecks } from './test/support/check.mjs'
+import { dependencyRoots, loadPuppeteer } from './test/support/dependencies.mjs'
+import { environment } from './test/support/environment.mjs'
+import { BOOT } from './test/browser/boot.mjs'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
-const refresh = process.argv.includes('--refresh')
 const docs = process.argv.includes('--docs')
-const failures = []
-const lines = []
-
-/**
- * Record one check.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+const { check, lines, failures } = createChecks()
 
 // The checks are printed at the end, and the one thing this drive waits on that
 // is not the page is the engine itself: every reading below is an evaluate, and
@@ -68,35 +58,13 @@ for (const signal of ['uncaughtException', 'unhandledRejection']) {
 }
 
 /** Where the installed shell lives on this machine. */
-const ASAR = '/Applications/DeepSeek Harness.app/Contents/Resources/app.asar'
+const ASAR = environment.asar
 const THEME = 'dsh/node_modules/@deepseek-ai/dsh-client-ui-theme/lib/client.js'
-/** The profile whose node_modules carries the React the shell itself runs. */
-const PROFILE = path.join(process.env.HOME ?? '', '.dsh', 'profiles')
 
-/**
- * Pull one file out of the installed shell's asar, through whatever `asar` this
- * machine can run. The extraction is cached, so a second run is instant.
- * @param entry - the path inside the archive.
- * @param label - a short name for the cache key.
- * @returns the file's text, or null when the shell cannot be read.
- */
-function fromAsar(entry, label) {
-	const cache = path.join(os.tmpdir(), 'dsh-purifier-form-fixture', `${label}.js`)
-	if (!refresh && fs.existsSync(cache) && fs.statSync(cache).size > 0) return fs.readFileSync(cache, 'utf8')
-	if (!fs.existsSync(ASAR)) return null
-	const out = path.join(os.tmpdir(), 'dsh-purifier-form-extract', label)
-	fs.rmSync(out, { recursive: true, force: true })
-	fs.mkdirSync(out, { recursive: true })
-	try {
-		execFileSync('npx', ['--yes', 'asar', 'extract-file', ASAR, entry], { cwd: out, stdio: ['ignore', 'ignore', 'pipe'] })
-	} catch {
-		return null
-	}
-	const produced = path.join(out, path.basename(entry))
-	if (!fs.existsSync(produced)) return null
-	fs.mkdirSync(path.dirname(cache), { recursive: true })
-	fs.copyFileSync(produced, cache)
-	return fs.readFileSync(cache, 'utf8')
+/** Read the selected archive on every run; --refresh remains a harmless legacy flag. */
+function fromAsar(entry) {
+	try { return readAsarText(ASAR, entry) }
+	catch { return null }
 }
 
 /**
@@ -117,29 +85,14 @@ function parseTheme(source) {
 
 /** The React the app itself runs, from the profile's own node_modules. */
 function findReact() {
-	for (const root of [path.join(PROFILE, 'node_modules'), '/opt/homebrew/lib/node_modules']) {
-		const react = path.join(root, 'react', 'umd', 'react.development.js')
-		const dom = path.join(root, 'react-dom', 'umd', 'react-dom.development.js')
+	for (const root of dependencyRoots()) {
+		const react = path.join(root, 'node_modules', 'react', 'umd', 'react.development.js')
+		const dom = path.join(root, 'node_modules', 'react-dom', 'umd', 'react-dom.development.js')
 		if (fs.existsSync(react) && fs.existsSync(dom)) return { react, dom }
 	}
 	return null
 }
 
-/** Find a puppeteer this machine already has. */
-function loadPuppeteer() {
-	const roots = []
-	try {
-		roots.push(execFileSync('npm', ['root', '-g'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())
-	} catch { /* npm is not on PATH; the other root may still answer. */ }
-	roots.push(path.join(PROFILE, 'node_modules'))
-	for (const root of roots) {
-		if (root === '' || !fs.existsSync(path.join(root, 'puppeteer', 'package.json'))) continue
-		try {
-			return createRequire(path.join(root, 'anchor.cjs'))('puppeteer')
-		} catch { /* try the next root */ }
-	}
-	return null
-}
 
 /**
  * The page-side mount: the loader contract, the settings scope, the locale
@@ -326,7 +279,7 @@ function fixture(theme) {
 const puppeteer = loadPuppeteer()
 if (puppeteer === null) {
 	console.log('skip  puppeteer is not installed on this machine; the form drive did not run')
-	console.log('      install it with: npm install -g puppeteer')
+	console.log('      install dev dependencies with: npm ci')
 	process.exit(0)
 }
 const reactFiles = findReact()
@@ -334,7 +287,7 @@ if (reactFiles === null) {
 	console.log('skip  no React build was found to render the form with')
 	process.exit(0)
 }
-const themeSource = fromAsar(THEME, 'theme')
+const themeSource = fromAsar(THEME)
 if (themeSource === null) {
 	console.log(`skip  the shell's theme could not be read out of ${ASAR}`)
 	process.exit(0)
@@ -357,7 +310,7 @@ await view.setViewport({ width: 1180, height: 900, deviceScaleFactor: 2 })
 await view.goto(`file://${page}`, { waitUntil: 'load' })
 await view.addScriptTag({ path: reactFiles.react })
 await view.addScriptTag({ path: reactFiles.dom })
-await view.addScriptTag({ content: 'window.__row = undefined; window.__ModuleLoader__ = { load: (row) => { window.__row = row } }' })
+await view.addScriptTag({ content: BOOT })
 await view.addScriptTag({ content: bundle })
 await view.addScriptTag({ content: MOUNT })
 const failed = await view.evaluate(() => window.__effectsFailed)
@@ -903,6 +856,62 @@ if (docs) {
 	await view.screenshot({ path: path.join(here, 'docs', 'form-dark.png'), fullPage: true })
 	check('the two screenshots were written', true, 'docs/form-light.png, docs/form-dark.png')
 }
+
+// The import panel's rows: a title over the path it ran in. They are two lines
+// of one column, so they have to start on the same left edge and end inside the
+// panel — the first version of this row reused the row class for that column,
+// and the row's `align-items: center` turned it into a centred stack: short
+// titles floated to the middle and long paths ran out of both sides of the list.
+// The panel is read at 560, the width where a phone shows the settings page.
+await view.evaluate(() => { document.body.removeAttribute('data-ds-dark-theme') })
+await columns(560)
+await view.evaluate(() => {
+	window.fetch = (url, init) => {
+		const body = JSON.parse(String(init?.body ?? '{}'))
+		const answer = body.action === 'list'
+			? {
+				ok: true,
+				agents: [{
+					id: 'claude-code', label: 'Claude Code', root: '/home/.claude/projects', available: true, found: 2,
+					sessions: [
+						{ agent: 'claude-code', id: 's-1', title: '构建提交测试包', cwd: '/Users/example/Downloads/code/example-project', updatedAt: Date.now() - 3_600_000, messages: 42 },
+						{ agent: 'claude-code', id: 's-2', title: 'Fix the parser', cwd: '/Users/example/Library/Application Support/CindyGlobal/owners/0123456789abcdef0123/dialogue', updatedAt: 0, messages: 0 },
+					],
+				}],
+			}
+			: { ok: false, reason: 'not imported in this fixture' }
+		return Promise.resolve({ ok: true, json: () => Promise.resolve(answer) })
+	}
+	// The panel already scanned once, before there was an answer to give it.
+	document.querySelector('.dsh-purifier-import-scan').click()
+})
+await new Promise(resolve => setTimeout(resolve, 250))
+const importLayout = await view.evaluate(() => {
+	const panel = document.querySelector('.dsh-purifier-import')
+	if (panel === null) return { rows: 0 }
+	const list = panel.querySelector('.dsh-purifier-import-list')
+	const rows = [...panel.querySelectorAll('li.dsh-purifier-import-row')]
+	const right = panel.getBoundingClientRect().right - 14
+	return {
+		rows: rows.length,
+		overflow: list.scrollWidth - list.clientWidth,
+		lines: rows.map((row) => {
+			const box = row.querySelector('.dsh-purifier-import-rowText').getBoundingClientRect()
+			const title = row.querySelector('.dsh-purifier-import-rowTitle').getBoundingClientRect()
+			const meta = row.querySelector('.dsh-purifier-import-rowMeta').getBoundingClientRect()
+			return {
+				box: Math.round(box.left),
+				title: [Math.round(title.left), Math.round(title.right)],
+				meta: [Math.round(meta.left), Math.round(meta.right)],
+				inside: title.right <= right + 0.5 && meta.right <= right + 0.5,
+			}
+		}),
+	}
+})
+check('the import rows put title and path on one left edge, inside the panel',
+	importLayout.rows === 2 && importLayout.overflow <= 1
+	&& importLayout.lines.every((line) => line.title[0] === line.box && line.meta[0] === line.box && line.inside),
+	JSON.stringify(importLayout))
 
 check('the page logged no errors', pageErrors.length === 0, pageErrors.join(' | '))
 if (!keep) fs.rmSync(page, { force: true })

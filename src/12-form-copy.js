@@ -115,6 +115,11 @@
 				en: { title: 'Fleet door', note: 'The agent family in the right sidebar: the Fleet view dsh-context draws, opened as a panel beside the chat.' },
 				zh: { title: '编队入口', note: '右栏里的 Agent 家族：把 dsh-context 画的编队视图开在对话旁边。' },
 			},
+			{
+				id: 'pet',
+				en: { title: 'Pet', note: 'A small transparent character that lives in the corner of the page, idles, and answers a press.' },
+				zh: { title: '桌宠', note: '站在页面角落里的一只透明小角色：会呼吸、会晃头发，点一下有反应。' },
+			},
 		]
 
 		/**
@@ -168,6 +173,8 @@
 			{ key: 'flowEnabled', group: 'flow', control: 'switch' },
 			{ key: 'flowDrift', group: 'flow', control: 'slider', step: 0.1 },
 			{ key: 'fleetEnabled', group: 'fleet', control: 'switch' },
+			{ key: 'petEnabled', group: 'pet', control: 'switch' },
+			{ key: 'petSize', group: 'pet', control: 'slider', step: 2 },
 		]
 
 		/**
@@ -207,7 +214,7 @@
 				completeMaxChars: { label: 'Longest answer', unit: 'chars', hint: 'The most the model may add; a longer answer is cut at its last space.' },
 				completeMaxTokens: { label: 'Token ceiling', unit: 'tokens', hint: 'What one completion may spend. Smaller is cheaper and shorter.' },
 				completeTimeoutMs: { label: 'Deadline', unit: 'ms', hint: 'Give up on a completion after this long. The draft is untouched either way.' },
-				nextEnabled: { label: 'Offer what to say next', unit: '', hint: 'On: a turn that ends leaves a tab on the composer’s top edge; Tab opens three things you could send, and picking one puts it in the draft — nothing is sent for you. Off: no tab, and nothing is asked of the model.' },
+				nextEnabled: { label: 'Offer what to say next', unit: '', hint: 'On: a turn that ends — or a Session opened after one — leaves a tab on the composer’s top edge; Tab opens three things you could send, and picking one puts it in the draft — nothing is sent for you. Off: no tab, and nothing is asked of the model.' },
 				sideEnabled: { label: 'The /side command', unit: '', hint: 'On: /side cuts a side conversation — read-only unless asked otherwise — and opens it in a pane of the right column, beside the conversation it came from; closing that tab puts the fork away. Off: the command is not offered.' },
 				cmdEnabled: { label: 'The ! command line', unit: '', hint: 'On: a draft starting with ! runs as a shell command here; off: plain text.' },
 				cmdTimeoutMs: { label: 'Deadline', unit: 'ms', hint: 'How long a command may run before it is stopped; a build wants more.' },
@@ -222,6 +229,8 @@
 				flowEnabled: { label: 'Composer flow edge', unit: '', hint: 'On: a lit right edge on the composer stops a running turn when pressed. Off: the shell’s own send and stop buttons.' },
 				flowDrift: { label: 'Light travel', unit: 's', hint: 'Seconds for the gradient to sweep the edge once; 0 holds the light still while a turn runs.' },
 				fleetEnabled: { label: 'Show the Fleet door', unit: '', hint: 'On: the right sidebar’s start page lists Fleet beside Context, and picking it opens dsh-context’s own Fleet view as a panel of that column. Off: the column keeps the doors the shell ships. The door needs that plugin: with no Fleet tab of its own to mount, there is nothing to list.' },
+				petEnabled: { label: 'Show the pet', unit: '', hint: 'On: the character stands in the page’s bottom-right corner, breathing on a loop; a press plays her reaction and hands back to the loop. Off: she is not fetched or drawn at all.' },
+				petSize: { label: 'Width', unit: 'px', hint: 'How wide the pet is drawn, 96–384. The height follows the clip’s own 16:9 frame, so this one number sets the whole size.' },
 			},
 			zh: {
 				orbSpin: { label: '自转速度', unit: '弧度/秒', hint: '每秒转过的弧度，转一圈需要 2π ÷ 该值。4.6 约合 1.4 秒一圈，0 表示停住不转。' },
@@ -250,7 +259,7 @@
 				completeMaxChars: { label: '续写上限', unit: '字', hint: '模型最多能接多少字，超出部分会截断到最后一个空格。' },
 				completeMaxTokens: { label: 'Token 上限', unit: '个', hint: '一次补全最多花多少 token。调小更省、也更短；调大能接更长的话。' },
 				completeTimeoutMs: { label: '超时', unit: '毫秒', hint: '一次补全最多等多久，超时就放弃这次续写；草稿不受影响。' },
-				nextEnabled: { label: '给出下一步', unit: '', hint: '开：一轮回答结束后，输入框上沿会多出一个标签；按 Tab 展开三条可以接着发的话，选一条放进输入框——不会替你发出去。关：没有标签，也不会去问模型。' },
+				nextEnabled: { label: '给出下一步', unit: '', hint: '开：一轮回答结束后，或打开一个刚结束的会话时，输入框上沿会多出一个标签；按 Tab 展开三条可以接着发的话，选一条放进输入框——不会替你发出去。关：没有标签，也不会去问模型。' },
 				sideEnabled: { label: '启用 /side', unit: '', hint: '开：/side 切出一个侧会话（默认只做查看），开在右侧栏的一格里，与原对话并排；关掉那一格就会把分叉收起来。关：命令菜单里不再出现它。' },
 				cmdEnabled: { label: '启用 ! 命令行', unit: '', hint: '开：草稿以 ! 开头就当命令执行；关：! 是普通文字。' },
 				cmdTimeoutMs: { label: '超时', unit: '毫秒', hint: '一条命令最多跑多久，超时就被停掉。跑构建或测试要调大；超时了控制台会说明。' },
@@ -265,6 +274,8 @@
 				flowEnabled: { label: '输入框流光条', unit: '', hint: '开：运行时输入框右缘亮起流光，点它停止。关：恢复自带的发送/停止按钮与运行提示。' },
 				flowDrift: { label: '流光速度', unit: '秒', hint: '光沿竖边扫过一次所需秒数。0 表示运行时常亮不动。' },
 				fleetEnabled: { label: '显示编队入口', unit: '', hint: '开：右栏起始页在“上下文”旁列出“编队”，点开就是 dsh-context 自己的编队视图，作为这一栏的一个面板。关：右栏只保留系统自带的入口。这个入口依赖那个插件：它自己没有编队标签页时，这里就没有可挂的视图，也就不会列出。' },
+				petEnabled: { label: '显示桌宠', unit: '', hint: '开：这只角色站在页面右下角，循环呼吸；点一下播一段反应再回到待机。关：完全不请求、不显示。' },
+				petSize: { label: '宽度', unit: '像素', hint: '桌宠画多大，96–384。高度按素材自己的 16:9 比例走，所以这一个数就定了整体尺寸。' },
 			},
 		}
 

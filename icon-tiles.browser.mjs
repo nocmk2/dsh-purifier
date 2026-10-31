@@ -1,22 +1,23 @@
 /**
  * Purifier — the package mark, rendered and looked at.
  *
- * `verify.mjs` reads `icon.svg` as text: it stands on the family tile, it is one
- * channel broken around one charge, its `<desc>` says what it reads as, and the
- * lockup at the head of the README is the same drawing. None of that says the
- * drawing *renders* — an SVG a browser refuses passes every text check there is,
- * and a mark whose channel and charge collapse into each other at 30px is
+ * `verify.mjs` reads `icon.svg` as text: it stands on the family tile, it is six
+ * petals drawn as one lens around a ringed core, its `<desc>` says what it reads
+ * as, and the lockup at the head of the README is the same drawing. None of that
+ * says the drawing *renders* — an SVG a browser refuses passes every text check
+ * there is, and a mark whose petals and core collapse into each other at 30px is
  * legible as text and as mud on the page.
  *
  * The shell's plugin inventory draws this file at 30px inside a 40px tile, which
  * is the size in the Plugins row and the whole reason the drawing is shaped the
  * way it is. So this loads it into a real Chromium at that size, on both grounds
  * the shell marks, and then magnified three times, and writes the board the
- * README shows. It reads the pixels back and asserts the one thing that must
- * hold at 30px: the charge is still its own colour, separate from the channel.
+ * README shows. It reads the pixels back and asserts the two things that must
+ * hold at 30px: the fan is still line-work on its tile, and the core is still a
+ * hole inside its ring rather than a filled dot.
  *
- * Puppeteer is not a dependency of this package — it is whatever the machine
- * already has installed globally. The check says so and skips when it is absent.
+ * Puppeteer is a locked development dependency, with legacy global fallback.
+ * CI and strict runs require it; it is never a runtime dependency of the plugin.
  *
  * Usage:
  *   node icon-tiles.browser.mjs
@@ -27,42 +28,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { createChecks } from './test/support/check.mjs'
+import { loadPuppeteer } from './test/support/dependencies.mjs'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
 const docs = process.argv.includes('--docs')
-const failures = []
-const lines = []
+const { check, lines, failures } = createChecks()
 
-/**
- * Record one check.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
-
-/** Find a puppeteer this machine already has. */
-function loadPuppeteer() {
-	const roots = []
-	try {
-		roots.push(execFileSync('npm', ['root', '-g'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())
-	} catch { /* npm is not on PATH; the other root may still answer. */ }
-	roots.push(path.join(process.env.HOME ?? '', '.dsh', 'profiles', 'node_modules'))
-	for (const root of roots) {
-		if (root === '' || !fs.existsSync(path.join(root, 'puppeteer', 'package.json'))) continue
-		try {
-			return createRequire(path.join(root, 'anchor.cjs'))('puppeteer')
-		} catch { /* try the next root */ }
-	}
-	return null
-}
 
 // The mark, and the two sizes the board draws: the shell's own 30px in a 40px
 // tile, then the same ratio four times over, for the reader who wants to see the
@@ -76,7 +50,7 @@ const src = `data:image/svg+xml;base64,${Buffer.from(mark).toString('base64')}`
 const puppeteer = loadPuppeteer()
 if (puppeteer === null) {
 	console.log('skip  puppeteer is not installed on this machine; the icon drive did not run')
-	console.log('      install it with: npm install -g puppeteer')
+	console.log('      install dev dependencies with: npm ci')
 	process.exit(0)
 }
 
@@ -123,9 +97,9 @@ await new Promise(resolve => setTimeout(resolve, 150))
 
 /**
  * What one drawn tile looks like: how many distinct colours it paints, whether
- * the browser decoded the file at all, and — the claim this whole check exists
- * for — whether the charge is still a colour of its own at 30px, told apart from
- * the channel's near-white and from the tile's near-black.
+ * the browser decoded the file at all, and — the claims this whole check exists
+ * for — how much of the fan's ink still paints at 30px, how dark the core's hole
+ * stays, and how much ring stands around it.
  */
 const painted = await view.evaluate((names) => {
 	const out = {}
@@ -140,17 +114,28 @@ const painted = await view.evaluate((names) => {
 		const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
 		const colours = new Set()
 		let opaque = 0
-		let mint = 0
 		let pale = 0
+		// The core, read about the tile's centre at two radii of the icon's own
+		// scale: the hole inside the inner circle, and the ink of the two circles
+		// that stand around it.
+		let holeSum = 0
+		let hole = 0
+		let core = 0
+		const middle = { x: canvas.width / 2, y: canvas.height / 2 }
 		for (let at = 0; at < data.length; at += 4) {
 			if (data[at + 3] < 8) continue
 			opaque++
 			const [r, g, b] = [data[at], data[at + 1], data[at + 2]]
 			colours.add(`${r},${g},${b}`)
-			// The charge's own mint: green well clear of red and blue.
-			if (g > 150 && g - r > 40 && g - b > 25) mint++
-			// The channel's pale ink, in either of the two its halves use.
+			// The mark's own pale ink.
 			if (r > 180 && g > 185 && b > 180) pale++
+			const x = (at / 4) % canvas.width
+			const y = Math.floor((at / 4) / canvas.width)
+			const away = Math.hypot(x - middle.x, y - middle.y)
+			if (away < canvas.width * 0.045) {
+				holeSum += (r + g + b) / 3
+				hole++
+			} else if (away < canvas.width * 0.1 && r > 180 && g > 185 && b > 180) core++
 		}
 		out[name] = {
 			complete: img.complete && img.naturalWidth > 0,
@@ -158,8 +143,9 @@ const painted = await view.evaluate((names) => {
 			height: Math.round(box.height),
 			colours: colours.size,
 			opaque,
-			mint,
 			pale,
+			hole: hole === 0 ? 255 : Math.round(holeSum / hole),
+			core,
 		}
 	}
 	return out
@@ -167,24 +153,25 @@ const painted = await view.evaluate((names) => {
 
 for (const [at, seen] of Object.entries(painted)) {
 	check(`${at} decodes and paints`, seen.complete && seen.opaque > 0, JSON.stringify(seen))
-	// The tile's near-black, the channel's two pales, the charge's mint, and what
-	// the edges blend into: a drawing that decoded paints several of them, and one
-	// that collapsed paints one or two.
+	// The tile's near-black, the mark's pale ink, and what the edges blend into: a
+	// drawing that decoded paints several of them, and one that collapsed paints
+	// one or two.
 	check(`${at} paints more than its ground`, seen.colours >= 3, `${seen.colours} colour(s)`)
 }
 
-// The claim the mark's geometry was chosen for. At 30px the old drawing's charge
-// was a dark speck inside two heavy shells; this one has to still be a mint
-// shape with a channel around it, or the redraw bought nothing.
+// The claims the mark's geometry was chosen for. At 30px a two-ring core and six
+// hairline petals have only a few pixels each; the mark still has to paint as a
+// fan of ink with a hole at its centre, or the redraw bought nothing.
 check('the shell draws the mark at 30px in a 40px tile',
 	painted['small-dark'].width === 60 && painted['small-dark'].height === 60,
 	`${painted['small-dark'].width}x${painted['small-dark'].height}`)
-check('the charge is still its own colour at the size the Plugins row draws',
-	painted['small-dark'].mint > 0 && painted['small-light'].mint > 0,
-	`${painted['small-dark'].mint} / ${painted['small-light'].mint} pixel(s) of mint`)
-check('the channel is still drawn beside it at that size',
-	painted['small-dark'].pale > 0 && painted['small-light'].pale > 0,
+check('the fan is still line-work at the size the Plugins row draws',
+	painted['small-dark'].pale >= 100 && painted['small-light'].pale >= 100,
 	`${painted['small-dark'].pale} / ${painted['small-light'].pale} pixel(s) of ink`)
+check('the core is still a hole at that size, and still ringed',
+	painted['small-dark'].hole < 80 && painted['small-light'].hole < 80
+	&& painted['small-dark'].core >= 10 && painted['small-light'].core >= 10,
+	`hole ${painted['small-dark'].hole} / ${painted['small-light'].hole} luminance, ring ${painted['small-dark'].core} / ${painted['small-light'].core} pixel(s)`)
 check('the light ground draws the same drawing',
 	painted['small-light'].colours >= 3 && painted['big-light'].colours >= 3,
 	`${painted['small-light'].colours} / ${painted['big-light'].colours} colour(s)`)

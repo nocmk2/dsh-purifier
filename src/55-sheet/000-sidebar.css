@@ -19,3 +19,23 @@ html:not([data-platform='darwin']) [class*='_sidebarCol'] > [class*='_root'] {
   background: transparent;
 }
 
+/* The seam between the columns. On macOS the shell draws it twice — a half-pixel
+   right border on the sidebar column and a half-pixel left border on the centre
+   column, both in the frame's own border ink — and with the sidebar left
+   transparent above, the two stand edge to edge as one line over the window's
+   material: a mark with nothing under it, drawn where the two surfaces already
+   part.
+
+   Everywhere else the sidebar is a fill the frame paints, and that hairline is
+   what says where one column stops, so it stays. This is the frame the shell
+   itself leaves transparent, and the one frame that does not need the line: the
+   material and the document's fill differ by more than a hairline's worth. */
+
+html[data-platform='darwin'] [class*='_sidebarCol'] {
+  border-right: 0;
+}
+
+html[data-platform='darwin'] [class*='_centerCol'] {
+  border-left: 0;
+}
+

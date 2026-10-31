@@ -500,6 +500,15 @@
 			if (overlay === null) return
 			const target = caretTarget()
 			if (target === null) { standCaretDown(); return }
+			// Which field the caret is standing in. The vim layer folds the composer
+			// outside INSERT — a card that looks ready to type while its keys go to
+			// the page is the one thing a reader gets wrong about NORMAL — and a
+			// caret blinking in that shelf would be the box making the same claim.
+			// The stylesheet hides the overlay on this attribute, and the layers stay
+			// independent: the caret says where it is, the vim sheet decides when a
+			// caret in the composer means what it says.
+			const field = target.element.matches?.(CARET_COMPOSER) === true ? 'composer' : 'field'
+			if (overlay.dataset.field !== field) overlay.dataset.field = field
 			const style = getComputedStyle(target.element)
 			const box = target.editable ? caretRangeBox(target.element, style) : caretFieldBox(target.element, style)
 			if (box === null) { standCaretDown(); return }

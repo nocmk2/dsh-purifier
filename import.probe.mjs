@@ -41,19 +41,8 @@ const SESSIONS = path.join(ROOT, 'sessions')
 const STORAGES = path.join(ROOT, 'storages')
 const REPORT = path.join(ROOT, 'report.json')
 
-const failures = []
-const lines = []
-
-/**
- * Record one assertion.
- * @param label - what is being asserted.
- * @param ok - whether it held.
- * @param detail - what was actually seen, when that is worth printing.
- */
-function check(label, ok, detail = '') {
-	lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail === '' ? '' : ` — ${detail}`}`)
-	if (!ok) failures.push(label)
-}
+import { createChecks } from './test/support/check.mjs'
+const { check, lines, failures } = createChecks()
 
 /** The scratch profile's manifest: the two shipped layers plus this bundle. */
 const MANIFEST = {
@@ -147,7 +136,7 @@ function main() {
 	}
 	for (const entry of report.checks ?? []) check(`${entry.detail === '' ? '' : ''}${entry.label}`, entry.ok === true, entry.detail)
 	if (report.error !== '') check('the probe ran to the end', false, `${report.error} ${JSON.stringify(report.stack ?? [])}`)
-	check('eleven sessions were written', (report.created ?? []).length === 11, String((report.created ?? []).length))
+	check('twelve sessions were written', (report.created ?? []).length === 12, String((report.created ?? []).length))
 	check('every written session was resumed by the agent loop', (report.resumed ?? []).length === (report.created ?? []).length, `${(report.resumed ?? []).length} of ${(report.created ?? []).length}`)
 
 	console.log(lines.join('\n'))

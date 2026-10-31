@@ -4,7 +4,7 @@
  * `lib/client.js` is the artifact the shell serves, and it is not edited by
  * hand: every file under `src/` is one fragment of it, and this script writes
  * the artifact as their concatenation in path order. The numeric prefixes are
- * the order — `src/30-bot.js` before `src/40-vim.js`, every sheet file under
+ * the order — `src/30-bot.js` before `src/40-vim/`, every sheet file under
  * `src/55-sheet/` in the order its rules stand in the stylesheet, and the
  * closing braces of the registration last. Nothing here knows what any
  * fragment says, so a feature is added by adding a file: no manifest, no
@@ -43,14 +43,16 @@ const ARTIFACT = join(HERE, 'lib', 'client.js')
 /**
  * Every fragment under `src/`, in assembled order. A path's own ordering is
  * the assembler's only input, so the walk is a plain lexicographic sort of
- * relative paths rather than a directory-then-file traversal: `src/40-vim.js`,
+ * relative paths rather than a directory-then-file traversal: `src/40-vim/*`,
  * then `src/55-sheet/*`, then `src/60-knob-write.js` — which is the order they
  * must stand in the file.
- * @param root - the directory to walk.
+ * @param {string} root - the directory to walk.
  * @returns the absolute paths, sorted.
  */
 function fragments(root = SRC) {
+	/** @type {string[]} */
 	const found = []
+	/** @param {string} at */
 	const walk = (at) => {
 		for (const entry of readdirSync(at, { withFileTypes: true })) {
 			const child = join(at, entry.name)
@@ -69,7 +71,7 @@ function fragments(root = SRC) {
 
 /**
  * One fragment's contribution to the artifact.
- * @param at - the fragment's absolute path.
+ * @param {string} at - the fragment's absolute path.
  * @returns the text to append.
  */
 function contribution(at) {
@@ -86,7 +88,7 @@ function contribution(at) {
 
 /**
  * The artifact, as `src/` composes it.
- * @param root - the fragment directory, for the checks.
+ * @param {string} root - the fragment directory, for the checks.
  * @returns the file's whole text.
  */
 export function assemble(root = SRC) {
@@ -104,7 +106,7 @@ function shipped() {
 
 /**
  * Write the artifact, or — with `--check` — report whether it is current.
- * @param argv - the command line.
+ * @param {string[]} argv - the command line.
  * @returns the process exit code.
  */
 function main(argv) {
