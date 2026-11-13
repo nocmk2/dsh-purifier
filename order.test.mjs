@@ -4,11 +4,12 @@
  * The feature is a rewrite of the workspace browser's own bundle, so the thing
  * worth checking is the rewrite itself: that it still parses, that every anchor
  * it needs exists in the bundle installed on this machine, that the three sorts
- * it adds order a list the way the menu says they do, and that the store's first
- * read moves a reader from the old default without throwing away the rest of
- * their view. The Host-side install is checked against the registry's shape: the
- * record's bytes and revision move, the graph is recomposed, and a second call
- * does nothing.
+ * it adds order a list the way the menu says they do, that the groups lift live
+ * work over the ones resting while each half keeps the shell's order, and that
+ * the store's first read moves a reader from the old default without throwing
+ * away the rest of their view. The Host-side install is checked against the
+ * registry's shape: the record's bytes and revision move, the graph is
+ * recomposed, and a second call does nothing.
  *
  * Usage:
  *   node order.test.mjs
@@ -113,7 +114,7 @@ function renderOptionsMenu(patched) {
 /**
  * Evaluate the inserted sort block against a flat list and status map.
  * @param patched - the bundle the patch produced.
- * @returns the two helpers, in a sandbox with the closure's own sort stubs.
+ * @returns the inserted helpers, in a sandbox with the closure's own sort stubs.
  */
 function sortSandbox(patched) {
 	const start = patched.indexOf(MARKER)
@@ -129,7 +130,7 @@ function sortSandbox(patched) {
 		orderByRecency: (ids, summaries) => [...ids].sort((a, b) => summaries[b].updatedAt - summaries[a].updatedAt),
 	}
 	vm.createContext(sandbox)
-	vm.runInContext(`${block}\nthis.orderByActivity = orderByActivity; this.orderForMode = orderForMode;`, sandbox)
+	vm.runInContext(`${block}\nthis.orderByActivity = orderByActivity; this.orderForMode = orderForMode; this.runningFirstGroups = runningFirstGroups;`, sandbox)
 	return sandbox
 }
 
@@ -201,7 +202,7 @@ if (source !== '') {
 		}
 
 		// ── the order the menu promises ─────────────────────────────────────
-		const { orderByActivity, orderForMode } = sortSandbox(patched)
+		const { orderByActivity, orderForMode, runningFirstGroups } = sortSandbox(patched)
 		const list = {
 			byId: {
 				idle: { updatedAt: 10 },
@@ -233,6 +234,79 @@ if (source !== '') {
 		check('the rest fall back to recency', order.slice(4).join(' ') === 'idle', order.slice(4).join(' '))
 		check('manual is still the stored manual order', orderForMode(['a', 'b'], 'manual', { byId: {} }, new Map(), ['b'], {}).join(' ') === 'b a')
 		check('an unknown mode falls back to recency', orderForMode(['a', 'b'], 'updated', { byId: { a: { updatedAt: 1 }, b: { updatedAt: 2 } } }, new Map(), [], {}).join(' ') === 'b a')
+
+		// ── the spaces, which answer the same question one level up ──────────
+		// The groups carry no rows here on purpose: a folded group hands the
+		// browser an empty `sessions` array, so the lift has to read membership.
+		const spaceWorkspaces = [
+			{ workspaceId: 'beta', sessionIds: ['b1'] },
+			{ workspaceId: 'alpha', sessionIds: ['a1'] },
+			{ workspaceId: 'gamma', sessionIds: ['g1'] },
+		]
+		const spaceGroups = [
+			{ key: 'beta', sessions: [] },
+			{ key: 'alpha', sessions: [] },
+			{ key: 'gamma', sessions: [] },
+			{ key: '', sessions: [] },
+		]
+		const spacesList = {
+			byId: {
+				a1: { updatedAt: 10, running: true },
+				b1: { updatedAt: 20 },
+				g1: { updatedAt: 30 },
+				u1: { updatedAt: 40 },
+			},
+			projectionsBySession: {},
+		}
+		const resting = new Map()
+		const names = (groups) => groups.map((group) => group.key || 'ungrouped').join(' ')
+		const lifted = runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, resting, false)
+		check('a space with work in it leads the resting ones', names(lifted) === 'alpha beta gamma ungrouped', names(lifted))
+		check('each half keeps the shell\'s order', names(lifted).split(' ').slice(1).join(' ') === 'beta gamma ungrouped', names(lifted))
+		const twoLive = { ...spacesList, byId: { ...spacesList.byId, g1: { updatedAt: 30, running: true } } }
+		check('two running spaces never trade places', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], twoLive, resting, false)) === 'alpha gamma beta ungrouped', 'registry order inside the running half')
+		const quiet = { byId: { a1: { updatedAt: 10 }, b1: { updatedAt: 20 }, g1: { updatedAt: 30 }, u1: { updatedAt: 40 } }, projectionsBySession: {} }
+		check('a list with nothing running is handed back as it came', runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], quiet, resting, false) === spaceGroups, 'same array, no copy')
+		const parked = new Map([['a1', { running: false, pendingInteraction: { kind: 'approval' } }]])
+		const parkedList = { ...spacesList, byId: { ...spacesList.byId, a1: { updatedAt: 10 } } }
+		check('a space parked on the reader leads too', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], parkedList, parked, false)) === 'alpha beta gamma ungrouped', 'approval')
+		const childList = { ...parkedList, projectionsBySession: { b1: { values: { subagentCatalog: [{ id: 'bchild' }] } } } }
+		const childStatuses = new Map([['bchild', { running: true }]])
+		check('a space whose subagent keeps working leads', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], childList, childStatuses, false)) === 'beta alpha gamma ungrouped', 'subagent')
+		const ungroupedList = { ...parkedList, byId: { ...parkedList.byId, u1: { updatedAt: 40, running: true } } }
+		check('the ungrouped bucket takes the same partition', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], ungroupedList, resting, false)) === 'ungrouped beta alpha gamma', 'ungrouped')
+		check('the nested tree and a drag hold the shell\'s order', runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, resting, true) === spaceGroups, 'held')
+		const nodeList = runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, resting, false)
+		check('a lift is a copy, never a mutation', nodeList !== spaceGroups && spaceGroups.map((group) => group.key).join(' ') === 'beta alpha gamma ', spaceGroups.map((group) => group.key).join(' '))
+	}
+
+	// ── the render path, anchored like the rest ─────────────────────────────
+	if (patched !== '') {
+		check('the tree derives its rows through the group lift',
+			patched.includes('runningFirstGroups(deriveGroups(') && patched.includes('nestWorkspaces || workspaceDrag !== null'))
+		check('the memo follows status, drag and nesting changes',
+			patched.includes('\t\t\t\tnestWorkspaces,\n\t\t\t\tworkspaceDrag\n\t\t\t]);'),
+			'both dependencies added')
+		check('the helper is inserted once', (patched.match(/function runningFirstGroups/g) ?? []).length === 1)
+		const treeAt = patched.indexOf('function SessionTree(')
+		const memoAt = patched.indexOf('runningFirstGroups(deriveGroups(')
+		const nestAt = patched.indexOf('nestWorkspaces,', treeAt)
+		const dragAt = patched.indexOf('const [workspaceDrag, setWorkspaceDrag]', treeAt)
+		check('the memo reads two names its own component declared first',
+			treeAt !== -1 && nestAt > treeAt && nestAt < memoAt && dragAt > treeAt && dragAt < memoAt,
+			`tree ${treeAt} < nest ${nestAt} / drag ${dragAt} < memo ${memoAt}`)
+		const callSite = 'const groups = (0, react.useMemo)(() => deriveGroups(list, workspaces, rowState, statuses, {'
+		check('a group is keyed by Workspace id, the ungrouped bucket by the empty key',
+			patched.includes('buildGroup(workspace.workspaceId, workspace.workspaceId, workspace.path')
+				&& patched.includes('buildGroup("", void 0, void 0, void 0, "", orderedUngrouped('),
+			'the lift reads membership by that key')
+		check('the group memo anchor names one call site', source.split(callSite).length - 1 === 1)
+		let movedGroup = false
+		try { patchWorkspaceClient(source.replace(callSite, callSite.replace('deriveGroups(', 'deriveGroupsMoved('))) } catch { movedGroup = true }
+		check('a moved group memo is refused instead of guessed', movedGroup)
+		let renamedDrag = false
+		try { patchWorkspaceClient(source.replace('const [workspaceDrag, setWorkspaceDrag] = (0, react.useState)(null);', 'const [workspaceDrag, setWorkspaceDrag] = (0, react.useState)(void 0);')) } catch { renamedDrag = true }
+		check('a build that renamed the drag state is refused', renamedDrag)
 	}
 
 	// ── the store's first read after the default moved ────────────────────

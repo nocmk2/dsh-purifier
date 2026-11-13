@@ -3,24 +3,48 @@
  * The panel draws a gear for every section id its own table does not know, and
  * this bundle's seat is one of those. The script finds the row by what it says
  * and puts the package's own drawing where that glyph stood; what is left for
- * the sheet is the box, and the hiding.
+ * the sheet is the box, the ink, and the hiding.
  *
- * The drawing carries its own tile and its own colours — it is the package's
- * icon.svg, the file the shell's plugin inventory already shows for this bundle
- * — so neither theme has to be told anything about it. The box is the shell's
- * own: every glyph in that navigation is 16px. The shell's glyph is stood aside
- * rather than removed, because React owns it and renders it again on the next
- * pass; one rule keeps it out of the row. The html prefix is the mode mark's,
- * for the same reason: the shell's own rules for these cells are class
- * selectors of the same weight, and this sheet is not promised the later
- * position. */
-html img.${SETTINGS_MARK_CLASS} {
+ * The drawing is a mask, not the package's app tile: six petals and a ringed
+ * core in the shell's line weight, with no filled square around them. The script
+ * supplies the alpha-only data URL; painting it with currentColor is what makes
+ * this row follow the same ink as the account, gear and plugin glyphs in either
+ * theme. The box is the shell's own: every glyph in that navigation is 16px. The
+ * shell's glyph is stood aside rather than removed, because React owns it and
+ * renders it again on the next pass; one rule keeps it out of the row, whether
+ * the shell drew the svg as the cell's own child or wrapped it in the _navIcon
+ * box the 0.2.2 navigation introduced. The html prefix is the mode mark's, for
+ * the same reason: the shell's own rules for these cells are class selectors of
+ * the same weight, and this sheet is not promised the later position. */
+html span.${SETTINGS_MARK_CLASS} {
   flex: 0 0 auto;
   display: block;
   width: 16px;
   height: 16px;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: 16px 16px;
+  mask-size: 16px 16px;
 }
 
-html svg[${SETTINGS_MARK_OFF}] {
+html [${SETTINGS_MARK_OFF}] {
+  display: none;
+}
+
+/* A section that claims its row with a mark of its own — the market plugin
+   writes one into the row's '::before' and stands the shell's glyph aside —
+   depends on that glyph being the cell's own '<svg>'. Since 0.2.2 the cell
+   wraps the fallback in '_navIcon', so the plugin's sheet hides nothing and
+   the row wears two marks: the one the claim draws, and the gear the shell
+   still paints beside it. The box belongs to the fallback, so a row a
+   registrant has claimed through the marker the market uses gives the box up;
+   the claim's own drawing is the row's only icon. Written against the cell's
+   direct child, the shape both this bundle's mark and the shell's fallback
+   answer to, so a shell that draws the glyph inline again simply stops
+   matching and the claim is the plugin's to keep. */
+html [data-dsh-market-nav-icon] > [class*='_navIcon'] {
   display: none;
 }

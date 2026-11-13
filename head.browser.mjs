@@ -95,8 +95,9 @@ function system() {
 
 /**
  * One conversation column, as the shell lays it out: the head with its title
- * row and view strip, the body with the transcript's centred axis, both width
- * handles, and the composer seat under them.
+ * row and view strip inside the `conversation.session.header` slot anchor, the
+ * body with the transcript's centred axis, both width handles, and the composer
+ * seat under them.
  * @returns the fixture HTML.
  */
 function fixture() {
@@ -109,20 +110,22 @@ function fixture() {
     <div class="CV7X_W_root" data-phase="active" style="--dsh-conversation-column-width:1100px">
       <header class="CV7X_W_header" data-window-drag="true">
         <div class="CV7X_W_headerLeading" data-conversation-header-leading=""></div>
-        <div class="CV7X_W_titleRow">
-          <div class="CV7X_W_titleCluster">
-            <nav class="CV7X_W_crumbs"><span class="CV7X_W_crumbCurrent">整理 sidebar 的折叠与展开</span></nav>
-            <div class="CV7X_W_headerActions"></div>
+        <div data-slot="conversation.session.header" style="display: contents">
+          <div class="CV7X_W_titleRow">
+            <div class="CV7X_W_titleCluster">
+              <nav class="CV7X_W_crumbs"><span class="CV7X_W_crumbCurrent">整理 sidebar 的折叠与展开</span></nav>
+              <div class="CV7X_W_headerActions"></div>
+            </div>
+            <div class="CV7X_W_headerUtilities"></div>
+            <div class="CV7X_W_headerCorner" data-conversation-header-corner=""></div>
           </div>
-          <div class="CV7X_W_headerUtilities"></div>
-          <div class="CV7X_W_headerCorner" data-conversation-header-corner=""></div>
-        </div>
-        <div class="CV7X_W_tabs">
-          <div class="CV7X_W_viewTabs" role="tablist" data-conversation-tabs="">
-            <button type="button" role="tab" aria-selected="true" class="CV7X_W_tab CV7X_W_tabActive">对话</button>
-            <button type="button" role="tab" aria-selected="false" class="CV7X_W_tab">轨迹</button>
+          <div class="CV7X_W_tabs">
+            <div class="CV7X_W_viewTabs" role="tablist" data-conversation-tabs="">
+              <button type="button" role="tab" aria-selected="true" class="CV7X_W_tab CV7X_W_tabActive">对话</button>
+              <button type="button" role="tab" aria-selected="false" class="CV7X_W_tab">轨迹</button>
+            </div>
+            <div class="CV7X_W_viewsMoreAnchor"><button type="button" class="CV7X_W_viewsMore" aria-label="More conversation views">···</button></div>
           </div>
-          <div class="CV7X_W_viewsMoreAnchor"><button type="button" class="CV7X_W_viewsMore" aria-label="More conversation views">···</button></div>
         </div>
       </header>
       <div class="CV7X_W_body" data-conversation-content="" data-conversation-region="chat" data-content-phase="active">

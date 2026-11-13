@@ -342,8 +342,12 @@ function checkMiniRail(css) {
 		body("[class*='_search']").slice(0, 72))
 	check('the rail enters from its own edge, not from the wide content\'s',
 		bare.includes('@keyframes purifier-rail-in') && bare.includes('animation-name: purifier-rail-in') && rule("[class*='_railIn']") !== '')
-	check('the move between the two stops eases like the shell\'s own collapse',
-		easing.includes("data-purifier-rail]") && easing.includes('transition: grid-template-columns'), easing.slice(0, 96))
+	check('the move between the two stops lands when the shell swaps its stage',
+		easing.includes('data-purifier-easing') && easing.includes('transition: grid-template-columns 150ms')
+			&& !easing.slice(0, easing.indexOf('{')).includes('data-purifier-rail'), easing.slice(0, 128))
+	check('and a viewer who asked for less motion gets the track on its number',
+		/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\[data-purifier-easing\][\s\S]*?transition: none/.test(bare),
+		bare.slice(bare.lastIndexOf('@media (prefers-reduced-motion: reduce)')))
 	// macOS is the one platform whose rail shares its top band with the window's
 	// own buttons: the shell keeps the collapse toggle in the window strip there,
 	// and that strip is measured for a 56px column.
@@ -506,7 +510,7 @@ function checkChromeSeat(css) {
 function checkViewRail(css) {
 	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
 	const rules = [...bare.matchAll(/[^{}]+\{[^{}]*\}/g)].map(match => match[0])
-	const rail = rules.filter(text => /data-purifier-view-rail|data-conversation-/.test(text))
+	const rail = rules.filter(text => /data-purifier-view-rail|data-conversation-tabs|data-conversation-composer-overlay/.test(text))
 	const prelude = (text) => text.slice(0, text.indexOf('{')).replace(/\s+/g, ' ').trim()
 	const block = (text) => text.slice(text.indexOf('{')).replace(/\s+/g, ' ')
 	const at = (exact) => rail.find(text => prelude(text) === exact) ?? ''
@@ -1100,11 +1104,24 @@ function checkFlowSheet(css) {
 	check('the strip takes the card\'s own radius on the edge it shares',
 		/border-radius:\s*0 var\(--dsw-radius-xl\) var\(--dsw-radius-xl\) 0/.test(strip),
 		(strip.match(/border-radius:[^;]*/) ?? ['none'])[0])
-	// The material is the card's, not the accent's: the fill is mixed from the label
-	// ink over the card's own surface, so the strip reads as that card's margin.
-	check('the strip borrows the card\'s material rather than the accent',
-		strip.includes('color-mix(') && !/background:\s*var\(--dsw-alias-state-business-primary/.test(strip),
-		(strip.match(/background:[^;]*/) ?? ['none'])[0])
+	// The margin is graphite, not the accent: the accent on this card is the action —
+	// the send arrow, the focus light — and an edge that shares it competes with the
+	// box the reader is writing into. It is the shell's own neutral, strong at the
+	// outer edge and given up into the field; a flat fill is the rail this sheet was
+	// built away from.
+	check('the margin is the shell\'s graphite laid down from the card\'s own edge',
+		strip.includes('background-image: linear-gradient(')
+		&& strip.includes('--dsh-purifier-flow-margin: var(--dsw-static-neutral-bluish-700, #61666b)')
+		&& strip.includes('color-mix(in srgb, var(--dsh-purifier-flow-margin) 94%, transparent)')
+		&& strip.includes('color-mix(in srgb, var(--dsh-purifier-flow-margin) 16%, transparent)')
+		&& strip.includes('var(--dsw-alias-state-business-primary, #4176e6)') === false,
+		strip.replace(/\s+/g, ' ').slice(strip.indexOf('background-image'), strip.indexOf('background-image') + 150))
+	// The dark reading steps the graphite one token lighter, and the reason is a
+	// number: graphite-700 on the dark card is 2.28:1, under the 3:1 a non-text
+	// boundary is held to, and graphite-600 puts it at 3.50:1 — the one step that
+	// keeps the wire (3.65:1) and the mark (5.03:1) above the line too.
+	check('the dark reading steps the margin lighter for contrast',
+		/html body\[data-ds-dark-theme\] \[data-composer-card\] \.dsh-purifier-flow \{[^}]*--dsh-purifier-flow-margin: var\(--dsw-static-neutral-bluish-600, #81858c\)/.test(css.replace(/\s+/g, ' ')))
 	// The card parts for the strip while it is up, and is left exactly the shell's
 	// own when it is not: the ':has()' is what makes that a fact about the DOM
 	// rather than about the render.
@@ -1126,14 +1143,54 @@ function checkFlowSheet(css) {
 	// The light runs down the edge, on keyframes of its own: the running glow's sweep
 	// travels a gradient across a row, and a shape this tall needs its own direction.
 	const light = rules.filter(rule => rule.includes('-light')).join('\n')
-	check('the light is the accent the running glow is drawn in',
-		light.includes('var(--dsw-alias-state-business-primary, #4176e6)') && light.includes('background-image: linear-gradient('))
+	// The light on this edge is white: the margin is already the accent, and what
+	// moves over it is a sheen, not a second blue.
+	check('the travelling light is a white sheen over the graphite margin',
+		light.includes('color-mix(in srgb, white 30%, transparent)') && light.includes('background-image: linear-gradient('))
 	check('the light travels down the edge on the knob\'s clock',
 		/animation:\s*dsh-purifier-flow-edge\s+2\.4s/.test(light), (light.match(/animation:[^;]*/) ?? ['none'])[0])
 	check('and the travel is the vertical one, not the row glow\'s',
 		/@keyframes dsh-purifier-flow-edge\s*\{\s*from \{ background-position: 50% 0%; \}\s*to \{ background-position: 50% 100%; \}/.test(css.replace(/\s+/g, ' ').replace(/\} /g, '}\n')))
 	check('the travel is offered only where motion is welcome',
 		/@media \(prefers-reduced-motion: no-preference\)[\s\S]{0,400}dsh-purifier-flow-edge/.test(css))
+	// The light leaves the card's own outline rather than filling the margin: a rim
+	// on the outline, drawn on '::after' — '::before' is the seam — and clipped to
+	// the card's arcs by the strip's own overflow.
+	const rim = rules.find(rule => /\]\s*\.dsh-purifier-flow::after\s*\{/.test(rule)) ?? ''
+	// The light's own ink is white, not the accent: the ribbon is already the accent
+	// at the outline, and a wire of the same colour cannot modulate what it sits on.
+	check('the wire burning on the card\'s own outline is the light\'s white',
+		rim.includes('right: 0') && rim.includes('width: 3px')
+		&& rim.includes('color-mix(in srgb, white 92%, transparent)')
+		&& strip.includes('overflow: hidden'),
+		rim.replace(/\s+/g, ' ').slice(0, 110))
+	// The band is a length rather than a share of the card's height: a percentage
+	// band grew into a streak on a composer with a four-line draft in it.
+	check('the band has a length of its own, capped so a tall composer does not stretch it',
+		light.includes('background-size: 100% min(160px, 65%)')
+		&& rim.includes('background-size: 100% min(160px, 65%)'))
+	// The sheen and the wire travel together: one light has one clock, and the two
+	// layers run on the same duration and the same reduced-motion gate.
+	check('the sheen and the wire move as one light',
+		/@media \(prefers-reduced-motion: no-preference\)[\s\S]{0,900}dsh-purifier-flow::after[\s\S]{0,200}dsh-purifier-flow-edge/.test(css))
+	// The pointer turns the light up: the sheen's own rule steps its white, and the
+	// wire's band steps with it, so the whole edge answers the hand rather than only
+	// the ground under the glyph.
+	check('the pointer brightens the sweep, not only the ground under it',
+		/:hover \.dsh-purifier-flow-light \{[^}]*color-mix\(in srgb, white 46%, transparent\) 50%/.test(css.replace(/\s+/g, ' '))
+		&& /:hover::after \{[^}]*color-mix\(in srgb, white 34%, transparent\) 22%/.test(css.replace(/\s+/g, ' ')))
+	// The press flashes the wire: a one-shot layer, its own pseudo on the sheen, so
+	// the travelling band underneath is never interrupted while the flash runs.
+	// 240ms, not 300: an ':active' animation lands on a later frame (measured at
+	// fifty milliseconds), so a 300ms fade was still a quarter lit when the reader's
+	// 300ms were up. The clock is set so the wire is back inside them.
+	const press = /:active \.dsh-purifier-flow-light::after \{[^}]*animation: dsh-purifier-flow-press 240ms linear/.test(css.replace(/\s+/g, ' '))
+	check('a press lights the whole wire for a moment',
+		press && /@keyframes dsh-purifier-flow-press \{\s*0% \{ opacity: 1; \}/.test(css.replace(/\s+/g, ' '))
+		&& /100% \{ opacity: 0; \}/.test(css.replace(/\s+/g, ' ')))
+	check('and the mark gives under the same press',
+		/:active \.dsh-purifier-flow-stop,/.test(css.replace(/\s+/g, ' '))
+		&& /transform: scale\(0\.9\)/.test(css))
 	// The glyph that says what the press does — the arrow that sends, or the square
 	// that stops. It is in the strip and is not a control of its own.
 	const stop = rules.filter(rule => rule.includes('-stop')).join('\n')
@@ -1161,8 +1218,11 @@ function checkFlowSheet(css) {
 	check('the edge carries no clock',
 		rules.every(rule => !rule.includes('-text') && !rule.includes('writing-mode')),
 		rules.filter(rule => rule.includes('-text') || rule.includes('writing-mode')).map(rule => rule.slice(0, rule.indexOf('{')).trim()).join(' | '))
-	check('the square that says "stop" is the accent, drawn rather than shipped',
-		stop.includes('border-radius: 3px') && stop.includes('var(--dsw-alias-state-business-primary, #4176e6)'))
+	// The mark on a lit margin is the label's ink — the ink the shell's own disc
+	// draws it in — so it reads at full contrast over both readings of the accent.
+	check('the square that says "stop" is the label\'s ink, drawn rather than shipped',
+		stop.includes('border-radius: 3.5px') && stop.includes('background: currentColor')
+		&& stop.includes('width: 14px'))
 	// The shell's own disc, stood down. Hidden by ink rather than removed: the 28px
 	// box the composer sheet seats in the card's corner is left where it stands, so
 	// the two sheets never disagree about a button that is not drawn.
@@ -1188,7 +1248,10 @@ function checkFlowSheet(css) {
 	// took the only clock off the screen, so the sheet is held to leaving it alone.
 	check('the running line after the transcript keeps the shell\'s clock',
 		/\[data-chat-running\]/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')) === false)
-	check('the run edge borrows the shell\'s tokens',
+	// Every colour is the shell's but one: the light itself is white, which is not a
+	// theme colour — it is what a light is in either reading — and it is written as
+	// the keyword so a hard-coded colour cannot hide behind it.
+	check('the run edge borrows the shell\'s tokens, and paints its light in white',
 		rules.every(rule => !/(background|background-image|color|box-shadow):\s*(#|rgb|rgba)/.test(rule)))
 }
 

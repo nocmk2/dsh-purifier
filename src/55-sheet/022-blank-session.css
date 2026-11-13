@@ -1,0 +1,206 @@
+/* A blank Session, without its title.
+
+   The shell opens a new Session on a hero: a headline — the whale, "Into the
+   Unknown" and a Preview badge — standing over the two choices that start the
+   Session and the card that takes the first prompt. On the front page that
+   headline is the one thing that is not a control. It names a page the reader is
+   already on, it takes the optical centre the card should have, and it leaves
+   the two choices floating between two centres: a title's, and the composer's.
+
+   So it goes, whole. display: none takes the hero root out of the composer
+   stack rather than hiding the text inside it: the root carries a
+   height: 100% of its own, and a root left in the flex column would keep the
+   space the title no longer needs, plus the stack's own 6px gap above the
+   workspace row. Removing the root is also what re-centres what is left — the
+   scroller centres the stack, so with one fewer item the row and the card settle
+   around the card's own middle instead of hanging below a title.
+
+   The match is the stack's direct child that contains a headline, which is the
+   shell's HeroShell whatever hash its CSS Module assigns. Side panes are left
+   alone: their hero is the name of a narrow column the reader has already opened
+   from elsewhere, not the front page, and a titleless pane would read as a pane
+   that failed to name itself.
+
+   Nothing else moves in the DOM. The row, its two pickers and the composer keep
+   their places, handlers, focus and labels; this is one rule about one box. */
+
+html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_composerStack'] > :has([class*='_headline']) {
+  display: none;
+}
+
+/* The arrival.
+
+   Removing the title leaves the page to appear from nothing the first time a
+   blank Session is drawn, so the two surfaces that remain are given one quiet
+   entrance rather than being switched on. The row of choices rises 14px and
+   fades in; the card does not travel at all, it grows by six tenths of one
+   percent into its box.
+
+   The card is kept still on purpose. The caret this bundle draws is a fixed
+   overlay measured from the field, not a child of the field, so a card that
+   slides 14px carries its text away from the caret and leaves the caret to
+   catch up on its own 400ms tick — a new Session would open with the caret
+   hanging below the line it belongs to. A scale about the card's own centre
+   moves the field's glyphs by a few pixels at the card's far edge and by a
+   fraction of one where a new Session's caret stands, which is below what an
+   overlay measured to whole pixels can show. The card still has an entrance; it
+   is just one the caret can follow.
+
+   The curve leaves quickly, spends most of its 560ms settling, and has no
+   overshoot, because a composer that bounces is a composer that looks unsure it
+   is allowed to stay.
+
+   A reader who asked for less motion is handed the same page without the move:
+   the title is still gone and the layout is the same; the page simply arrives
+   whole. The rule is gated on the preference rather than the animation being
+   shortened, so no delayed invisible box is left behind. */
+@keyframes dsh-purifier-blank-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dsh-purifier-blank-settle {
+  from {
+    transform: scale(0.994);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_composerStack'] > [class*='_heroWorkspaceRow'] {
+    animation: dsh-purifier-blank-arrive 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_composerStack'] > :has([data-composer-card]) {
+    transform-origin: 50% 50%;
+    animation: dsh-purifier-blank-settle 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+/* The light under the card.
+
+   The blank page is otherwise the card and its two choices on a field of
+   nothing. A soft light is laid behind the card — not on it — in the shell's
+   accent at the weight of a reflection: an ellipse a little narrower than the
+   card, blurred well past its edges, and at an alpha low enough that a reader
+   reads the page as lit rather than as tinted. It is one pseudo-element on the composer
+   stack, so it costs no box and takes no pointer, and the stack is isolated so
+   the light sits under its children rather than under the page.
+
+   It arrives after the card has. The card's entrance ends 560ms after the stack
+   arrives, and a light already standing under a card that is still growing would
+   be a light under a moving edge; so the light waits 650ms and then comes up
+   over 700ms, by which time the card has settled and the light is only the rim
+   around it. Once it is there it breathes: the breath is nine seconds
+   long and moves the ellipse's scale alone, so the light gains and loses a
+   little of itself where it stands instead of travelling. A sweep across a page
+   with nothing on it would be the page's loudest motion, and this is the
+   quietest.
+
+   The light is held at that opacity when no breath runs: a reader who asked for
+   less motion gets it standing there, with neither the fade nor the breath to
+   sit through. The light is decoration, not state: nothing it does says anything
+   a control does not. */
+@keyframes dsh-purifier-blank-glow {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+
+  50% {
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+}
+
+@keyframes dsh-purifier-blank-glow-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 0.52;
+  }
+}
+
+html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_composerHero'] {
+  position: relative;
+  isolation: isolate;
+}
+
+html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_composerHero']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 62%;
+  left: 50%;
+  width: min(880px, calc(100% - 96px));
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 22%, transparent),
+    transparent 68%
+  );
+  filter: blur(30px);
+  opacity: 0.52;
+  transform: translate(-50%, -50%) scale(1);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_composerHero']::before {
+    animation:
+      dsh-purifier-blank-glow-in 700ms ease-out 650ms both,
+      dsh-purifier-blank-glow 9s ease-in-out infinite;
+  }
+}
+
+/* The two choices.
+
+   Both are ghost buttons already — a surface under the pointer and nothing at
+   rest — so the only thing they are missing is the handover. The fill, the ink
+   and the chevron all cross over instead of cutting, and a press closes the
+   button by 3%: enough to feel the press, not enough to move the label out from
+   under the pointer. The chevron turns over when its menu is open, which is the
+   one state the button already publishes on aria-expanded; the rule reads that
+   attribute rather than a second copy of the state, and applies to both the
+   workspace picker and the agent preset. The last child is the chevron on both,
+   so the folder glyph is not turned with it.
+
+   A reader who asked for less motion keeps the states and loses the handovers;
+   nothing here is the only sign that a button is hovered or open. */
+html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_heroWorkspaceRow'] button {
+  transition:
+    background-color 160ms var(--ds-ease-in-out, ease),
+    color 160ms var(--ds-ease-in-out, ease),
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_heroWorkspaceRow'] button:active {
+  transform: scale(0.97);
+}
+
+html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_heroWorkspaceRow'] button > svg:last-child {
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_heroWorkspaceRow'] button[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_heroWorkspaceRow'] button,
+  html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_heroWorkspaceRow'] button > svg:last-child {
+    transition: none;
+  }
+}

@@ -1,9 +1,51 @@
 		/**
+		 * The horizontal centre of the rail's own rows. The brand cell is the one
+		 * control the rail always keeps, and it stands on that axis with whatever
+		 * padding the sheet gives the column; the two rows under it are the next
+		 * best answer for a shell that has not mounted the cell yet. Read rather
+		 * than computed from the knob: the column's axis is the sheet's business,
+		 * and a shell that moves its controls takes the folders with it.
+		 * @returns the centre in pixels, or null before the column has a control.
+		 */
+		function railAxis() {
+			if (railColumn === null) return null
+			for (const selector of [RAIL_TOGGLE, "[class*='_newSession']", "[class*='_panelRow']", 'button']) {
+				const rect = railColumn.querySelector?.(selector)?.getBoundingClientRect?.()
+				// A cell the shell has hidden for this stage answers a zero-width box;
+				// the next row is the same axis, one control down.
+				if (rect != null && rect.width > 0) return rect.left + rect.width / 2
+			}
+			return null
+		}
+
+		/**
+		 * Where the directory's left edge stands: its own box centred on that axis,
+		 * so a folder's glyph hangs under the row above it however the shell has
+		 * inset the list area. The area's own left is the fallback for a shell whose
+		 * rows have not been measured yet, which is also the box a stub that models
+		 * the DOM loosely answers.
+		 * @param fallback - the box's own left edge, in pixels.
+		 * @returns the translate's x, in whole pixels.
+		 */
+		function railListLeft(fallback) {
+			const axis = railAxis()
+			return Math.round(axis === null ? fallback : axis - railBox() / 2)
+		}
+
+		/**
 		 * Stand the directory over the box the shell leaves for it — the list area
 		 * under the region's two controls — so the scrolling region stays the
 		 * shell's and nothing here needs a second layout of its own. A shell that
 		 * renames that box still gets a directory: the fallback measures under the
 		 * two rows the region's controls take.
+		 *
+		 * The box gives the column its top and its height, and only those: the
+		 * shell lays that box out for the wide sidebar's rows, and its left edge is
+		 * a few pixels inside the column — an inset the region gives up when the
+		 * column collapses and the list area inside it does not, so a directory
+		 * placed flush with it stands those pixels to the right of the glyphs above
+		 * it. What the reader sees as the rail's axis is the rows, so the folders
+		 * are centred on a row instead.
 		 */
 		function paintRailList() {
 			if (railList === null) return
@@ -19,7 +61,7 @@
 			watchRailListBox(box)
 			const rect = box.getBoundingClientRect()
 			const top = area === null ? Math.round(rect.top) + railRow() * 2 + 6 : Math.round(rect.top)
-			railList.style.transform = `translate(${Math.round(rect.left)}px, ${top}px)`
+			railList.style.transform = `translate(${railListLeft(rect.left)}px, ${top}px)`
 			railList.style.width = `${railBox()}px`
 			railList.style.maxHeight = `${Math.max(railRow(), Math.round(rect.bottom) - top)}px`
 			railList.style.display = railFolderNodes.size === 0 ? 'none' : 'flex'

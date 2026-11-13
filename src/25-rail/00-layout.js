@@ -46,8 +46,10 @@
 		const SIDEBAR_SNAP_IN = 240
 		/** The shell's own floor for a dragged sidebar; below it the drag is the rail's. */
 		const SIDEBAR_FLOOR = 264
-		/** How long that stamp stays: the shell's own collapse curve, and its tail. */
-		const RAIL_EASE_MS = 300
+		/** The track move's own length: the shell unmounts the wide sidebar then. */
+		const RAIL_MOVE_MS = 150
+		/** How long that stamp stays: the move and enough tail for its last frame. */
+		const RAIL_EASE_MS = RAIL_MOVE_MS + 50
 		/** The two stops, by the value the stage attribute carries. */
 		const RAIL_MINI = 'mini'
 		const RAIL_HIDDEN = 'hidden'
@@ -57,6 +59,8 @@
 		const RAIL_BRAND = "[class*='_railMark']"
 		/** The sidebar's own collapse control: the head's cell in the rail, chrome's outside it. */
 		const RAIL_TOGGLE = "[class*='_toggle']"
+		/** The sidebar's root; the shell marks the narrow copy with a `_collapsed` class. */
+		const RAIL_ROOT = "[class*='_root']"
 		/** Han, kana and Hangul are words in one character; Latin is not. */
 		const RAIL_WORD = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f]/
 		/** What separates the words of a label, for the initials a Latin one shortens to. */
@@ -128,6 +132,8 @@
 		let railColumn = null
 		/** The timer the easing stamp is dropped on, so a second move restarts it. */
 		let railEaseTimer = 0
+		/** The pass that places the directory once the column has landed. */
+		let railSettleTimer = 0
 		/** The live edge drag: which edge owns it, where it started, and how wide it got. */
 		let railDrag = null
 		/** The light a drag pulls out of the edge, once one has been taken hold of. */
@@ -139,17 +145,19 @@
 		let railFrameWatch = null
 		let railRowWatch = null
 		let railBootWatch = null
+		/** The root whose class says the shell has swapped wide content for the rail. */
+		let railRootWatch = null
+		let railRootTarget = null
 		/**
-		 * The box the directory stands over, watched while the rail stands. A
-		 * collapse turns the stage to the rail before the column has finished
-		 * moving — the shell eases its track, and swaps the wide content for the
-		 * rail's only at the end — so the first placement is measured on the
-		 * expanded box. Nothing under the folder list moves by itself after that:
-		 * only a store pass or a window resize asks for a second placement, so the
-		 * folders keep the expanded box's left edge and top until one arrives.
-		 * That is the row of folders standing a few pixels off the rail's own axis
-		 * under the search row, sometimes, depending on whether a Session
-		 * happened to update in the meantime.
+		 * The box the directory stands over, watched while the rail stands. The
+		 * stage arrives when the shell swaps in the narrow root, which can be a
+		 * frame before the track has finished settling, so the first placement can
+		 * measure a box that shifts a few pixels as the column lands. Nothing under
+		 * the folder list moves by itself after that: only a store pass or a window
+		 * resize asks for a second placement, so the folders could keep that early
+		 * left edge and top until one arrives. That is the row of folders standing
+		 * a few pixels off the rail's own axis under the search row, sometimes,
+		 * depending on whether a Session happened to update in the meantime.
 		 */
 		let railListBoxWatch = null
 		/** What that watcher is bound to, so a box React replaced is bound again. */
@@ -255,6 +263,83 @@
 		}
 
 		/**
+		 * The sidebar root, found through the toggle it owns rather than by the
+		 * first `_root` in the column: the column also holds nested roots for the
+		 * panel list and its rows, and only the outer one carries the shell's
+		 * `_collapsed` state. The fallback keeps a shell that has not mounted its
+		 * toggle yet from leaving the rail with no root to watch.
+		 * @returns the sidebar root, or null before the shell has drawn it.
+		 */
+		function railRoot() {
+			if (railColumn === null) return null
+			const toggle = railColumn.querySelector?.(RAIL_TOGGLE) ?? null
+			return toggle?.closest?.(RAIL_ROOT) ?? railColumn.querySelector?.(RAIL_ROOT) ?? null
+		}
+
+		/**
+		 * Whether the shell has replaced its wide sidebar with the narrow one. A
+		 * collapse keeps the wide content mounted at its frozen width for the
+		 * length of its fade, and only then swaps in the root the rail's own rules
+		 * dress. Applying the stage before that swap restyles the wide content
+		 * under the reader — labels jump left, rows shrink, the directory appears
+		 * over a column that is still 260px wide — so the stage waits for this
+		 * class and the track keeps moving without it.
+		 * @returns whether the narrow root is the sidebar's current rendering.
+		 */
+		function railSettled() {
+			const root = railRoot()
+			if (root === null || typeof root.className !== 'string') return false
+			return root.className.split(/\s+/).some(name => name.includes('_collapsed'))
+		}
+
+		/**
+		 * Follow the sidebar root's class while it is in hand. React reuses that
+		 * node across a collapse, so the class change is the moment the wide
+		 * content is unmounted; a shell that replaces the node is picked up again
+		 * by the next paint, and the frame's own attribute watch asks for one.
+		 */
+		function watchRailRoot() {
+			const root = railRoot()
+			if (root === railRootTarget) return
+			railRootWatch?.disconnect()
+			railRootWatch = null
+			railRootTarget = root
+			if (root === null || typeof MutationObserver !== 'function') return
+			railRootWatch = new MutationObserver(() => { paintRail() })
+			railRootWatch.observe(root, { attributes: true, attributeFilter: ['class'] })
+		}
+
+		/** Write the track for the current stage, without touching the stage itself. */
+		function moveRailTrack() {
+			if (railFrame === null || railDrag !== null) return
+			const style = railFrame.style
+			const next = railTemplate(style.gridTemplateColumns, railStage === RAIL_MINI ? `${railWidth()}px` : '0px')
+			if (next === '' || next === style.gridTemplateColumns) return
+			easeRail()
+			style.gridTemplateColumns = next
+		}
+
+		/**
+		 * Place the directory again once the column has landed.
+		 *
+		 * The box the folder column is drawn over can move without changing size:
+		 * a collapse swaps the wide content for the rail, and the region's list
+		 * area drops a row under the two controls. A ResizeObserver does not fire
+		 * for a move, and nothing else asks the directory for a fresh measurement,
+		 * so the folders keep the box they were first placed against until a store
+		 * pass happens to redraw them — in practice, until the reader sends a
+		 * message. One pass on the move's own length puts them on the box they are
+		 * actually standing over.
+		 */
+		function settleRailDirectory() {
+			window.clearTimeout(railSettleTimer)
+			railSettleTimer = window.setTimeout(() => {
+				railSettleTimer = 0
+				paintRailList()
+			}, RAIL_MOVE_MS + 50)
+		}
+
+		/**
 		 * Put the frame in the stage the operator left it in. Idempotent by
 		 * construction — both watchers call it, and it writes only what differs —
 		 * so the attribute and track writes it makes never come back as work.
@@ -265,13 +350,28 @@
 				if (!findRail()) return
 			}
 			const root = document.documentElement
+			watchRailRoot()
 			if (!railFrame.hasAttribute('data-sidebar-collapsed')) {
 				// Expanded: the next collapse starts at the rail.
 				railStage = RAIL_MINI
+				window.clearTimeout(railSettleTimer)
 				if (root.hasAttribute(RAIL_ATTRIBUTE)) root.removeAttribute(RAIL_ATTRIBUTE)
 				seatRailHead(false)
 				watchRailRows(false)
 				watchRailList(false)
+				return
+			}
+			// The shell keeps the wide content on screen for the length of its
+			// fade and swaps the narrow root in at settle. Move the track now; hold
+			// the stage back until that root exists, or the rail's rules would be
+			// laid over the wide content that is still fading out.
+			if (!railSettled()) {
+				window.clearTimeout(railSettleTimer)
+				if (root.hasAttribute(RAIL_ATTRIBUTE)) root.removeAttribute(RAIL_ATTRIBUTE)
+				seatRailHead(false)
+				watchRailRows(false)
+				watchRailList(false)
+				moveRailTrack()
 				return
 			}
 			if (root.getAttribute(RAIL_ATTRIBUTE) !== railStage) root.setAttribute(RAIL_ATTRIBUTE, railStage)
@@ -281,26 +381,24 @@
 			// pulling it. The stage standing is the drag's own state and the rows
 			// and the directory are already marked and watched from the move that
 			// entered it, so there is nothing else here the drag needs.
-			if (railDrag !== null) return
-			watchRailRows(railStage === RAIL_MINI)
-			// The two stops are this bundle's; the shell's template only carries
-			// whatever its own solve wrote — a zero on macOS, the 56px rail
-			// elsewhere — and both are replaced here.
-			const style = railFrame.style
-			const next = railTemplate(style.gridTemplateColumns, railStage === RAIL_MINI ? `${railWidth()}px` : '0px')
-			if (next !== '' && next !== style.gridTemplateColumns) {
-				easeRail()
-				style.gridTemplateColumns = next
-			}
-			if (railStage === RAIL_MINI) {
+			const mini = railStage === RAIL_MINI
+			watchRailRows(mini)
+			if (mini) {
 				markRailRows()
 				watchRailList(true)
+				settleRailDirectory()
 			} else {
 				// Hidden: the column is gone and the shell's own seat carries the
 				// control — the same box the expanded toggle stands in.
+				window.clearTimeout(railSettleTimer)
 				seatRailHead(false)
 				watchRailList(false)
 			}
+			if (railDrag !== null) return
+			// The two stops are this bundle's; the shell's template only carries
+			// whatever its own solve wrote — a zero on macOS, the 56px rail
+			// elsewhere — and both are replaced here.
+			moveRailTrack()
 		}
 
 		/**
@@ -315,6 +413,9 @@
 			if (column === null || column.parentElement == null) return false
 			if (railColumn !== column) {
 				watchRailRows(false)
+				railRootWatch?.disconnect?.()
+				railRootWatch = null
+				railRootTarget = null
 				// The directory's watcher is bound to the column it was placed
 				// against; a column the shell replaced is not that column, so drop
 				// the binding and let the next placement take the new one.
@@ -356,10 +457,12 @@
 		 * Let the frame ease the track move that is about to be written. The
 		 * stamp has to be on the frame *before* the track changes: a transition
 		 * arriving afterwards only holds still the move after it, and leaves the
-		 * one that mattered instant. The shell stamps its own animating
-		 * attribute around its own toggles; the rail's first stop rides that one,
-		 * and both stops carry this one as well, so a collapse is eased whether
-		 * the shell asked for it or the rail did.
+		 * one that mattered instant. It carries the rail's own 150ms curve — the
+		 * shell swaps its wide content for the rail at that same 150ms — rather
+		 * than the shell's slower track token, so the rail arrives on the pixel it
+		 * was measured at instead of while the column is still collapsing under
+		 * it. The shell's own data-animating stamp is set later, by its layout
+		 * effect; this one is already in place for the first style resolution.
 		 */
 		function easeRail() {
 			if (railFrame === null) return
@@ -571,6 +674,10 @@
 						stepRail(RAIL_HIDDEN)
 						return
 					}
+					// The shell writes the track from a layout effect after the
+					// call returns. Stamp the curve now, while there is still a
+					// transition property to resolve with the first new style.
+					easeRail()
 					previous.call(layout)
 				}
 				scoped.effect(() => () => {
@@ -604,6 +711,7 @@
 			return () => {
 				railInstalled = false
 				window.clearTimeout(railEaseTimer)
+				window.clearTimeout(railSettleTimer)
 				document.removeEventListener('pointerdown', onHandleDown, true)
 				document.removeEventListener('pointermove', onDragMove, true)
 				document.removeEventListener('pointerup', onDragUp, true)
@@ -636,9 +744,12 @@
 				railCardLines = {}
 				railBootWatch?.disconnect()
 				railFrameWatch?.disconnect()
+				railRootWatch?.disconnect()
 				watchRailRows(false)
 				railBootWatch = null
 				railFrameWatch = null
+				railRootWatch = null
+				railRootTarget = null
 				railFrame = null
 				railColumn = null
 				document.documentElement?.removeAttribute?.(RAIL_ATTRIBUTE)

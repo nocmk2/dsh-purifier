@@ -180,6 +180,46 @@
 		}
 
 		/**
+		 * Whether the whole orb is drawn over its own row rather than over an
+		 * ancestor's clip or a surface in front of it.
+		 *
+		 * The canvas lives in the body, outside the scroller that owns the row. A
+		 * row scrolled under the list's edge still has a viewport box — above the
+		 * list, over the navigation — and moving the canvas there paints the loader
+		 * over whatever covers the row. Hit-test the canvas' corners and centre to
+		 * ask the browser's own paint order and clipping instead: when any point
+		 * resolves to something outside the row, the orb is not visible as part of
+		 * the row and is hidden.
+		 * @param element - the loader the canvas is for.
+		 * @param box - the square viewport box the canvas will stand in.
+		 * @returns whether every corner of the orb is on top of its row.
+		 */
+		function orbExposed(element, box) {
+			if (box.width <= 0 || box.height <= 0) return false
+			if (typeof document.elementFromPoint !== 'function') return true
+			const row = typeof element.closest === 'function' ? element.closest(ORB_ROW) : null
+			if (row === null) return false
+			const left = box.left
+			const top = box.top
+			const right = box.left + box.width
+			const bottom = box.top + box.height
+			const inset = 0.5
+			const points = [
+				[left + inset, top + inset],
+				[right - inset, top + inset],
+				[left + inset, bottom - inset],
+				[right - inset, bottom - inset],
+				[(left + right) / 2, (top + bottom) / 2],
+			]
+			for (const [x, y] of points) {
+				if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false
+				const hit = document.elementFromPoint(x, y)
+				if (hit === null || (hit !== row && row.contains?.(hit) !== true)) return false
+			}
+			return true
+		}
+
+		/**
 		 * Draw an orb for every visible loader, and keep each one over its box.
 		 *
 		 * The canvases belong to this plugin: they live in the body and are moved
@@ -221,7 +261,7 @@
 				if (lattice.count !== points) lattice = buildLattice(points)
 				const t = reduced.matches ? 0 : ((now - started) / 1000) * TUNING.orbSpin
 				if (!document.hidden) {
-					for (const orb of orbs.values()) paintOrb(orb.ctx, orb.size, t, accent)
+					for (const orb of orbs.values()) if (orb.visible) paintOrb(orb.ctx, orb.size, t, accent)
 				}
 				frame = requestAnimationFrame(draw)
 			}
@@ -266,8 +306,9 @@
 						const canvas = document.createElement('canvas')
 						canvas.className = 'dsh-purifier-orb'
 						canvas.setAttribute('aria-hidden', 'true')
+						canvas.style.visibility = 'hidden'
 						document.body.appendChild(canvas)
-						orb = { canvas, ctx: canvas.getContext('2d'), size: 0 }
+						orb = { canvas, ctx: canvas.getContext('2d'), size: 0, visible: false }
 						orbs.set(element, orb)
 					}
 					const backing = Math.max(6, Math.round(side * dpr))
@@ -278,7 +319,14 @@
 						orb.canvas.style.height = `${side}px`
 						orb.size = backing
 					}
-					orb.canvas.style.transform = `translate(${Math.round(box.left + (box.width - side) / 2)}px, ${Math.round(box.top + (box.height - side) / 2)}px)`
+					const left = box.left + (box.width - side) / 2
+					const top = box.top + (box.height - side) / 2
+					orb.canvas.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
+					const visible = orbExposed(element, { left, top, width: side, height: side })
+					if (orb.visible !== visible) {
+						orb.visible = visible
+						orb.canvas.style.visibility = visible ? '' : 'hidden'
+					}
 				}
 				start()
 				// The row that asked for this pass is still moving: a reorder glides

@@ -58,13 +58,22 @@ html [data-composer-card] [class*='_overlayAnchor']:has(.dsh-purifier-flow) {
 
 /* The strip. It is the full height of the card and a fixed 34px wide, against the
    trailing edge, with the card's own radius on that side so the two arcs are one
-   shape rather than two corners meeting. The fill is the card's own surface moved
-   a step by the label ink, which is what makes it read as a margin of the same
-   card: over the input fill in either theme, 'color-mix' shifts it without naming
-   a colour of its own. The ink is the label's own, at full strength: on a strip
-   this narrow the arrow is the one mark that says what the edge is for, and a
-   thinned print of it read as a margin with a smudge in it rather than as the
-   card's send button. */
+   shape rather than two corners meeting.
+
+   The margin is not a grey step of the card's own surface any more — it is a
+   piece of the shell's neutral ink laid down the card's edge and given up into
+   the field, with the run's white light moving over it. A neutral margin with a
+   hairline on it was tried first and taken off: at 4% of the label ink it was so
+   quiet that the only thing saying a turn was out sat in the transcript, which is
+   exactly where the reader is not. The edge is the composer's own, and while a
+   turn is out it should look like one.
+
+   It is graphite rather than the accent. The accent on this card is the action —
+   the send arrow, the focus light — and an edge that shares it competes with the
+   one control the reader is writing into; a neutral edge is a material, and the
+   light moving over it is the state. The stop mark keeps the label's ink, which
+   is the ink the shell's own disc draws it in: dark on the grey of a light
+   reading, light on the grey of a dark one, and legible on both. */
 html [data-composer-card] .dsh-purifier-flow {
   /* The arrow this bundle draws for 'send', the same mark the composer sheet
      prints on the shell's own disc: the shell's outline send arrow at its regular
@@ -88,19 +97,176 @@ html [data-composer-card] .dsh-purifier-flow {
   /* The card's own radius on the trailing side only: the strip's outer edge is the
      card's outer edge, so its two corners are the card's two arcs. */
   border-radius: 0 var(--dsw-radius-xl) var(--dsw-radius-xl) 0;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 7%, transparent);
+  /* The margin's material, as one name: the three gradients below are the same
+     graphite at three weights, and the dark reading steps the graphite itself (see
+     the rule under this one), so the name is what they all paint from. */
+  --dsh-purifier-flow-margin: var(--dsw-static-neutral-bluish-700, #61666b);
+  /* The UA's own button face is stood down first: the margin is a gradient, and a
+     gradient only paints what it covers. */
+  background-color: transparent;
+  /* The material: the shell's own graphite held to the card's outline and given up
+     across the margin. The stops are read from the outline inward — the first is
+     the edge the light slides down, the last the ground the field sits on. */
+  background-image: linear-gradient(
+    270deg,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 94%, transparent) 0%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 72%, transparent) 34%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 46%, transparent) 70%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 16%, transparent) 100%
+  );
+  /* The mark is the label's ink, the same ink the shell's own disc draws it in. */
   color: var(--dsw-alias-label-primary, #f9fafb);
   font: inherit;
   cursor: pointer;
   appearance: none;
-  /* The one transition this control needs: the answer to the pointer. */
-  transition: background-color 0.16s, color 0.16s;
+  /* The light on the edge runs to the card's own outline, so it has to stop at the
+     card's own corners rather than crossing them: the strip clips what it draws,
+     and the wire's 3px ends on the arc instead of squaring off over it. */
+  overflow: hidden;
+  /* The one transition this control needs: the answer to the pointer. The margin's
+     gradient is stepped rather than swapped on hover, and engines that interpolate
+     gradients take it over this count; one that does not still gets the answer, a
+     frame earlier. */
+  transition: background-color 0.16s, color 0.16s, background-image 0.16s;
 }
 
-/* The seam: the hairline where the strip's fill meets the field's, so the two
-   surfaces read as one card parted rather than as a panel floating over it. It is
-   drawn inside the strip's leading edge, in the card's own border ink, and stopped
-   short of both arcs so it never cuts across them. */
+/* The pointer's answer is the light turning up: the same gradient with every stop
+   raised, rather than a surface appearing under the pointer. The strip does not
+   move or change shape under the hand about to press it. */
+html [data-composer-card] .dsh-purifier-flow:hover {
+  background-image: linear-gradient(
+    270deg,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 100%, transparent) 0%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 82%, transparent) 34%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 56%, transparent) 70%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 22%, transparent) 100%
+  );
+}
+
+html [data-composer-card] .dsh-purifier-flow:active {
+  background-image: linear-gradient(
+    270deg,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 100%, transparent) 0%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 90%, transparent) 34%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 66%, transparent) 70%,
+    color-mix(in srgb, var(--dsh-purifier-flow-margin) 28%, transparent) 100%
+  );
+}
+
+/* The focus ring is the shell's own, kept: this is a real button, and a reader who
+   reached it with the keyboard has to see where they are. It is drawn inside the
+   strip, because the strip's outer edge is the card's own. */
+/* The sweep under the pointer. The ribbon has already stepped; the light in it
+   steps too — the sheen's white goes from 10/30 to 18/46, and the wire's band
+   from a 30% shoulder to 46% — so the whole edge turns up rather than only the
+   ground under the glyph. The two layers stay on their one clock: nothing about
+   where the light is changes, only how bright it is when it passes. */
+html [data-composer-card] .dsh-purifier-flow:hover .dsh-purifier-flow-light {
+  background-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, white 18%, transparent) 26%,
+    color-mix(in srgb, white 46%, transparent) 50%,
+    color-mix(in srgb, white 18%, transparent) 74%,
+    transparent 100%
+  );
+}
+
+html [data-composer-card] .dsh-purifier-flow:hover::after {
+  background-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, white 34%, transparent) 22%,
+    white 40%,
+    white 60%,
+    color-mix(in srgb, white 34%, transparent) 78%,
+    transparent 100%
+  );
+}
+
+/* The press. The wire answers the hand before the turn does: for a quarter of a
+   second it goes fully lit down the whole edge — a solid white line with its own
+   bloom — and decays back into the travelling band. It is the one
+   thing on this control that says "pressed" while the stop is still on its way to
+   the server, and it is drawn on a layer of its own ('::after' on the sheen, whose
+   both pseudos are free) so the band underneath is never interrupted: the wire is
+   lit in two places for a moment, and then the band is all that is left.
+
+   A fade, not a movement, so a viewer who asked for reduced motion keeps it — it
+   is the press's answer, not an ornament, and nothing on the card travels. */
+html [data-composer-card] .dsh-purifier-flow-light::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 3px;
+  background: white;
+  box-shadow:
+    0 0 16px 1px color-mix(in srgb, white 45%, transparent),
+    0 0 5px color-mix(in srgb, var(--dsw-static-neutral-bluish-700, #61666b) 60%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+html [data-composer-card] .dsh-purifier-flow:active .dsh-purifier-flow-light::after {
+  /* Linear, and a quarter of a second rather than a third. Two measurements are
+     behind those two numbers. An ease-out curve spent most of its light in the
+     first hundred milliseconds — the previous one was under 1% by 140ms while its
+     own clock still said 300. And an ':active' animation does not start on the
+     press: the engine lands the style on a later frame, measured at fifty
+     milliseconds in the browser this sheet is checked in. A 300ms fade therefore
+     still stood at a quarter when the reader's 300ms were up, so the clock is
+     240ms and the wire is back on its band inside 300ms of the hand landing. */
+  animation: dsh-purifier-flow-press 240ms linear both;
+}
+
+@keyframes dsh-purifier-flow-press {
+  0% { opacity: 1; }
+  60% { opacity: 0.6; }
+  100% { opacity: 0; }
+}
+
+/* The mark gives under the press as well: ninety percent of itself, on the same
+   count the shell's own buttons use, so the hand gets an answer from the glyph and
+   the wire at once. It is the mark, not the box: the strip never moves. */
+html [data-composer-card] .dsh-purifier-flow-stop,
+html [data-composer-card] .dsh-purifier-flow-send {
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html [data-composer-card] .dsh-purifier-flow:active .dsh-purifier-flow-stop,
+html [data-composer-card] .dsh-purifier-flow:active .dsh-purifier-flow-send {
+  transform: scale(0.9);
+}
+
+html [data-composer-card] .dsh-purifier-flow:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The dark reading steps the margin one graphite step lighter.
+
+   The card under it is #2c2c2e there, and graphite-700 composited on that lands at
+   #5e6367 — 2.28:1 against the card, under the 3:1 a non-text boundary is held to
+   (WCAG 2.1 SC 1.4.11). Graphite-600 puts the same edge at 3.50:1, and it is the
+   one step that keeps everything else above 3:1 as well: the white wire on that
+   edge 3.65:1, the white mark on the margin behind it 5.03:1 at its outer side and
+   7.15:1 at its centre. Graphite-500 was measured too — a better boundary
+   (4.69:1) but it drags the wire under the line (2.76:1), so the step stops at
+   -600. The light reading needs no step: graphite-700 on white is 5.06:1 at the
+   edge.
+
+   These numbers are the sheet's audit, repeated in the README; a token that moves
+   changes them, so the note is a claim the audit has to keep true. */
+html body[data-ds-dark-theme] [data-composer-card] .dsh-purifier-flow {
+  --dsh-purifier-flow-margin: var(--dsw-static-neutral-bluish-600, #81858c);
+}
+
+/* The seam: the hairline that parts the lit margin from the field, so the strip
+   reads as the card's own edge come alight rather than as a panel laid over it.
+   It is drawn inside the strip's leading edge, in the card's own border ink, and
+   faded at both ends — a 1px line that starts and stops on a pixel reads as a
+   rule, and this is the light arriving at the card's own ground. */
 html [data-composer-card] .dsh-purifier-flow::before {
   content: '';
   position: absolute;
@@ -108,67 +274,86 @@ html [data-composer-card] .dsh-purifier-flow::before {
   bottom: 12px;
   left: 0;
   width: 1px;
-  background: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  background: linear-gradient(
+    180deg,
+    transparent,
+    var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)) 18%,
+    var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)) 82%,
+    transparent
+  );
   pointer-events: none;
 }
 
-/* The pointer's answer, and the whole of what says "this is the button": the fill
-   steps darker. It is a change of value on the same box rather than a change of
-   shape, so the strip does not move under the pointer that is about to press it. */
-html [data-composer-card] .dsh-purifier-flow:hover {
-  background: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 14%, transparent);
-}
+/* The wire and the sheen.
 
-html [data-composer-card] .dsh-purifier-flow:active {
-  background: color-mix(in srgb, var(--dsw-alias-label-primary, #f9fafb) 20%, transparent);
-}
+   The margin is already graphite. What is animated is the light *in* it: a band
+   of white that travels down the margin, and the card's own outline lit white
+   where the band passes — the source of the light and its wash moving together.
+   Two layers, one clock, one set of numbers.
 
-/* The focus ring is the shell's own, kept: this is a real button, and a reader who
-   reached it with the keyboard has to see where they are. It is drawn inside the
-   strip, because the strip's outer edge is the card's own. */
-html [data-composer-card] .dsh-purifier-flow:focus-visible {
-  outline-offset: -3px;
-}
-
-/* The light: the strip's own travelling edge, in the same accent and on keyframes
-   of its own — the running glow's sweep travels a gradient horizontally, and this
-   one runs down the edge, so the two are the same light at two angles rather than
-   one animation borrowed for a shape it was not drawn for. */
+   Both are drawn as a band whose length is its own, not a share of the card's
+   height: 160px, or 65% of a card too short to hold that many. A percentage band
+   was tried and taken off — a draft of four lines stretched it into a streak a
+   third of a screen long. The light is the same size on every card, and the edge
+   it travels is however tall the card happens to be. */
 html [data-composer-card] .dsh-purifier-flow-light {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  inset: 0 0 0 auto;
+  width: 34px;
   pointer-events: none;
-  /* A band of light rather than a wash of colour: the edges of the gradient are held
-     transparent for a third of its height either side of a narrow core, so what
-     travels the edge is a band with air above and below it. A gradient that ran its
-     colour from end to end read as a blue panel bolted to the card rather than as a
-     light moving down it. */
+  /* The sheen is white, so it is a light on the margin instead of a second
+     gradient inside the first. */
   background-image: linear-gradient(
     180deg,
     transparent 0%,
-    transparent 30%,
-    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 45%, transparent) 43%,
-    var(--dsw-alias-state-business-primary, #4176e6) 50%,
-    color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 45%, transparent) 57%,
-    transparent 70%,
+    color-mix(in srgb, white 10%, transparent) 26%,
+    color-mix(in srgb, white 30%, transparent) 50%,
+    color-mix(in srgb, white 10%, transparent) 74%,
     transparent 100%
   );
-  /* Three stops over 200% of the strip: the gradient is always twice as tall as
-     the box showing it, so travelling it end to end reads as one sweep rather than
-     as a gradient that resets. */
-  background-size: 100% 200%;
-  background-position: 50% 0%;
-  /* The band is bright where it is and absent where it is not; the opacity is what
-     keeps the glyph legible over it in both themes. */
-  opacity: 0.42;
+  background-size: 100% min(160px, 65%);
+  background-repeat: no-repeat;
+  /* Held in the middle when it does not travel, so a viewer who asked for less
+     motion sees the light on the edge rather than a lit corner. */
+  background-position: 50% 50%;
 }
 
-/* The travel, down the edge rather than across it. A viewer who asked for reduced
-   motion keeps the wash, held still — the light is the strip's own ground, not an
-   ornament on it, so it is not taken away with the animation. */
+/* The wire: 3px on the pixel the card is outlined in, white where the sheen is
+   brightest and nothing above or below the band. It is the light's own edge — the
+   part of the margin the eye reads as lit rather than tinted — and it is clipped
+   by the strip's own radius, so it ends on the card's two arcs. */
+html [data-composer-card] .dsh-purifier-flow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 3px;
+  pointer-events: none;
+  background-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, white 22%, transparent) 22%,
+    color-mix(in srgb, white 92%, transparent) 40%,
+    color-mix(in srgb, white 92%, transparent) 60%,
+    color-mix(in srgb, white 22%, transparent) 78%,
+    transparent 100%
+  );
+  background-size: 100% min(160px, 65%);
+  background-repeat: no-repeat;
+  background-position: 50% 50%;
+}
+
+/* The travel, down the edge rather than across it, on one clock for both layers:
+   the sheen and the wire are one light, so two durations would draw two lights.
+   A viewer who asked for reduced motion keeps the light, held still in the middle
+   of the edge — it is what says the turn is out, not an ornament on it. */
 @media (prefers-reduced-motion: no-preference) {
   html [data-composer-card] .dsh-purifier-flow-light {
+    animation: dsh-purifier-flow-edge ${TUNING.flowDrift}s ease-in-out infinite alternate;
+  }
+
+  html [data-composer-card] .dsh-purifier-flow::after {
     animation: dsh-purifier-flow-edge ${TUNING.flowDrift}s ease-in-out infinite alternate;
   }
 }
@@ -194,16 +379,18 @@ html [data-composer-card] .dsh-purifier-flow-send {
   mask: var(--dsh-purifier-flow-send-mark) center / 18px 18px no-repeat;
 }
 
-/* The square that says what the press does, in the accent: the one glyph on the
-   card that means "stop", and drawn rather than shipped — a 3px radius at 12px,
-   where the shell's own glyph rounds 3 of its 10 units and reads as a blob. */
+/* The square that says what the press does: the one glyph on the card that means
+   "stop", drawn rather than shipped — a 14px square at a 3.5px radius, in the
+   label's ink, which is the shell's own stop glyph's shape at the size this edge
+   needs. The shell's glyph rounds 3 of its 10 units and reads as a blob; the mark
+   on a lit margin has to be a square. */
 html [data-composer-card] .dsh-purifier-flow-stop {
   position: relative;
   flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  background: var(--dsw-alias-state-business-primary, #4176e6);
+  width: 14px;
+  height: 14px;
+  border-radius: 3.5px;
+  background: currentColor;
 }
 
 /* The strip takes the card's own trailing inset, so the field, the controls row

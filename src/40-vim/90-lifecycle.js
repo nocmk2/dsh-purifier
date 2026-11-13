@@ -22,8 +22,8 @@
 			// disposes with this plugin: there is nothing here to release.
 			watchTuning(ctx, readKnobs)
 
-			// A scroll moves every rect the cursor was placed from, so the level is
-			// re-read once per frame rather than once per scroll event.
+			// A scroll moves every rect the cursor was placed from, so the boxes are
+			// forgotten once per frame rather than once per scroll event.
 			let scrollPending = 0
 			const onScroll = () => {
 				if (!live || scrollPending !== 0) return
@@ -32,12 +32,17 @@
 					// A scroll moves every box the cursor was placed from but does not
 					// change what the page holds: the boxes are forgotten rather than
 					// read again, so the frame costs the cursor's own box and nothing
-					// else. The whole level is measured only when a screen is asked for
-					// (`H`, `M`, `L`, a page), which is where the numbers are wanted. A
-					// scroll that did change the page — a list that renders as it goes —
-					// is a mutation, and the observer has already said so.
-					if (stale) refresh(true)
-					else forgetBoxes()
+					// else. A mutation leaves the level stale for the next key, which
+					// re-reads it through `refresh`; a scroll must not read it here.
+					// A sidebar collapse fires scrolls out of the reflowing frame, and
+					// a full read in this frame forces layout for every candidate
+					// while the track is already moving — on a long conversation that
+					// is a second of frozen main thread for a cursor that did not
+					// move. The stop already in hand is painted from its own box; a
+					// stop the shell has unmounted is left for the next key rather
+					// than measured at 0,0.
+					forgetBoxes()
+					if (stale && stops[index]?.el?.isConnected === false) return
 					paint()
 				})
 			}

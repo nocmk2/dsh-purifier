@@ -242,7 +242,7 @@ function fixture(theme) {
                     font-family: inherit; font-size: 14px; font-weight: 400; line-height: 22px;
                     text-align: left; cursor: pointer; }
   .Dws9Sa_navCell.Dws9Sa_active { background: var(--dsw-specific-sidebar-nav-item-active); }
-  .Dws9Sa_navIcon { flex: none; }
+  .Dws9Sa_navIcon { flex: none; display: flex; }
   .Dws9Sa_navLabel { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #column { box-sizing: border-box; flex: 1; min-width: 0; padding: 0 24px 24px; }
   h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
@@ -262,11 +262,11 @@ function fixture(theme) {
          Purifier row's own label is what this bundle's mark is found by. -->
     <nav class="Dws9Sa_nav" id="nav"><div class="Dws9Sa_navList">
       <button type="button" class="Dws9Sa_navCell" id="nav-general">
-        <svg class="Dws9Sa_navIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z"/></svg>
+        <span class="Dws9Sa_navIcon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z"/></svg></span>
         <span class="Dws9Sa_navLabel">通用</span>
       </button>
       <button type="button" class="Dws9Sa_navCell Dws9Sa_active" id="nav-purifier">
-        <svg class="Dws9Sa_navIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z"/></svg>
+        <span class="Dws9Sa_navIcon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z"/></svg></span>
         <span class="Dws9Sa_navLabel">净化器</span>
       </button>
     </div></nav>
@@ -575,19 +575,25 @@ check('the page mounts the form in that narrower column, two fields wide',
 // The mark this bundle's own row wears in that navigation. The panel draws a gear
 // for every section id its own table does not know — which is every page a plugin
 // adds — and it publishes no hook for one: the row is found by the name it says,
-// and what stands in the gear's box is the package's own drawing, the one the
-// Plugins page already shows for this bundle.
+// and what stands in the gear's box is the package's navigation glyph: the same
+// six petals, drawn as a transparent mask in the shell's line weight.
 const navMark = await view.evaluate(() => {
 	const read = (id) => {
 		const cell = document.getElementById(id)
-		const glyph = cell.querySelector('svg.Dws9Sa_navIcon')
-		const mark = cell.querySelector('img.dsh-purifier-settings-mark')
+		// The 0.2.2 shell puts the fallback glyph in a navIcon span; the older
+		// shell drew the svg directly in the cell. Read whichever box this row has.
+		const glyph = [...cell.children].find(child => String(child.className).includes('_navIcon')) ?? null
+		const mark = cell.querySelector('[data-purifier-settings-mark]')
 		const box = mark === null ? null : mark.getBoundingClientRect()
+		const style = mark === null ? null : getComputedStyle(mark)
+		const mask = style?.maskImage && style.maskImage !== 'none' ? style.maskImage : style?.webkitMaskImage ?? ''
 		return {
 			mark: mark !== null,
-			src: mark?.getAttribute('src') ?? '',
+			mask: String(mask).replace(/^url\((["']?)(.*)\1\)$/, '$2'),
 			first: cell.firstElementChild === mark,
 			size: box === null ? null : `${Math.round(box.width)}x${Math.round(box.height)}`,
+			ink: style?.backgroundColor ?? null,
+			maskSize: style?.maskSize ?? null,
 			glyphHidden: glyph === null ? null : getComputedStyle(glyph).display === 'none',
 			glyphKept: cell.contains(glyph),
 			label: cell.textContent.trim(),
@@ -596,14 +602,18 @@ const navMark = await view.evaluate(() => {
 	}
 	return { ours: read('nav-purifier'), other: read('nav-general') }
 })
-check('the panel\'s row for this bundle wears the package\'s own mark, in the glyph\'s box',
+check('the panel\'s row for this bundle wears the navigation glyph, in the glyph\'s box',
 	navMark.ours.mark && navMark.ours.size === '16x16' && navMark.ours.first && navMark.ours.aloud === 'true',
 	`${String(navMark.ours.size)}, first child: ${String(navMark.ours.first)}, aria-hidden: ${String(navMark.ours.aloud)}`)
-check('and the drawing it wears is the package icon itself',
-	navMark.ours.src.startsWith('data:image/svg+xml;charset=utf-8,')
-	&& decodeURIComponent(navMark.ours.src.replace('data:image/svg+xml;charset=utf-8,', '')) === fs.readFileSync(path.join(here, 'icon.svg'), 'utf8').trimEnd(),
-	`${navMark.ours.src.length} byte(s) of data URL`)
-check('the shell\'s own glyph is stood aside in that row, not taken out of it',
+check('and the drawing it wears is the line glyph, not the package\'s app tile',
+	navMark.ours.mask.startsWith('data:image/svg+xml;charset=utf-8,')
+	&& decodeURIComponent(navMark.ours.mask.replace('data:image/svg+xml;charset=utf-8,', '')) === fs.readFileSync(path.join(here, 'settings-nav.svg'), 'utf8').trimEnd(),
+	`${navMark.ours.mask.length} byte(s) of mask URL`)
+check('and it is painted in the row\'s own ink, at the shell\'s glyph size',
+	navMark.ours.ink === await tokenColor('--dsw-alias-label-primary')
+	&& navMark.ours.maskSize === '16px 16px',
+	`${String(navMark.ours.ink)}, mask ${String(navMark.ours.maskSize)}`)
+check('the shell\'s own glyph box is stood aside in that row, not taken out of it',
 	navMark.ours.glyphHidden === true && navMark.ours.glyphKept === true,
 	`hidden ${String(navMark.ours.glyphHidden)}, still a child ${String(navMark.ours.glyphKept)}`)
 check('and the name the row says it by is left whole',
@@ -626,7 +636,7 @@ await new Promise(resolve => setTimeout(resolve, 200))
 const lateRow = await view.evaluate(() => {
 	const cell = document.getElementById('nav-purifier-late')
 	return {
-		mark: cell.querySelector('img.dsh-purifier-settings-mark') !== null,
+		mark: cell.querySelector('[data-purifier-settings-mark]') !== null,
 		glyphHidden: getComputedStyle(cell.querySelector('svg.Dws9Sa_navIcon')).display === 'none',
 	}
 })

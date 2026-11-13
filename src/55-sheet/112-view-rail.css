@@ -62,15 +62,24 @@ html[data-purifier-view-rail] header[data-window-drag]:has([data-conversation-ta
    which tab stands where does not move, and 'position: static' hands the strip
    the head's own padding box as its containing block, which is what
    'top: 100%' below is written against. On a shell with no such row the two
-   rules match nothing. */
-html[data-purifier-view-rail] header[data-window-drag] > :not([data-conversation-tabs]):has([data-conversation-tabs]) {
+   rules match nothing.
+
+   The row must be found by the strip being its direct child, not by any
+   ancestor that happens to contain one. Since 0.2.2-rc.1 the session header is
+   rendered through a slot outlet, which adds a 'display: contents' anchor
+   between the header and the title row + strip. A descendant match reaches
+   that anchor first, and hiding its non-strip children takes the title row and
+   the strip's own wrapper with it: the whole head collapses and no tab is left
+   to stand on the rail. The direct-child match skips the anchor and lands only
+   on the row that carries the strip. */
+html[data-purifier-view-rail] header[data-window-drag] *:has(> [data-conversation-tabs]) {
   position: static;
   min-height: 0;
   margin: 0;
   padding: 0;
 }
 
-html[data-purifier-view-rail] header[data-window-drag] > :not([data-conversation-tabs]):has([data-conversation-tabs]) > :not([data-conversation-tabs]) {
+html[data-purifier-view-rail] header[data-window-drag] [data-conversation-tabs] ~ * {
   display: none;
 }
 

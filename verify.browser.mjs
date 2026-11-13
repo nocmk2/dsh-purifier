@@ -138,7 +138,6 @@ try {
 
 	let seen = await state()
 	check('the bundle installs its stylesheet', seen.styles === 1, String(seen.styles))
-	check('the pet manifest is served by the fixture without loading media', await tab.evaluate(() => window.__petManifestReads === 1))
 	check('apply adds one overlay and no more', seen.overlays === 1, String(seen.overlays))
 	check('the layer starts in NORMAL', seen.mode === 'NORMAL', String(seen.mode))
 
@@ -3629,6 +3628,30 @@ try {
 			layerTop: Math.round(layerBox.top - cardBox.top),
 			layerHeight: Math.round(layerBox.height),
 		}
+		// The light's paint, as the engine resolved it: the rim on the card's own
+		// outline, the spill beside it on the same clock, and a band whose length is
+		// the sheet's own number rather than a share of the card's height. A
+		// `min()` the engine did not understand would come back here as 'auto'.
+		const paint = strip === null ? null : (() => {
+			const glow = strip.querySelector('.dsh-purifier-flow-light')
+			const rim = getComputedStyle(strip, '::after')
+			const spill = getComputedStyle(glow)
+			// The press's own layer, at rest: a pseudo of the sheen, with content and a
+			// width but no opacity — it is drawn only while the button is down.
+			const press = getComputedStyle(glow, '::after')
+			return {
+				rimWidth: rim.width,
+				rimAnimation: rim.animationName,
+				spillAnimation: spill.animationName,
+				spillSize: spill.backgroundSize,
+				spillPaint: spill.backgroundImage,
+				stripOverflow: getComputedStyle(strip).overflow,
+				pressWidth: press.width,
+				pressPaint: press.backgroundColor,
+				pressOpacity: press.opacity,
+				pressContent: press.content,
+			}
+		})()
 		const running = read(strip)
 		// A turn out with a draft waiting: the shell's disc queues the draft rather
 		// than stopping the turn, and the edge does what the disc does.
@@ -3650,7 +3673,7 @@ try {
 		setDisc({ stop: false, disabled: false, label: 'Send' })
 		window.__hooks.length = 0
 		window.__hooks.push(...lent)
-		return { missing: false, before, bareDisc, geometry, line, empty, ready, running, queued, unstoppable, off: off !== null, offDisc }
+		return { missing: false, before, bareDisc, geometry, paint, line, empty, ready, running, queued, unstoppable, off: off !== null, offDisc }
 	  } catch (error) { return { missing: true, threw: String(error && error.stack || error).slice(0, 300) } }
 	})
 	const geometry = flow.geometry ?? {}
@@ -3668,6 +3691,34 @@ try {
 	check('the card parts for the strip while it is drawn',
 		geometry.cardPadding === '34px' && geometry.fieldClears === true && geometry.rowClears === true,
 		`padding ${geometry.cardPadding}, field ${geometry.fieldClears}, row ${geometry.rowClears}`)
+	// The light is on the card's edge rather than in its margin: a rim on the
+	// outline, clipped to the card's arcs, and a spill beside it on the same clock.
+	const paint = flow.paint ?? {}
+	check('the edge is lit on the card\'s own outline and clipped to its arcs',
+		paint.rimWidth === '3px' && paint.stripOverflow === 'hidden',
+		`wire ${paint.rimWidth}, overflow ${paint.stripOverflow}`)
+	check('the wire and the sheen travel on one clock',
+		paint.rimAnimation !== 'none' && paint.rimAnimation === paint.spillAnimation,
+		`${paint.rimAnimation} / ${paint.spillAnimation}`)
+	// The band is a length: a `min()` the engine did not understand would come back
+	// as 'auto' here, and a percentage band is the streak this sheet corrected.
+	check('the band has a length of its own, capped for a tall composer',
+		String(paint.spillSize).includes('min(160px, 65%)'), String(paint.spillSize))
+	// The engine serialises white either way — `rgba(255, 255, 255)` or
+	// `color(srgb 1 1 1)` — so the check is that there is white in the paint and no
+	// accent: the sheen is a light over the margin, not a second blue in it.
+	// The press's layer is the light's own white — the same ink as the wire that
+	// travels — drawn along the edge only while the button is down.
+	check('the press layer is the light\'s white and dark until the button is down',
+		paint.pressContent !== 'none' && paint.pressWidth === '3px'
+		&& Number(paint.pressOpacity) === 0
+		&& /color\(srgb 1 1 1|rgb\(255, 255, 255\)/.test(String(paint.pressPaint)),
+		`${paint.pressContent} / ${paint.pressWidth} / ${paint.pressOpacity} / ${paint.pressPaint}`)
+	check('the sheen that moves over the margin is white, not a second blue',
+		paint.spillPaint.startsWith('linear-gradient(')
+		&& /color\(srgb 1 1 1|rgba\(255, 255, 255/.test(String(paint.spillPaint))
+		&& !String(paint.spillPaint).includes('0.254902'),
+		String(paint.spillPaint).slice(0, 96))
 	// The shell's own disc keeps the box the composer sheet seats it in — that is
 	// what 'hidden, not unmounted' has to mean, and it is what the edge presses —
 	// and it cannot be reached by a pointer while the strip is up.
@@ -6020,6 +6071,7 @@ try {
 				css: `${style.width} ${style.height}`,
 				position: style.position,
 				pointer: style.pointerEvents,
+				visibility: style.visibility,
 				box: { l: Math.round(rect.left), t: Math.round(rect.top), w: Math.round(rect.width), h: Math.round(rect.height) },
 			},
 			loader: box === null ? null : { l: Math.round(box.left), t: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) },
@@ -6043,6 +6095,58 @@ try {
 	const orbTurned = await orbRead()
 	check('the sphere turns from one frame to the next', orbFirst.signature !== orbTurned.signature,
 		`${orbFirst.signature} -> ${orbTurned.signature}`)
+
+	// The canvas lives in the body, outside the session list's scroller. A row
+	// scrolled under the list's clip still has a box above it, and moving the
+	// canvas there would paint the loader over the navigation instead of letting
+	// it disappear with the row.
+	await orb.evaluate(() => {
+		const list = document.querySelector("[class*='_sessionRow']").parentElement
+		list.style.height = '32px'
+		list.style.overflow = 'hidden'
+		window.dispatchEvent(new Event('scroll'))
+		window.__pump(2)
+	})
+	const orbClipped = await orbRead()
+	check('a loader scrolled out of its list takes its orb with it',
+		orbClipped.canvas !== null && orbClipped.canvas.visibility === 'hidden',
+		JSON.stringify(orbClipped.canvas))
+	await orb.evaluate(() => {
+		const list = document.querySelector("[class*='_sessionRow']").parentElement
+		list.style.height = ''
+		list.style.overflow = ''
+		window.dispatchEvent(new Event('scroll'))
+		window.__pump(2)
+	})
+	const orbRestored = await orbRead()
+	check('and the orb returns with the row, whether the row comes back into view',
+		orbRestored.canvas !== null && orbRestored.canvas.visibility === 'visible' && orbRestored.pixels > 20,
+		JSON.stringify(orbRestored.canvas))
+
+	// A menu or another surface may stand in front of the row while the canvas,
+	// which is fixed at z-index 5, still paints above it. The same hit test asks
+	// whether the loader's own row is what the pointer would find there.
+	await orb.evaluate(() => {
+		const cover = document.createElement('div')
+		cover.id = 'orb-cover'
+		cover.style.cssText = 'position:fixed;inset:0;background:#000;'
+		document.body.appendChild(cover)
+		window.dispatchEvent(new Event('scroll'))
+		window.__pump(2)
+	})
+	const orbCovered = await orbRead()
+	check('a surface in front of the row takes the orb down with the list',
+		orbCovered.canvas !== null && orbCovered.canvas.visibility === 'hidden',
+		JSON.stringify(orbCovered.canvas))
+	await orb.evaluate(() => {
+		document.querySelector('#orb-cover')?.remove()
+		window.dispatchEvent(new Event('scroll'))
+		window.__pump(2)
+	})
+	const orbUncovered = await orbRead()
+	check('and lifting the surface puts the orb back over its row',
+		orbUncovered.canvas !== null && orbUncovered.canvas.visibility === 'visible' && orbUncovered.pixels > 20,
+		JSON.stringify(orbUncovered.canvas))
 
 	// A viewer who asked for reduced motion gets the sphere with no rotation: the
 	// same pixels however far the clock is pumped.

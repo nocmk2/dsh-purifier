@@ -927,7 +927,7 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the pet, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the mode marks, the settings mark, the fleet door and the orb painter', installed.length === 18, installed.map(e => e.label).join(', '))
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the mode marks, the settings mark, the fleet door and the orb painter', installed.length === 17, installed.map(e => e.label).join(', '))
 	// The claimed keys are compared for the seats this bundle owns by name, and
 	// for the rest as a shape: another session's feature claims its own slot in
 	// this same list, and a count-only check would go stale every time one lands.
@@ -2004,14 +2004,14 @@ function readModeMarks() {
 }
 
 /**
- * The package's own mark, as the client carries it: the literal
+ * The navigation glyph, as the client carries it: the literal
  * `src/73-settings-mark.js` stands on, which is what the Settings panel's
  * navigation draws in this bundle's row.
  * @returns the drawing's text, or the empty string when the literal is gone.
  */
 function readSettingsMark() {
 	const source = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
-	const open = 'const SETTINGS_MARK_ICON = `'
+	const open = 'const SETTINGS_NAV_ICON = `'
 	const at = source.indexOf(open)
 	if (at < 0) return ''
 	const to = source.indexOf('`', at + open.length)
@@ -2136,7 +2136,7 @@ function checkModeMarkTable() {
  *
  * The panel's navigation is the shell's, drawn when a reader opens Settings, so
  * what a mark can be held to here is what the pass does to the rows it finds:
- * the row this bundle registered wears the package's own drawing in the box the
+ * the row this bundle registered wears the navigation glyph in the box the
  * shell's gear stood in, the gear itself is stood aside rather than removed, a
  * row that is not this bundle's is left exactly as the shell drew it, a row
  * mounted later is marked on the spot rather than on the next quiet moment, and
@@ -2149,20 +2149,30 @@ function checkModeMarkTable() {
 function checkSettingsMark(css, runtime, run, installed) {
 	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
 	const ruleFor = (selector) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(bare)?.[1] ?? ''
-	const markRule = ruleFor(`html img.${SETTINGS_CLASS}-mark`)
+	const markRule = ruleFor(`html span.${SETTINGS_CLASS}-mark`)
 	check('the mark takes the box the shell\'s own navigation glyphs stand in',
-		markRule.includes('width: 16px') && markRule.includes('height: 16px') && markRule.includes('flex: 0 0 auto'),
+		markRule.includes('width: 16px') && markRule.includes('height: 16px') && markRule.includes('flex: 0 0 auto')
+		&& markRule.includes('background-color: currentColor') && markRule.includes('mask-size: 16px 16px'),
 		markRule.replace(/\s+/g, ' ').trim())
-	const offRule = ruleFor('html svg[data-purifier-settings-glyph-off]')
-	check('the shell\'s glyph is taken out of the row by the sheet rather than removed from it',
+	const offRule = ruleFor('html [data-purifier-settings-glyph-off]')
+	check('the shell\'s glyph box is taken out of the row by the sheet rather than removed from it',
 		offRule.includes('display: none'), offRule.replace(/\s+/g, ' ').trim())
 
-	/** One navigation cell, as the panel draws it: the shell's glyph, then the name. */
-	const cell = (said) => {
+	/**
+	 * One navigation cell, as the panel draws it: the shell's glyph box, then the
+	 * name. The box is the 0.2.2 shell's span around the svg, or — with `boxed`
+	 * false — the older shell's direct svg.
+	 */
+	const cell = (said, boxed = true) => {
 		const row = runtime.node('button')
 		row.className = 'Dws9Sa_navCell'
 		const glyph = runtime.node('svg')
-		glyph.className = 'Dws9Sa_navIcon'
+		glyph.className = boxed ? '' : 'Dws9Sa_navIcon'
+		const box = boxed ? runtime.node('span') : glyph
+		if (boxed) {
+			box.className = 'Dws9Sa_navIcon'
+			box.appendChild(glyph)
+		}
 		const label = runtime.node('span')
 		label.className = 'Dws9Sa_navLabel'
 		// A text node rather than a written `textContent`: what the pass reads is
@@ -2171,9 +2181,9 @@ function checkSettingsMark(css, runtime, run, installed) {
 		name.nodeType = 3
 		name.nodeValue = said
 		label.appendChild(name)
-		row.appendChild(glyph)
+		row.appendChild(box)
 		row.appendChild(label)
-		return { row, glyph, label, name }
+		return { row, glyph, box, label, name }
 	}
 	const ours = cell('净化器')
 	const english = cell('Purifier')
@@ -2192,24 +2202,27 @@ function checkSettingsMark(css, runtime, run, installed) {
 	const watcher = runtime.observers.find(observer => observer.targets.length > 0)
 	check('the mark watches the document for a panel mounted later', watcher !== undefined)
 	if (watcher === undefined) return
-	const drawn = (row) => row.children.find(child => String(child.tagName).toLowerCase() === 'img' && typeof child.hasAttribute === 'function' && child.hasAttribute('data-purifier-settings-mark')) ?? null
-	/** What an img is actually showing: the drawing inside its data URL. */
-	const drawing = (row) => decodeURIComponent(String(drawn(row)?.src ?? '').replace('data:image/svg+xml;charset=utf-8,', ''))
-	const icon = fs.readFileSync(path.join(here, 'icon.svg'), 'utf8').trimEnd()
+	const drawn = (row) => row.children.find(child => typeof child.hasAttribute === 'function' && child.hasAttribute('data-purifier-settings-mark')) ?? null
+	/** The alpha mask the mark paints itself with, as a data URL. */
+	const maskOf = (row) => String(drawn(row)?.style?.maskImage ?? '')
+	/** What the mask is actually showing: the drawing inside its data URL. */
+	const drawing = (row) => decodeURIComponent(/url\(["']?data:image\/svg\+xml;charset=utf-8,([^"']+)/.exec(maskOf(row))?.[1] ?? '')
+	const icon = fs.readFileSync(path.join(here, 'settings-nav.svg'), 'utf8').trimEnd()
 
-	check('the row this bundle registered wears the package\'s own mark',
-		drawing(ours.row) === icon && drawn(ours.row)?.className === `${SETTINGS_CLASS}-mark`,
+	check('the row this bundle registered wears the navigation glyph',
+		drawing(ours.row) === icon && drawn(ours.row)?.className === `${SETTINGS_CLASS}-mark`
+		&& drawn(ours.row)?.style?.backgroundColor === 'currentColor' && maskOf(ours.row).startsWith('url("data:image/svg+xml;charset=utf-8,'),
 		`${drawing(ours.row).length} byte(s) as ${String(drawn(ours.row)?.className)}`)
 	check('the mark stands in front of the name, in the slot the shell\'s glyph had',
 		ours.row.children[0] === drawn(ours.row) && ours.row.children[2] === ours.label, ours.row.children.map(child => child.tagName).join(','))
-	check('the shell\'s own glyph is stood aside, not taken out of the tree',
-		ours.glyph.hasAttribute('data-purifier-settings-glyph-off') && ours.row.children.includes(ours.glyph),
-		String(ours.glyph.getAttribute('data-purifier-settings-glyph-off')))
+	check('the shell\'s own glyph box is stood aside, not taken out of the tree',
+		ours.box.hasAttribute('data-purifier-settings-glyph-off') && ours.row.children.includes(ours.box),
+		String(ours.box.getAttribute('data-purifier-settings-glyph-off')))
 	check('the mark is not read aloud, and the label still says what the row is',
 		drawn(ours.row)?.getAttribute('aria-hidden') === 'true' && ours.row.textContent.includes('净化器'),
 		`${String(drawn(ours.row)?.getAttribute('aria-hidden'))} / ${ours.row.textContent}`)
 	check('a row that is not this bundle\'s is left exactly as the shell drew it',
-		drawn(other.row) === null && other.row.children.length === 2 && other.glyph.hasAttribute('data-purifier-settings-glyph-off') === false,
+		drawn(other.row) === null && other.row.children.length === 2 && other.box.hasAttribute('data-purifier-settings-glyph-off') === false,
 		other.row.children.map(child => child.tagName).join(','))
 
 	// The other reading: the panel re-renders the same row's label in place when
@@ -2219,8 +2232,18 @@ function checkSettingsMark(css, runtime, run, installed) {
 	watcher.emit()
 	runtime.advance(200)
 	check('the row is still this bundle\'s in the other reading, and keeps the one mark',
-		drawing(ours.row) === icon && ours.row.children.filter(child => child.tagName.toLowerCase() === 'img').length === 1,
+		drawing(ours.row) === icon && ours.row.children.filter(child => child.tagName.toLowerCase() === 'span' && child.hasAttribute('data-purifier-settings-mark')).length === 1,
 		`${drawing(ours.row).length} byte(s), ${ours.row.children.length} child(ren)`)
+
+	// A later shell pass can replace the glyph box under a mark whose image React
+	// left alone. The new box has no attribute, so the pass must stand it aside
+	// again rather than return on the image it already owns.
+	ours.box.removeAttribute('data-purifier-settings-glyph-off')
+	watcher.emit()
+	runtime.advance(200)
+	check('a shell pass that brings the glyph back is stood aside again',
+		ours.box.hasAttribute('data-purifier-settings-glyph-off'),
+		String(ours.box.getAttribute('data-purifier-settings-glyph-off')))
 
 	// A panel opened after the pass: the cell arrives in a commit of its own, and
 	// a row that wore the shell's gear until the next quiet moment would be a
@@ -2231,7 +2254,7 @@ function checkSettingsMark(css, runtime, run, installed) {
 	served.push(late.row)
 	watcher.callback([{ addedNodes: [late.row] }])
 	check('a row that arrives in a commit of its own is marked on the spot, not on a timer',
-		drawing(late.row) === icon && late.glyph.hasAttribute('data-purifier-settings-glyph-off'),
+		drawing(late.row) === icon && late.box.hasAttribute('data-purifier-settings-glyph-off'),
 		`${drawing(late.row).length} byte(s)`)
 
 	// A cell the panel has put another section's name in — the row reused, or this
@@ -2240,8 +2263,8 @@ function checkSettingsMark(css, runtime, run, installed) {
 	watcher.emit()
 	runtime.advance(200)
 	check('a row that stops being this bundle\'s gives the shell its glyph back',
-		drawn(late.row) === null && late.glyph.hasAttribute('data-purifier-settings-glyph-off') === false,
-		`mark ${String(drawn(late.row) !== null)}, glyph still aside: ${String(late.glyph.hasAttribute('data-purifier-settings-glyph-off'))}`)
+		drawn(late.row) === null && late.box.hasAttribute('data-purifier-settings-glyph-off') === false,
+		`mark ${String(drawn(late.row) !== null)}, glyph still aside: ${String(late.box.hasAttribute('data-purifier-settings-glyph-off'))}`)
 	late.name.nodeValue = '净化器'
 	watcher.emit()
 	runtime.advance(200)
@@ -2251,9 +2274,9 @@ function checkSettingsMark(css, runtime, run, installed) {
 		[ours.row, late.row].every(row => drawn(row) === null) && drawn(other.row) === null,
 		[ours.row, late.row].map(row => String(drawn(row) !== null)).join(', '))
 	check('and gives the shell\'s own glyphs their boxes back',
-		ours.glyph.hasAttribute('data-purifier-settings-glyph-off') === false
-			&& late.glyph.hasAttribute('data-purifier-settings-glyph-off') === false,
-		`${String(ours.glyph.getAttribute('data-purifier-settings-glyph-off'))} / ${String(late.glyph.getAttribute('data-purifier-settings-glyph-off'))}`)
+		ours.box.hasAttribute('data-purifier-settings-glyph-off') === false
+			&& late.box.hasAttribute('data-purifier-settings-glyph-off') === false,
+		`${String(ours.box.getAttribute('data-purifier-settings-glyph-off'))} / ${String(late.box.getAttribute('data-purifier-settings-glyph-off'))}`)
 	check('unmounting drops the mark\'s own watcher', watcher.targets.length === 0, String(watcher.targets.length))
 	delete globalThis.MutationObserver
 }
@@ -3088,14 +3111,36 @@ function checkLogoAssets(source) {
 	check('the package mark says what it reads as',
 		/<title id="title">Purifier icon<\/title>/.test(mark) && /<desc id="desc">[^<]{20,}<\/desc>/.test(mark),
 		String(/<desc id="desc">([^<]*)<\/desc>/.exec(mark)?.[1]))
-	// And the one other home the drawing has: the literal the browser half draws
-	// in this bundle's row of the Settings navigation. It is written from this
-	// file by `mark-table.mjs`, so a redraw reaches the row with the file and a
-	// hand edit here is a red check rather than a second drawing.
+	// The navigation is not the app tile: the package mark at 16px would read as a
+	// filled square beside the shell's line glyphs. Its drawing is the same six
+	// petals, redrawn as an alpha mask with a stroke weight that lands on the
+	// shell's 1.3px navigation stroke at 16px.
+	const navMark = fs.readFileSync(at('settings-nav.svg'), 'utf8').trimEnd()
+	const navGroupBody = /<g\s+([^>]*)>/.exec(navMark)?.[1] ?? ''
+	const navGroup = attributes(navGroupBody)
+	const navScale = Number(/scale\(([\d.]+)\)/.exec(navGroup.transform ?? '')?.[1] ?? 0)
+	const navPetals = elementsOf(navMark, 'path').map(lensOf)
+	const navRings = elementsOf(navMark, 'circle')
+	check('the navigation glyph keeps the package\'s six petals, without its tile',
+		!navMark.includes('<rect') && navPetals.length === 6
+		&& navPetals.every((petal, at) => petal !== null && icon.petals[at] !== null
+			&& Math.abs(petal.half - icon.petals[at].half) < 0.02
+			&& Math.abs(petal.radius - icon.petals[at].radius) < 0.02
+			&& Math.abs(petal.cx - icon.petals[at].cx) < 0.02
+			&& Math.abs(petal.cy - icon.petals[at].cy) < 0.02),
+		`${navPetals.length} petal(s), tile ${String(navMark.includes('<rect'))}`)
+	check('and keeps one ringed core at the centre',
+		navRings.length === 1 && Number(navRings[0].cx) === 128 && Number(navRings[0].cy) === 128
+		&& Number(navRings[0].r) > 0,
+		`${navRings.length} ring(s), ${navRings.map(ring => `r${ring.r}`).join(' / ')}`)
+	check('the navigation glyph is mask-white and drawn at the shell\'s 16px stroke',
+		navGroup.fill === 'none' && navGroup.stroke === '#FFFFFF' && navGroup['stroke-linecap'] === 'round'
+		&& navGroup['stroke-linejoin'] === 'round' && Math.abs(Number(navGroup['stroke-width']) * navScale * 16 / 256 - 1.3) < 0.1,
+		`${navGroup.stroke}, ${navGroup['stroke-width']} units at ${navScale}x -> ${(Number(navGroup['stroke-width']) * navScale * 16 / 256).toFixed(2)}px`)
 	const carried = readSettingsMark()
-	check('the browser half carries the package mark, whole',
-		carried !== '' && carried === mark.trimEnd(),
-		`${carried.length} vs ${mark.trimEnd().length} byte(s)`)
+	check('the browser half carries that navigation glyph, whole',
+		carried !== '' && carried === navMark,
+		`${carried.length} vs ${navMark.length} byte(s)`)
 
 	// The lockup, held to the mark at its own scale: the two files are one
 	// drawing at two sizes, and nothing else in this package would notice them
@@ -3376,10 +3421,15 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 	row.attributes['aria-label'] = '会话'
 	const brand = runtime.node('span')
 	brand.className = 'S_railMark__c'
+	// The shell's root starts wide: the collapsed class only arrives after its
+	// wide content has faded and React has swapped in the narrow copy.
+	const root = runtime.node('div')
+	root.className = 'S_root__c'
 	const toggle = runtime.node('button')
 	toggle.className = 'S_iconButton__c'
 	toggle.attributes['aria-label'] = '收起侧边栏'
 	toggle.querySelector = selector => (selector.includes('_railMark') ? brand : null)
+	toggle.closest = selector => (selector.includes('_root') ? root : null)
 	// The rail's head is the one toggle the column holds, and the script reaches
 	// it by the column: the sheet has already sent the pointer past the cell, so
 	// this is what the keyboard is told about it.
@@ -3406,10 +3456,23 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 		String(document.documentElement.getAttribute('data-purifier-rail')))
 
 	// The shell collapses: the column's first track is its own zero, and the
-	// rail is what the reader sees in its place.
+	// rail is what the reader sees in its place. Its wide content stays mounted
+	// for the length of the fade, so the track starts moving before the stage is
+	// allowed to restyle anything; the root's class is the handoff.
 	frame.setAttribute('data-sidebar-collapsed', '')
 	frameWatch.emit()
-	check('the collapsed column carries the rail stage', document.documentElement.getAttribute('data-purifier-rail') === 'mini', String(document.documentElement.getAttribute('data-purifier-rail')))
+	check('a collapsing shell keeps the rail stage off its wide content',
+		document.documentElement.getAttribute('data-purifier-rail') === null,
+		String(document.documentElement.getAttribute('data-purifier-rail')))
+	check('while the rail track moves to the knob width under it',
+		frame.style.gridTemplateColumns === `40px${SHELL_TRACK.slice(3)}`, frame.style.gridTemplateColumns)
+	check('and the wide rows have not been shortened or captioned yet',
+		row.getAttribute('data-purifier-mark') === null, String(row.getAttribute('data-purifier-mark')))
+	const rootWatch = runtime.observers.find(observer => observer.targets[0]?.target === root)
+	check('the rail watches the root the shell swaps the narrow copy into', rootWatch !== undefined)
+	root.className = 'S_root__c S_collapsed__d'
+	rootWatch.emit()
+	check('the collapsed root carries the rail stage', document.documentElement.getAttribute('data-purifier-rail') === 'mini', String(document.documentElement.getAttribute('data-purifier-rail')))
 	check('the rail stands in the shell\'s own zero track', frame.style.gridTemplateColumns === `40px${SHELL_TRACK.slice(3)}`, frame.style.gridTemplateColumns)
 	check('the rest of the template is still the shell\'s solve', frame.style.gridTemplateColumns.endsWith(SHELL_TRACK.slice(3)))
 	check('a named row carries the character its label shortens to', row.getAttribute('data-purifier-mark') === '会', String(row.getAttribute('data-purifier-mark')))
@@ -3438,6 +3501,7 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 	// rail for the next collapse.
 	layout.toggleSidebar()
 	check('a click from hidden is the shell\'s own toggle', calls.join(',') === 'shell', calls.join(','))
+	root.className = 'S_root__c'
 	frame.removeAttribute('data-sidebar-collapsed')
 	frameWatch.emit()
 	check('an expanded shell drops the stage again', document.documentElement.getAttribute('data-purifier-rail') === null)
@@ -3448,6 +3512,11 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 		`${toggle.getAttribute('tabindex')} / ${toggle.getAttribute('aria-hidden')}`)
 	frame.setAttribute('data-sidebar-collapsed', '')
 	frameWatch.emit()
+	check('the next collapse waits for the narrow root before showing its stage',
+		document.documentElement.getAttribute('data-purifier-rail') === null,
+		String(document.documentElement.getAttribute('data-purifier-rail')))
+	root.className = 'S_root__c S_collapsed__d'
+	rootWatch.emit()
 	check('the next collapse starts at the rail', document.documentElement.getAttribute('data-purifier-rail') === 'mini')
 
 	// The knob is live: the track and the stylesheet follow it in one turn.
@@ -3500,6 +3569,11 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 	const area = runtime.node('div')
 	area.className = 'W_listArea__c'
 	area.getBoundingClientRect = () => ({ left: 8, top: 320, right: 40, bottom: 900, width: 32, height: 580 })
+	// The box the list area stands in is laid out for the wide sidebar: at the
+	// knob's 48px the rail's rows are 36px inside a 6px pad, so the column's axis
+	// is 24 while the area's own left edge is 8. The two disagree on purpose — that
+	// is the inset the directory has to ignore.
+	toggle.getBoundingClientRect = () => ({ left: 6, top: 40, right: 42, bottom: 76, width: 36, height: 36 })
 	runtime.serve("[class*='_sidebarCol'] [class*='_regionArea'] [class*='_listArea']", [area])
 	const directory = () => document.body.children.find(child => child.className === 'dsh-purifier-rail-list')
 	const folders = () => directory()?.children ?? []
@@ -3553,14 +3627,13 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 	sessionSnapshot.byId.s1.running = true
 	sessionSnapshot.byId.s3.running = false
 	for (const listener of sessionListeners) listener()
-	check('the directory stands over the box the shell leaves for it',
-		directory()?.style.transform === 'translate(8px, 320px)' && directory()?.style.maxHeight === '580px',
+	check('the directory is centred on the rail\'s own rows, and stands at the top of the box',
+		directory()?.style.transform === 'translate(6px, 320px)' && directory()?.style.maxHeight === '580px',
 		`${String(directory()?.style.transform)} / ${String(directory()?.style.maxHeight)}`)
 	check('the directory is as wide as a rail row', directory()?.style.width === '36px', String(directory()?.style.width))
 
-	// A collapse turns the stage to the rail while the shell is still easing the
-	// column wide and keeping its expanded content mounted, so the first
-	// placement is measured on that box. The box then settles — a different left
+	// The rail appears while its track is still finishing, so the first
+	// placement can be measured on a box that then settles — a different left
 	// edge under the search row, a different top below it — and nothing asks for
 	// a second placement: not a store pass, not a window resize. The watcher is
 	// what carries the folders to the settled box, and it is bound to the box
@@ -3575,8 +3648,13 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 	const expandedRect = area.getBoundingClientRect
 	area.getBoundingClientRect = () => settled
 	boxWatch?.emit()
-	check('a box that settles after the collapse takes the folders with it',
-		directory()?.style.transform === 'translate(4px, 330px)' && directory()?.style.maxHeight === '570px',
+	// A box that lands somewhere else moves the folders down with it, and leaves
+	// them where they are across: the axis is the rows', and the rows have not
+	// moved. That is the difference between a directory that is placed on the
+	// column and one that is placed on a box the shell lays out for the wide
+	// sidebar.
+	check('a box that settles after the collapse takes the folders down with it',
+		directory()?.style.transform === 'translate(6px, 330px)' && directory()?.style.maxHeight === '570px',
 		`${String(directory()?.style.transform)} / ${String(directory()?.style.maxHeight)}`)
 	// The checks below still read the expanded box this fixture started with, so
 	// the stub is put back and the directory placed on it again.
@@ -3864,6 +3942,10 @@ function checkVim(runtime, install, ctx, settings, seat) {
 	appRoot.setAttribute('id', 'root')
 	document.body.appendChild(appRoot)
 
+	// The layer's page observer is real in the app; publish it here as well so a
+	// mutation can leave the level stale without going through `r`, which would
+	// rebuild it immediately.
+	globalThis.MutationObserver = runtime.mutationObserver
 	const dispose = install(ctx)
 	// The knob watch arrives through the settings provider, the way it does in
 	// the app: the bundle injects the service rather than reading it eagerly, so
@@ -4118,6 +4200,28 @@ function checkVim(runtime, install, ctx, settings, seat) {
 		oneStep !== null && threeSteps !== null && threeSteps.at > oneStep.at,
 		`1d to ${JSON.stringify(oneStep)}, 3d to ${JSON.stringify(threeSteps)}`)
 
+	// A scroll is position-only. If a mutation leaves the level stale, the
+	// scroll frame must not re-read the page: a sidebar collapse fires scrolls
+	// from a frame that is already reflowing, and a full read there measures
+	// every candidate before the reader has asked for a move. The next key is
+	// the door to the rebuild.
+	const afterPageWatch = runtime.observers.find(observer => observer.targets[0]?.target === document.documentElement)
+	check('the vim layer watches page mutations', afterPageWatch !== undefined)
+	let lateReads = 0
+	const late = stop(400, 500, 1, 'Late stop')
+	late.getBoundingClientRect = () => {
+		lateReads += 1
+		return { left: 400, top: 500, width: 80, height: 20 }
+	}
+	stops.push(late)
+	afterPageWatch?.emit()
+	runtime.window.emit('scroll', {})
+	runtime.tick(runtime.now)
+	check('a scroll after a mutation does not re-read every stop under it',
+		lateReads === 0, `${lateReads} late read(s)`)
+	runtime.key('KeyJ')
+	check('and the next move is where the level is re-read', lateReads > 0, `${lateReads} late read(s)`)
+
 	// The knob is the other writer of `live`: a projection that turns the layer
 	// off has to stop it taking keys at once, not on the next mount.
 	projected.value = { ...(projected.value ?? {}), vimEnabled: 0 }
@@ -4132,6 +4236,7 @@ function checkVim(runtime, install, ctx, settings, seat) {
 	check('with the fold NORMAL asks for', layer.attributes['data-typing'] === 'off', String(layer.attributes['data-typing']))
 
 	dispose()
+	delete globalThis.MutationObserver
 	check('disposing removes the overlay', overlays().length === 0, String(overlays().length))
 	check('disposing releases the key listener', runtime.windowListeners().keydown === 0, JSON.stringify(runtime.windowListeners()))
 }

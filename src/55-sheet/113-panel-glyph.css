@@ -1,0 +1,21 @@
+/* One glyph per sidebar row.
+
+   A panel row's icon is a slot outlet: the shell paints every registration the
+   slot holds for that panel's id. A client that mounted the same plugin twice —
+   a reload that did not dispose the old registration, two copies of one market
+   installed into one profile — therefore paints two marks inside the same glyph
+   cell, and the label starts a whole glyph further right. The row means one;
+   the first registration is the one the row was measured for, so the cell keeps
+   it and stands the rest down. The outlet's own children are the drawings
+   ('display: contents' flattens the outlet), and a second outlet is the same
+   duplicate one level up. Scoped to the glyph cell, so titles, hover paint and
+   the row's hit area are untouched, and written as ':not(:first-child)' rather
+   than 'svg + svg', so a drawing that arrives wrapped still counts. */
+
+html [class*='_panelGlyph'] > [data-slot] > :not(:first-child) {
+  display: none;
+}
+
+html [class*='_panelGlyph'] > [data-slot] ~ [data-slot] {
+  display: none;
+}

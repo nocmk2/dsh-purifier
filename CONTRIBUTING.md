@@ -48,7 +48,7 @@ host modules out of `lib/` without updating their callers and package consumers.
 | --- | --- |
 | `npm test` | Artifact freshness, tooling unit tests, portable static/stub verification, and ten host-without-host suites |
 | `npm run test:unit` | `node:test` tests for assembly, environment resolution, reporting, ASAR reads, browser boot and runner lifecycle |
-| `npm run test:browser` | Main browser drive, conversation head, preset icons and package icon pixels |
+| `npm run test:browser` | Main browser drive, conversation head, blank Session, preset icons and package icon pixels |
 | `npm run check` | Existing default integration checks plus tooling unit tests; reads an installed DSH |
 | `npm run check:all` | Default checks plus live core/probe/import checks, form and icons |
 | `npm run ci` | Lint, typecheck, and portable tests; browser CI is a separate job |
@@ -132,7 +132,7 @@ the installed profile or another available legacy dependency root.
 
 At this refactor's baseline, `npm run form` has three failures, reproduced from
 the pre-refactor working-tree snapshot: the fixed knob count, the fixed section
-list, and a 176-character pet hint exceeding the hint-length budget. These
+list, and a hint exceeding the hint-length budget. These
 assertions remain enabled; `check:all` is not claimed to be green. Fix the form
 expectations/content as a separate product change rather than weakening checks
 inside a structural refactor.

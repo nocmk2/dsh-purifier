@@ -359,11 +359,24 @@ html[data-purifier-rail='mini'] [class*='_sidebarCol'] :is(
 /* The track the rail and the hidden column share moves between two widths, and
    so does the shell's own collapse — but the shell stamps its animating
    attribute for its own toggles only, and the second stop is not one of them.
-   This is that stamp: the same curve, for the length of the move. The frame is
-   reached through the column it carries, because its own local name is declared
-   by seven other packages too. */
-html[data-purifier-rail] [class*='_frame']:has(> [class*='_sidebarCol'])[data-purifier-easing]:not([data-dragging]) {
-  transition: grid-template-columns var(--ds-transition-duration-slow, 200ms) var(--ds-ease-in-out, ease-in-out);
+   This is that stamp, and it carries the move in 150ms rather than the shell's
+   slower track token: 150ms is also when the shell drops its wide sidebar and
+   mounts the narrow one, so the track lands on the rail's own width in the same
+   frame as the stage and the rail never enters over a column still collapsing
+   under it. The stage attribute is deliberately not in the selector: the stamp
+   has to ease the expand too, when the document no longer carries the stage.
+   The frame is reached through the column it carries, because its own local
+   name is declared by seven other packages too. */
+html [class*='_frame']:has(> [class*='_sidebarCol'])[data-purifier-easing]:not([data-dragging]) {
+  transition: grid-template-columns 150ms var(--ds-ease-in-out, ease-in-out);
+}
+
+/* A viewer who asked for less motion gets the track on its number rather than a
+   slide, including the second stop the shell does not stamp itself. */
+@media (prefers-reduced-motion: reduce) {
+  html [class*='_frame']:has(> [class*='_sidebarCol'])[data-purifier-easing]:not([data-dragging]) {
+    transition: none;
+  }
 }
 
 /* The shipped rail entry slides in from the frozen wide content's right edge —
