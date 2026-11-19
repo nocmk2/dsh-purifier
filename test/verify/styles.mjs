@@ -968,7 +968,7 @@ function checkComposerButton(css) {
 	const matches = (rule) => rule.includes(':has(> svg > rect)') && !rule.includes(':not(:has(> svg > rect))')
 	const send = dresses.filter(rule => !matches(rule)).join('\n')
 	const stop = dresses.filter(matches).join('\n')
-	check('the stylesheet reaches the composer button', dresses.length === 11, `${dresses.length} rule(s)`)
+	check('the stylesheet reaches the composer button', dresses.length === 12, `${dresses.length} rule(s)`)
 	check('the run edge stands both discs down, in the card and in the trailing group',
 		hides.length === 2 && hides.every(rule => rule.includes('[data-composer-card]') && rule.includes(`[class*='_primary']`)),
 		`${hides.length} rule(s)`)
@@ -1038,10 +1038,12 @@ function checkComposerButton(css) {
 		hover.replace(/\s+/g, ' ').slice(-100))
 	check('and a press with the pressed surface a step heavier',
 		active.includes('background: var(--dsw-alias-interactive-bg-active)'), active.replace(/\s+/g, ' ').slice(-100))
-	// Both are scoped to the send: the stop's disc is its own, and a hover
-	// surface on it would be a second fill under a fill.
-	check('and neither surface reaches the stop',
-		[hover, active].every(rule => head(rule).includes(':not(:has(> svg > rect))')))
+	// The send's pair is scoped to the send; the stop has a pair of its own, and
+	// both take their answer from the same two tokens.
+	check('both states answer the pointer on the shell\'s own two steps',
+		[hover, active].every(rule => head(rule).includes(':not(:has(> svg > rect))'))
+			&& hover.includes('var(--dsw-alias-interactive-bg-hover)')
+			&& active.includes('var(--dsw-alias-interactive-bg-active)'))
 	const corners = dresses.find(rule => /border-radius: var\(--dsw-radius-sm\)/.test(rule)) ?? ''
 	check('the send takes the Button\'s compact corners, and the stop keeps the shell\'s disc',
 		head(corners).includes(':not(:has(> svg > rect))') && stop.includes('border-radius: var(--dsw-radius-sm)') === false,
@@ -1055,14 +1057,21 @@ function checkComposerButton(css) {
 		`${[...boxed.matchAll(/width: /g)].length} width declaration(s) outside the mark`)
 	check('the mark is printed at the microphone\'s 18px',
 		send.includes('width: 18px') && send.includes('height: 18px') && send.includes('center / 18px 18px'), '18px in 28px')
-	// Four rules, one per job: the disc, its hover, the hidden shipped glyph, and
-	// the square drawn in its place.
-	check('the stop button is the one carrying the stop glyph', [...stop.matchAll(/:has\(> svg > rect\)/g)].length === 4, `${[...stop.matchAll(/:has\(> svg > rect\)/g)].length} rule(s)`)
-	check('the stop button takes the ghosted disc', stop.includes('var(--dsw-alias-button-ghost-active-fill'))
+	// Five rules, one per job: the flat mark, its hover, its press, the hidden
+	// shipped glyph, and the square drawn in its place.
+	check('the stop button is the one carrying the stop glyph', [...stop.matchAll(/:has\(> svg > rect\)/g)].length === 5, `${[...stop.matchAll(/:has\(> svg > rect\)/g)].length} rule(s)`)
+	check('the stop is flat like the send: a bare mark, no surface at rest',
+		stop.includes('background: transparent') && stop.includes('ghost-active-fill') === false)
 	check('the stop button draws its glyph in the label ink', stop.includes('var(--dsw-alias-label-primary,'))
-	check('the stop button hovers on the ghost pair\'s own step', stop.includes('var(--dsw-alias-button-ghost-active-hover'))
+	check('the stop answers the pointer on the same two steps the send does',
+		stop.includes('var(--dsw-alias-interactive-bg-hover)') && stop.includes('var(--dsw-alias-interactive-bg-active)'))
 	check('the shipped stop glyph is hidden, not restyled', stop.includes('> svg') && stop.includes('display: none'))
-	check('the stop glyph is redrawn as a square in the glyph colour', stop.includes('width: 9px') && stop.includes('height: 9px') && stop.includes('border-radius: 2.5px') && stop.includes('background: currentColor'))
+	// The mark is the shell's own square at the arrow's own stroke: an outline, not a
+	// filled blob, so the two states of one button share one weight.
+	check('the stop glyph is redrawn as an outlined square in the glyph colour',
+		stop.includes('width: 10px') && stop.includes('height: 10px')
+		&& stop.includes('border: 1.2px solid currentColor') && stop.includes('border-radius: 3px')
+		&& stop.includes('background: transparent'))
 	check('the composer button borrows the shell\'s tokens', dresses.every(rule => !/(background|color|box-shadow):\s*(#|rgb|rgba)/.test(rule)))
 	check('no rule names the info fill it replaces', css.includes('--dsw-alias-button-info-fill') === false)
 }
@@ -1104,24 +1113,15 @@ function checkFlowSheet(css) {
 	check('the strip takes the card\'s own radius on the edge it shares',
 		/border-radius:\s*0 var\(--dsw-radius-xl\) var\(--dsw-radius-xl\) 0/.test(strip),
 		(strip.match(/border-radius:[^;]*/) ?? ['none'])[0])
-	// The margin is graphite, not the accent: the accent on this card is the action —
-	// the send arrow, the focus light — and an edge that shares it competes with the
-	// box the reader is writing into. It is the shell's own neutral, strong at the
-	// outer edge and given up into the field; a flat fill is the rail this sheet was
-	// built away from.
-	check('the margin is the shell\'s graphite laid down from the card\'s own edge',
-		strip.includes('background-image: linear-gradient(')
-		&& strip.includes('--dsh-purifier-flow-margin: var(--dsw-static-neutral-bluish-700, #61666b)')
-		&& strip.includes('color-mix(in srgb, var(--dsh-purifier-flow-margin) 94%, transparent)')
-		&& strip.includes('color-mix(in srgb, var(--dsh-purifier-flow-margin) 16%, transparent)')
-		&& strip.includes('var(--dsw-alias-state-business-primary, #4176e6)') === false,
-		strip.replace(/\s+/g, ' ').slice(strip.indexOf('background-image'), strip.indexOf('background-image') + 150))
-	// The dark reading steps the graphite one token lighter, and the reason is a
-	// number: graphite-700 on the dark card is 2.28:1, under the 3:1 a non-text
-	// boundary is held to, and graphite-600 puts it at 3.50:1 — the one step that
-	// keeps the wire (3.65:1) and the mark (5.03:1) above the line too.
-	check('the dark reading steps the margin lighter for contrast',
-		/html body\[data-ds-dark-theme\] \[data-composer-card\] \.dsh-purifier-flow \{[^}]*--dsh-purifier-flow-margin: var\(--dsw-static-neutral-bluish-600, #81858c\)/.test(css.replace(/\s+/g, ' ')))
+	// No material any more: the margin had a graphite ribbon laid down from the
+	// card's own edge, and in the light reading that ribbon read as a slab standing
+	// where the action button belongs. The strip keeps its box — a hit area and a
+	// place for the corner mark — and paints nothing.
+	check('the strip paints no material of its own',
+		strip.includes('background-image: none')
+		&& strip.includes('background-color: transparent')
+		&& strip.includes('linear-gradient(') === false,
+		(strip.match(/background[^;]*;/) ?? ['none'])[0])
 	// The card parts for the strip while it is up, and is left exactly the shell's
 	// own when it is not: the ':has()' is what makes that a fact about the DOM
 	// rather than about the render.
@@ -1130,9 +1130,10 @@ function checkFlowSheet(css) {
 	check('and the controls row stands against it rather than short of it',
 		/\[data-composer-card\]:has\(\.dsh-purifier-flow\)\s*\[class\*='_row'\]\s*\{[^}]*padding-right: 8px/.test(css))
 	// The pointer's answer, which is the whole of what says "this is the button":
-	// the ground steps, on the same box rather than on a new shape.
-	check('the pointer is answered on the strip itself',
-		/\.dsh-purifier-flow:hover\s*\{/.test(css) && /\.dsh-purifier-flow:active\s*\{/.test(css))
+	// the corner box steps, on the same 28px shape rather than on the whole edge.
+	check('the pointer is answered on the corner box, not on the edge behind it',
+		/\.dsh-purifier-flow:hover::after\s*\{[^}]*interactive-bg-hover/.test(css.replace(/\s+/g, ' '))
+		&& /\.dsh-purifier-flow:active::after\s*\{[^}]*interactive-bg-active/.test(css.replace(/\s+/g, ' ')))
 	// The edge is drawn only while a turn is out, so it has no idle state to dress:
 	// a rule for one would be the idle edge coming back.
 	check('the sheet dresses no idle edge',
@@ -1140,54 +1141,44 @@ function checkFlowSheet(css) {
 		rules.filter(rule => rule.includes('aria-disabled') || rule.includes('data-running')).map(rule => rule.slice(0, rule.indexOf('{')).trim()).join(' | '))
 	check('the strip keeps the shell\'s own focus ring',
 		/\.dsh-purifier-flow:focus-visible\s*\{/.test(css))
-	// The light runs down the edge, on keyframes of its own: the running glow's sweep
-	// travels a gradient across a row, and a shape this tall needs its own direction.
+	// Neither reading paints: no ribbon, no rim, no sheen. The corner mark is the
+	// whole of what a running turn draws, and the card is the ground it stands on.
+	check('the strip paints no material in either reading',
+		rules.every(rule => !rule.includes('data-ds-dark-theme'))
+		&& rules.every(rule => !rule.includes('--dsh-purifier-flow-margin')),
+		rules.filter(rule => rule.includes('data-ds-dark-theme') || rule.includes('--dsh-purifier-flow-margin'))
+			.map(rule => rule.slice(0, rule.indexOf('{')).trim()).join(' | ') || 'none')
 	const light = rules.filter(rule => rule.includes('-light')).join('\n')
-	// The light on this edge is white: the margin is already the accent, and what
-	// moves over it is a sheen, not a second blue.
-	check('the travelling light is a white sheen over the graphite margin',
-		light.includes('color-mix(in srgb, white 30%, transparent)') && light.includes('background-image: linear-gradient('))
-	check('the light travels down the edge on the knob\'s clock',
-		/animation:\s*dsh-purifier-flow-edge\s+2\.4s/.test(light), (light.match(/animation:[^;]*/) ?? ['none'])[0])
-	check('and the travel is the vertical one, not the row glow\'s',
-		/@keyframes dsh-purifier-flow-edge\s*\{\s*from \{ background-position: 50% 0%; \}\s*to \{ background-position: 50% 100%; \}/.test(css.replace(/\s+/g, ' ').replace(/\} /g, '}\n')))
-	check('the travel is offered only where motion is welcome',
-		/@media \(prefers-reduced-motion: no-preference\)[\s\S]{0,400}dsh-purifier-flow-edge/.test(css))
-	// The light leaves the card's own outline rather than filling the margin: a rim
-	// on the outline, drawn on '::after' — '::before' is the seam — and clipped to
-	// the card's arcs by the strip's own overflow.
-	const rim = rules.find(rule => /\]\s*\.dsh-purifier-flow::after\s*\{/.test(rule)) ?? ''
-	// The light's own ink is white, not the accent: the ribbon is already the accent
-	// at the outline, and a wire of the same colour cannot modulate what it sits on.
-	check('the wire burning on the card\'s own outline is the light\'s white',
-		rim.includes('right: 0') && rim.includes('width: 3px')
-		&& rim.includes('color-mix(in srgb, white 92%, transparent)')
-		&& strip.includes('overflow: hidden'),
-		rim.replace(/\s+/g, ' ').slice(0, 110))
-	// The band is a length rather than a share of the card's height: a percentage
-	// band grew into a streak on a composer with a four-line draft in it.
-	check('the band has a length of its own, capped so a tall composer does not stretch it',
-		light.includes('background-size: 100% min(160px, 65%)')
-		&& rim.includes('background-size: 100% min(160px, 65%)'))
-	// The sheen and the wire travel together: one light has one clock, and the two
-	// layers run on the same duration and the same reduced-motion gate.
-	check('the sheen and the wire move as one light',
-		/@media \(prefers-reduced-motion: no-preference\)[\s\S]{0,900}dsh-purifier-flow::after[\s\S]{0,200}dsh-purifier-flow-edge/.test(css))
-	// The pointer turns the light up: the sheen's own rule steps its white, and the
-	// wire's band steps with it, so the whole edge answers the hand rather than only
-	// the ground under the glyph.
-	check('the pointer brightens the sweep, not only the ground under it',
-		/:hover \.dsh-purifier-flow-light \{[^}]*color-mix\(in srgb, white 46%, transparent\) 50%/.test(css.replace(/\s+/g, ' '))
-		&& /:hover::after \{[^}]*color-mix\(in srgb, white 34%, transparent\) 22%/.test(css.replace(/\s+/g, ' ')))
-	// The press flashes the wire: a one-shot layer, its own pseudo on the sheen, so
-	// the travelling band underneath is never interrupted while the flash runs.
-	// 240ms, not 300: an ':active' animation lands on a later frame (measured at
-	// fifty milliseconds), so a 300ms fade was still a quarter lit when the reader's
-	// 300ms were up. The clock is set so the wire is back inside them.
-	const press = /:active \.dsh-purifier-flow-light::after \{[^}]*animation: dsh-purifier-flow-press 240ms linear/.test(css.replace(/\s+/g, ' '))
-	check('a press lights the whole wire for a moment',
-		press && /@keyframes dsh-purifier-flow-press \{\s*0% \{ opacity: 1; \}/.test(css.replace(/\s+/g, ' '))
-		&& /100% \{ opacity: 0; \}/.test(css.replace(/\s+/g, ' ')))
+	check('the light that ran on the margin is stood down',
+		/display: none/.test(light) && /animation:[^;]*dsh-purifier-flow-edge/.test(css) === false,
+		(light.match(/display:[^;]*/) ?? ['none'])[0])
+	// The corner holds the mark: the shell's own button box, so the two states stand
+	// in the same place on the card.
+	// Both marks on one point: the corner box's own centre, 22 from the right and 20
+	// from the bottom (8 + 28/2, 6 + 28/2). Read off the two rules' insets and sizes,
+	// so a later nudge to one mark cannot leave the same button standing in two
+	// places between its two states.
+	const markCentre = (selector) => {
+		// The box rule, not the press state: a state rule scopes to the same class
+		// without placing it, so the one that declares a width is the one to read.
+		const rule = rules.find((one) => {
+			const head = one.slice(0, one.indexOf('{')).trim()
+			return head.endsWith(selector) && /width:\s*\d+px/.test(one)
+		}) ?? ''
+		const right = Number((/right:\s*(\d+)px/.exec(rule) ?? [])[1])
+		const bottom = Number((/bottom:\s*(\d+)px/.exec(rule) ?? [])[1])
+		const size = Number((/width:\s*(\d+)px/.exec(rule) ?? [])[1])
+		return { x: right + size / 2, y: bottom + size / 2 }
+	}
+	check('the send and the stop stand on the corner box\'s one point',
+		JSON.stringify(markCentre('.dsh-purifier-flow-send')) === JSON.stringify(markCentre('.dsh-purifier-flow-stop'))
+		&& markCentre('.dsh-purifier-flow-stop').x === 22 && markCentre('.dsh-purifier-flow-stop').y === 20,
+		`send ${JSON.stringify(markCentre('.dsh-purifier-flow-send'))} stop ${JSON.stringify(markCentre('.dsh-purifier-flow-stop'))}`)
+	const corner = rules.find(rule => /\]\s*\.dsh-purifier-flow::after\s*\{/.test(rule)) ?? ''
+	check('the corner the mark stands in is the shell button\'s own box',
+		corner.includes('inset: auto 8px 6px auto') && corner.includes('width: 28px')
+		&& corner.includes('height: 28px') && corner.includes('border-radius: var(--dsw-radius-sm)'),
+		corner.replace(/\s+/g, ' ').slice(0, 120))
 	check('and the mark gives under the same press',
 		/:active \.dsh-purifier-flow-stop,/.test(css.replace(/\s+/g, ' '))
 		&& /transform: scale\(0\.9\)/.test(css))
@@ -1221,8 +1212,9 @@ function checkFlowSheet(css) {
 	// The mark on a lit margin is the label's ink — the ink the shell's own disc
 	// draws it in — so it reads at full contrast over both readings of the accent.
 	check('the square that says "stop" is the label\'s ink, drawn rather than shipped',
-		stop.includes('border-radius: 3.5px') && stop.includes('background: currentColor')
-		&& stop.includes('width: 14px'))
+		stop.includes('mask: var(--dsh-purifier-flow-stop-mark)') && stop.includes('width: 16px')
+		&& /--dsh-purifier-flow-stop-mark: url\("data:image\/svg\+xml,/.test(strip)
+		&& /stroke-width='1\.2'/.test(strip))
 	// The shell's own disc, stood down. Hidden by ink rather than removed: the 28px
 	// box the composer sheet seats in the card's corner is left where it stands, so
 	// the two sheets never disagree about a button that is not drawn.
@@ -1254,6 +1246,43 @@ function checkFlowSheet(css) {
 	check('the run edge borrows the shell\'s tokens, and paints its light in white',
 		rules.every(rule => !/(background|background-image|color|box-shadow):\s*(#|rgb|rgba)/.test(rule)))
 }
+
+/**
+ * Assert the effort pane's slider: the menu is found from the radio rows it
+ * contains rather than from a CSS Module hash, the rows lie on their side as
+ * one monochrome rail, the selected fraction fills the line, the thumb is a
+ * flat square on the selected stop, and only the slide is gated on the reader
+ * welcoming motion. The buttons, their roles and their names stay the shell's.
+ * @param css - the stylesheet text the browser receives.
+ */
+function checkEffortSlider(css) {
+	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+	const pane = "html [role='menu']:has(> div > button[role='menuitemradio'])"
+	check('the effort pane is found from its own radio rows', bare.includes(pane))
+	check('the pane is a solid flat ground with no shipped elevation',
+		/\[role='menu'\]:has\(> div > button\[role='menuitemradio'\]\)\s*\{[\s\S]*?background: var\(--dsh-purifier-effort-surface\)[\s\S]*?box-shadow: none;/.test(bare))
+	check('the flat ground stands the menu primitive\'s material down',
+		/\[role='menu'\]\[data-menu-material\]:has\(> div > button\[role='menuitemradio'\]\) > \[aria-hidden='true'\]\s*\{[^}]*background: transparent/.test(bare))
+	check('the radio rows lie on their side as one horizontal track',
+		/\[role='menu'\]:has\(> div > button\[role='menuitemradio'\]\) > div:has\(> button\[role='menuitemradio'\]\)\s*\{[\s\S]*?flex-direction: row;[\s\S]*?height: 66px;/.test(bare)
+		&& /padding: 0 14px;/.test(bare))
+	check('the rail is a flat two-colour line filled to the thumb',
+		/div:has\(> button\[role='menuitemradio'\]\)::before\s*\{[\s\S]*?background: linear-gradient\([\s\S]*?var\(--dsh-purifier-effort-position\)/.test(bare))
+	check('the thumb is a square monochrome mark on that rail',
+		/div:has\(> button\[role='menuitemradio'\]\)::after\s*\{[\s\S]*?left: calc\(14px \+ \(100% - 28px\) \* var\(--dsh-purifier-effort-position\)\)[\s\S]*?border-radius: 3px;[\s\S]*?background: var\(--dsh-purifier-effort-ink\)/.test(bare))
+	check('the selected row is bold and the shipped check glyph stands down',
+		bare.includes("button[role='menuitemradio'][aria-checked='true']")
+		&& /font-weight: 700;/.test(bare)
+		&& /span:last-child > svg:not\(\[data-state='ongoing'\]\)\s*\{\s*display: none;/.test(bare))
+	check('the thumb only slides when the reader welcomes motion',
+		/@media \(prefers-reduced-motion: no-preference\)[\s\S]*?::after\s*\{[\s\S]*?left 180ms/.test(bare)
+		&& /@keyframes dsh-purifier-effort-slider-in/.test(bare))
+	check('the vertical rheostat is gone rather than left behind',
+		bare.includes('VARIABLE EFFORT') === false
+		&& bare.includes('dsh-purifier-rheostat-current') === false
+		&& bare.includes('repeating-linear-gradient(180deg') === false)
+}
+
 
 function checkCommandSheet(css) {
 	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -1308,5 +1337,5 @@ function checkCommandSheet(css) {
 }
 
 
-return { checkRunningEdge, checkWordmarkSheet, checkFooterScope, checkGroupRunSheet, checkMiniRail, checkChromeSeat, checkViewRail, checkDragBeam, checkMobileEntry, checkNewSessionRow, checkComposerCard, checkComposerFocus, checkVimStatus, checkVimTyping, readRules, checkComposerButton, checkFlowSheet, checkCommandSheet }
+return { checkRunningEdge, checkWordmarkSheet, checkFooterScope, checkGroupRunSheet, checkMiniRail, checkChromeSeat, checkViewRail, checkDragBeam, checkMobileEntry, checkNewSessionRow, checkComposerCard, checkComposerFocus, checkVimStatus, checkVimTyping, readRules, checkComposerButton, checkFlowSheet, checkCommandSheet, checkEffortSlider }
 }

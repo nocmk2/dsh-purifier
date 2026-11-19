@@ -32,7 +32,7 @@ const keep = process.argv.includes('--keep')
 const { check, lines, failures } = createChecks()
 
 
-import { fixture, railFixture, seatFixture, scrollFixture, orbFixture, longFixture, threeFixture, gazeFixture, BOOT, MOUNT } from './test/browser/fixtures.mjs'
+import { fixture, lateFixture, railFixture, seatFixture, scrollFixture, orbFixture, longFixture, threeFixture, gazeFixture, BOOT, MOUNT } from './test/browser/fixtures.mjs'
 
 const puppeteer = loadPuppeteer()
 if (puppeteer === null) {
@@ -50,6 +50,7 @@ const orbPage = path.join(tmpdir(), 'dsh-purifier-orb-shell.html')
 const gazePage = path.join(tmpdir(), 'dsh-purifier-gaze-shell.html')
 const longPage = path.join(tmpdir(), 'dsh-purifier-long-shell.html')
 const threePage = path.join(tmpdir(), 'dsh-purifier-three-shell.html')
+const latePage = path.join(tmpdir(), 'dsh-purifier-late-shell.html')
 fs.writeFileSync(page, fixture())
 fs.writeFileSync(journeyPage, fixture())
 fs.writeFileSync(railPage, railFixture())
@@ -59,6 +60,7 @@ fs.writeFileSync(orbPage, orbFixture())
 fs.writeFileSync(gazePage, gazeFixture())
 fs.writeFileSync(longPage, longFixture())
 fs.writeFileSync(threePage, threeFixture())
+fs.writeFileSync(latePage, lateFixture())
 
 // The protocol timeout is puppeteer's own three minutes by default, which is a
 // long time to wait to be told that a page stopped answering; two minutes is
@@ -138,6 +140,7 @@ try {
 
 	let seen = await state()
 	check('the bundle installs its stylesheet', seen.styles === 1, String(seen.styles))
+	check('the pet manifest is served by the fixture without loading media', await tab.evaluate(() => window.__petManifestReads === 1))
 	check('apply adds one overlay and no more', seen.overlays === 1, String(seen.overlays))
 	check('the layer starts in NORMAL', seen.mode === 'NORMAL', String(seen.mode))
 
@@ -688,6 +691,113 @@ try {
 	check('the line\'s own box is the fixed slot, whatever it says',
 		footReads.every((read) => read.line.width === footStart.line.width),
 		JSON.stringify(footReads.map((read) => read.line.width)))
+
+	// Reading opens on the conversation's own output — but "opens" is a question a
+	// real boot answers differently from the fixture above, whose answers are on
+	// the page before the layer mounts. The shell renders its transcript after the
+	// layer is already standing (the host answers asynchronously), and a new
+	// session has no transcript at all until its first answer arrives. The seed
+	// was read off the *first* level whatever it held, so those pages opened on a
+	// session row in the column beside the conversation: `j` then walked the
+	// shell's controls, the answers were never in the list it walked, and the walk
+	// stopped dead at the last control. So this page starts with an empty
+	// conversation and the answers are put in afterwards, which is the order the
+	// app renders them in.
+	const late = await browser.newPage()
+	await late.setViewport({ width: 1280, height: 800 })
+	const lateErrors = []
+	late.on('pageerror', (error) => lateErrors.push(String(error)))
+	late.on('console', (message) => { if (message.type() === 'error') lateErrors.push(message.text()) })
+	await late.goto(pathToFileURL(latePage).href)
+	await late.evaluate(() => { window.__configSeed = { vimEnabled: 1 } })
+	await late.addScriptTag({ content: BOOT })
+	await late.addScriptTag({ path: path.join(here, 'lib/client.js') })
+	await late.evaluate(MOUNT)
+	await new Promise((resolve) => setTimeout(resolve, 240))
+
+	/** Where the box stands, which block of output it covers, and what the line says. */
+	const lateFrame = () => late.evaluate(() => {
+		const box = document.querySelector('.dsh-purifier-vim-cursor')?.style.transform ?? null
+		const blocks = [...document.querySelectorAll('[data-chat-flow-key]')]
+		const at = blocks.find((node) => {
+			const rect = node.getBoundingClientRect()
+			return box === `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`
+		})
+		return {
+			box,
+			on: at?.dataset.chatNodeKey ?? null,
+			detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
+			blocks: blocks.length,
+		}
+	})
+	/** The transcript arriving, the way the shell renders it: appended, in order. */
+	const lateAnswers = (texts, from = 1) => late.evaluate(({ entries, first }) => {
+		const region = document.querySelector('[data-conversation-region="chat"]')
+		for (const [at, text] of entries.entries()) {
+			const key = `m${first + at}`
+			const node = document.createElement('div')
+			node.setAttribute('data-chat-flow-key', key)
+			node.setAttribute('data-chat-node-key', key)
+			node.textContent = text
+			region.appendChild(node)
+		}
+	}, { entries: texts, first: from })
+	const latePress = async (key) => {
+		await late.keyboard.press(key)
+		await new Promise((resolve) => setTimeout(resolve, 50))
+	}
+
+	const lateBlank = await lateFrame()
+	check('a page with no output seeds no reading list, and says where the cursor is instead',
+		lateBlank.blocks === 0 && String(lateBlank.detail).startsWith('1/') && String(lateBlank.detail).includes('Session one'),
+		`${lateBlank.blocks} block(s) / ${String(lateBlank.detail)}`)
+
+	await lateAnswers(['Hello there', 'A second message', 'A third message'])
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	const arrived = await lateFrame()
+	check('the transcript arriving puts the cursor on its first block, with no key pressed',
+		arrived.on === 'm1' && String(arrived.detail) === '1/3 · Hello there',
+		`${String(arrived.on)} / ${String(arrived.detail)}`)
+
+	await latePress('j')
+	const stepped = await lateFrame()
+	check('and the first key steps from that block rather than spending itself on the seed',
+		stepped.on === 'm2', String(stepped.on))
+
+	// The other page a shell reaches with no output: the next session. Its
+	// transcript is unmounted and its answers are not rendered yet, so the read
+	// that follows the move is the one that has to notice the difference.
+	await late.evaluate(() => {
+		for (const node of document.querySelectorAll('[data-chat-flow-key]')) node.remove()
+	})
+	await latePress('j')
+	const emptied = await lateFrame()
+	check('a new session with no output leaves the cursor on the shell\'s own controls',
+		emptied.blocks === 0 && emptied.on === null, `${emptied.blocks} block(s) / ${String(emptied.detail)}`)
+
+	await lateAnswers(['A fresh answer', 'A second answer'])
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	const fresh = await lateFrame()
+	check('and its first answer opens the reading list again, on its own first block',
+		fresh.on === 'm1' && String(fresh.detail) === '1/2 · A fresh answer',
+		`${String(fresh.on)} / ${String(fresh.detail)}`)
+
+	// Entering the list is about output appearing, not about the page changing: a
+	// reader who has gone into the sidebar keeps the cursor there when a later
+	// block streams into the conversation they are no longer reading.
+	await latePress('g')
+	await latePress('d')
+	const beside = await lateFrame()
+	await lateAnswers(['A third answer'], 3)
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	const stayed = await lateFrame()
+	check('a block arriving while the reader stands in the sidebar does not drag the cursor back',
+		beside.on === null && stayed.on === null && stayed.detail === beside.detail,
+		`${String(beside.detail)} -> ${String(stayed.detail)}`)
+
+	check('and the page that rendered its transcript late logged no errors',
+		lateErrors.length === 0, lateErrors.slice(0, 3).join(' | '))
+	await late.close()
 
 	// The glow switch. Only an engine can say what "off" leaves of a light: the halo
 	// is a pseudo-element, so the switch is written into the one declaration that
@@ -3025,8 +3135,8 @@ try {
 	})
 	check('the shipped arrow stands down for the drawn one', mark.svgDisplay === 'none', mark.svgDisplay)
 	// The button is placed here as the shell renders it and read back three ways:
-	// no surface at rest, an empty composer stood down in its own ink, and the
-	// stop as the one state that keeps a surface at rest. The command line's
+	// no surface at rest in either state — the stop is a bare mark too — an empty
+	// composer stood down in its own ink, and a marked line at full ink. The command line's
 	// checks above leave a marked line in the composer, and a marked line is the
 	// one state that keeps a disabled corner at full ink — so the card is taken
 	// out of that mode for the reads and handed back to it after, and the marked
@@ -3074,8 +3184,11 @@ try {
 	check('an empty composer keeps the mark\'s ink and stands it down to 40%',
 		dress.send.ink === dress.empty.ink && dress.empty.opacity === '0.4' && dress.send.opacity === '1',
 		`${dress.empty.ink} at ${dress.empty.opacity} (empty) vs ${dress.send.ink} at ${dress.send.opacity} (draft)`)
-	check('and the stop is the one state that keeps a surface at rest',
-		dress.stop.background !== 'rgba(0, 0, 0, 0)' && dress.stop.box === '28px 28px',
+	// The stop used to keep the shell's engaged-control fill at rest; in the light
+	// reading that fill is the near-white neutral, and on the run edge's graphite
+	// it read as a white pill. It is the same bare mark as the send now.
+	check('and the stop is flat too: the bare square, no surface at rest',
+		dress.stop.background === 'rgba(0, 0, 0, 0)' && dress.stop.box === '28px 28px',
 		`${dress.stop.background} / ${dress.stop.box}`)
 	check('a command line to run keeps a disabled corner at full ink',
 		dress.command.opacity === '1' && dress.command.ink === dress.send.ink && dress.command.markSize === '18px',
@@ -3548,7 +3661,13 @@ try {
 				kind: strip.getAttribute('data-kind'),
 				label: strip.getAttribute('aria-label') ?? '',
 				text: strip.textContent ?? '',
-				light: strip.querySelector('.dsh-purifier-flow-light') !== null,
+				// What the light *is*, not that the element exists: the element is always
+				// in the tree, so an existence read stayed true with the whole light
+				// deleted — which is exactly how this assertion went stale.
+				light: (() => {
+					const node = strip.querySelector('.dsh-purifier-flow-light')
+					return node === null ? null : getComputedStyle(node).display
+				})(),
 				glyph: strip.querySelector('.dsh-purifier-flow-stop') !== null ? 'stop' : strip.querySelector('.dsh-purifier-flow-send') !== null ? 'send' : null,
 				cursor: getComputedStyle(strip).cursor,
 			}
@@ -3636,21 +3755,35 @@ try {
 			const glow = strip.querySelector('.dsh-purifier-flow-light')
 			const rim = getComputedStyle(strip, '::after')
 			const spill = getComputedStyle(glow)
-			// The press's own layer, at rest: a pseudo of the sheen, with content and a
-			// width but no opacity — it is drawn only while the button is down.
-			const press = getComputedStyle(glow, '::after')
-			return {
-				rimWidth: rim.width,
-				rimAnimation: rim.animationName,
-				spillAnimation: spill.animationName,
-				spillSize: spill.backgroundSize,
-				spillPaint: spill.backgroundImage,
-				stripOverflow: getComputedStyle(strip).overflow,
-				pressWidth: press.width,
-				pressPaint: press.backgroundColor,
-				pressOpacity: press.opacity,
-				pressContent: press.content,
+			const centre = (node) => {
+				const box = node.getBoundingClientRect()
+				const card = strip.getBoundingClientRect()
+				return { x: Math.round(box.x + box.width / 2 - card.x), y: Math.round(box.y + box.height / 2 - card.y) }
 			}
+			return {
+				stripPaint: getComputedStyle(strip).backgroundImage,
+				rimWidth: rim.width,
+				rimHeight: rim.height,
+				rimRadius: rim.borderTopLeftRadius,
+				rimAnimation: rim.animationName,
+				spillDisplay: spill.display,
+				stripOverflow: getComputedStyle(strip).overflow,
+				stopCentre: centre(strip.querySelector('.dsh-purifier-flow-stop') ?? strip),
+				discCentre: ((box) => ({ x: Math.round(box.x + box.width / 2 - strip.getBoundingClientRect().x), y: Math.round(box.y + box.height / 2 - strip.getBoundingClientRect().y) }))(primary.getBoundingClientRect()),
+				cornerRadiusToken: getComputedStyle(document.documentElement).getPropertyValue('--dsw-radius-sm').trim(),
+			}
+		})()
+		// The dark reading, read on the same strip: the shell's dark theme is one
+		// attribute on the body, and the sheet splits on it.
+		const themed = strip === null ? null : (() => {
+			document.body.setAttribute('data-ds-dark-theme', '')
+			// Read now: a computed style is a live declaration, so a value read after
+			// the attribute comes back off is the light reading again.
+			const stripPaint = getComputedStyle(strip).backgroundImage.slice(0, 30)
+			const lightDisplay = getComputedStyle(strip.querySelector('.dsh-purifier-flow-light')).display
+			const rimAnimation = getComputedStyle(strip, '::after').animationName
+			document.body.removeAttribute('data-ds-dark-theme')
+			return { stripPaint, lightDisplay, rimAnimation }
 		})()
 		const running = read(strip)
 		// A turn out with a draft waiting: the shell's disc queues the draft rather
@@ -3673,7 +3806,7 @@ try {
 		setDisc({ stop: false, disabled: false, label: 'Send' })
 		window.__hooks.length = 0
 		window.__hooks.push(...lent)
-		return { missing: false, before, bareDisc, geometry, paint, line, empty, ready, running, queued, unstoppable, off: off !== null, offDisc }
+		return { missing: false, before, bareDisc, geometry, paint, themed, line, empty, ready, running, queued, unstoppable, off: off !== null, offDisc }
 	  } catch (error) { return { missing: true, threw: String(error && error.stack || error).slice(0, 300) } }
 	})
 	const geometry = flow.geometry ?? {}
@@ -3691,34 +3824,30 @@ try {
 	check('the card parts for the strip while it is drawn',
 		geometry.cardPadding === '34px' && geometry.fieldClears === true && geometry.rowClears === true,
 		`padding ${geometry.cardPadding}, field ${geometry.fieldClears}, row ${geometry.rowClears}`)
-	// The light is on the card's edge rather than in its margin: a rim on the
-	// outline, clipped to the card's arcs, and a spill beside it on the same clock.
+	// The strip paints nothing: no graphite ribbon, no rim, no sheen. What stands on
+	// the card is the corner mark, in the box the shell's own disc keeps.
 	const paint = flow.paint ?? {}
-	check('the edge is lit on the card\'s own outline and clipped to its arcs',
-		paint.rimWidth === '3px' && paint.stripOverflow === 'hidden',
-		`wire ${paint.rimWidth}, overflow ${paint.stripOverflow}`)
-	check('the wire and the sheen travel on one clock',
-		paint.rimAnimation !== 'none' && paint.rimAnimation === paint.spillAnimation,
-		`${paint.rimAnimation} / ${paint.spillAnimation}`)
-	// The band is a length: a `min()` the engine did not understand would come back
-	// as 'auto' here, and a percentage band is the streak this sheet corrected.
-	check('the band has a length of its own, capped for a tall composer',
-		String(paint.spillSize).includes('min(160px, 65%)'), String(paint.spillSize))
-	// The engine serialises white either way — `rgba(255, 255, 255)` or
-	// `color(srgb 1 1 1)` — so the check is that there is white in the paint and no
-	// accent: the sheen is a light over the margin, not a second blue in it.
-	// The press's layer is the light's own white — the same ink as the wire that
-	// travels — drawn along the edge only while the button is down.
-	check('the press layer is the light\'s white and dark until the button is down',
-		paint.pressContent !== 'none' && paint.pressWidth === '3px'
-		&& Number(paint.pressOpacity) === 0
-		&& /color\(srgb 1 1 1|rgb\(255, 255, 255\)/.test(String(paint.pressPaint)),
-		`${paint.pressContent} / ${paint.pressWidth} / ${paint.pressOpacity} / ${paint.pressPaint}`)
-	check('the sheen that moves over the margin is white, not a second blue',
-		paint.spillPaint.startsWith('linear-gradient(')
-		&& /color\(srgb 1 1 1|rgba\(255, 255, 255/.test(String(paint.spillPaint))
-		&& !String(paint.spillPaint).includes('0.254902'),
-		String(paint.spillPaint).slice(0, 96))
+	check('the light reading\'s strip paints no material and no light of its own',
+		paint.stripPaint === 'none' && paint.rimAnimation === 'none' && paint.spillDisplay !== 'inline-block',
+		`${paint.stripPaint} / ${paint.rimAnimation} / ${paint.spillDisplay}`)
+	// The dark reading keeps the ribbon: the same attribute the shell sets on the
+	// body is what turns it back on, so both readings are read off one element.
+	const themed = flow.themed ?? {}
+	check('the dark reading paints nothing either: no ribbon, no light',
+		themed.stripPaint === 'none' && themed.lightDisplay === 'none' && themed.rimAnimation === 'none',
+		JSON.stringify(themed).slice(0, 160))
+	// The corner is the shell button's own box, so the two states stand in the same
+	// place: a stop that appeared somewhere else while a turn ran would be a control
+	// that moves under the hand.
+	check('the corner the mark stands in is the shell button\'s own 28px box',
+		paint.rimWidth === '28px' && paint.rimHeight === '28px'
+		&& paint.rimRadius === paint.cornerRadiusToken && paint.stripOverflow === 'hidden',
+		`${paint.rimWidth} x ${paint.rimHeight}, radius ${paint.rimRadius} of ${paint.cornerRadiusToken}`)
+	// The stop is the state this reading is taken in; the send stands in the same box
+	// by the same two insets, and the queued reading below is what proves it moves.
+	check('and the mark stands at the centre of it, where the shell\'s disc stands',
+		Math.abs(paint.stopCentre.x - paint.discCentre.x) <= 1 && Math.abs(paint.stopCentre.y - paint.discCentre.y) <= 1,
+		`stop ${JSON.stringify(paint.stopCentre)} disc ${JSON.stringify(paint.discCentre)}`)
 	// The shell's own disc keeps the box the composer sheet seats it in — that is
 	// what 'hidden, not unmounted' has to mean, and it is what the edge presses —
 	// and it cannot be reached by a pointer while the strip is up.
@@ -3745,8 +3874,8 @@ try {
 	check('and that disc is the shell\'s own, disabled with nothing to send and live with a draft',
 		empty.discDisabled === true && ready.discDisabled === false,
 		`empty ${empty.discDisabled}, draft ${ready.discDisabled}`)
-	check('a running turn draws the edge, lights it, and writes no clock on it',
-		running.drawn === true && running.light === true
+	check('a running turn draws the edge, paints nothing on it, and writes no clock on it',
+		running.drawn === true && running.light === 'none'
 		&& running.text === '' && /\d/.test(running.label) === false,
 		`${running.label} / ${JSON.stringify(running.text)}`)
 	// The clock the strip deliberately does not carry is the shell's own line after
@@ -3761,7 +3890,7 @@ try {
 		&& running.discPressed === 1 && running.stopped === 0,
 		JSON.stringify(running))
 	check('a draft typed while a turn runs turns the press into the shell\'s queue, not a stop',
-		queued.light === true && queued.kind === 'send' && queued.glyph === 'send' && queued.label === '排队发送'
+		queued.light === 'none' && queued.kind === 'send' && queued.glyph === 'send' && queued.label === '排队发送'
 		&& queued.discPressed === 1 && queued.stopped === 0,
 		JSON.stringify(queued))
 	check('a turn the shell drew no live stop for is still stopped, through the Session\'s scope',
@@ -5594,6 +5723,11 @@ try {
 			},
 		}
 		window.fetch = (url, init) => {
+			// The sidebar's marks read the standing declarations back with a GET on the
+			// same route; only the declarations themselves are what these checks log.
+			if ((init?.method ?? 'GET') === 'GET') {
+				return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, pairs: [] }) })
+			}
 			window.__side.fetched.push({ url, body: String(init?.body ?? '') })
 			return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
 		}
