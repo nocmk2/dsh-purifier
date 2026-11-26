@@ -2,11 +2,13 @@
   "name": "dsh-purifier",
   "version": "0.0.1",
   "private": true,
-  "description": "Profile bundle that clears the DSH sidebar background, gives the brand row a custom wordmark, and puts a pointer-following bot where the brand mark was",
+  "description": "DSH Web profile bundle: command deck, sidebar rail, vim layer, pet, caret, composer flow edge, completion, and the Purifier core orchestration engine",
   "icon": "./icon.svg",
   "type": "module",
   "main": "./lib/index.js",
   "scripts": {
+    "prepack": "node assemble.mjs --check",
+    "prepublishOnly": "npm run ci",
     "board": "node board.test.mjs",
     "build": "node assemble.mjs",
     "check": "node scripts/check.mjs",
@@ -152,5 +154,14 @@
     "client": {
       "platform": "web"
     }
-  }
+  },
+  "keywords": [
+    "dsh",
+    "deepseek",
+    "profile-bundle",
+    "command-palette",
+    "vim",
+    "desktop-pet",
+    "orchestration"
+  ]
 }

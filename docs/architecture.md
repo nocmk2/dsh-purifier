@@ -6,7 +6,7 @@ dsh-purifier/
 │   ├── 00-banner.js           Loader registration and shared factory scope
 │   ├── 05-features.js         Feature registration
 │   ├── 25-rail/               Layout → groups → cards → flyout → directory
-│   ├── 39-deck.js            Lazy Cmd/Ctrl+K command deck over the rendered shell
+│   ├── 39-deck.js            Lazy Cmd/Ctrl+Shift+K command deck over the rendered shell
 │   ├── 40-vim/                Setup → page → movement → actions → command
 │   │                          → painting → keyboard → lifecycle
 │   ├── 55-sheet/              Ordered CSS template fragments

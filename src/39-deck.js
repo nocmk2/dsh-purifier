@@ -44,6 +44,12 @@
 		/** A control whose label asks for a change the reader should not stumble into. */
 		const DECK_UNSAFE_ACTION = /(?:send|submit|stop|delete|remove|discard|approve|allow|reject|deny|dismiss|archive|fork|rename|复制|发送|提交|停止|删除|移除|丢弃|批准|允许|拒绝|关闭|取消|归档|分叉|重命名)/i
 		/** The shortcut is the deck's whole invocation; there is no button to find. */
+		/**
+		 * The shortcut the deck owns. The shell already binds primary+K to its
+		 * own Session search (session.search in dsh-client-ui-workspace), so the
+		 * deck takes the shifted variant: a profile bundle must not shadow a
+		 * shipped shortcut, and the deck must still be reachable from a draft.
+		 */
 		const DECK_SHORTCUT = 'k'
 
 		/**
@@ -321,12 +327,12 @@
 		 * @returns zero or more key labels.
 		 */
 		function deckShortcutKeys(shortcut) {
-			const labels = {
-				meta: '⌘', command: '⌘', cmd: '⌘', control: '⌃', ctrl: '⌃',
-				alt: '⌥', option: '⌥', shift: '⇧',
-			}
+			const darwin = document.documentElement?.getAttribute('data-platform') === 'darwin'
+			const labels = darwin
+				? { meta: '⌘', command: '⌘', cmd: '⌘', control: '⌃', ctrl: '⌃', alt: '⌥', option: '⌥', shift: '⇧' }
+				: { meta: 'Ctrl', command: 'Ctrl', cmd: 'Ctrl', control: 'Ctrl', ctrl: 'Ctrl', alt: 'Alt', option: 'Alt', shift: 'Shift' }
 			return String(shortcut ?? '').split('+').map((part) => part.trim()).filter((part) => part !== '')
-			.map((part) => labels[part.toLowerCase()] ?? part.toUpperCase())
+				.map((part) => labels[part.toLowerCase()] ?? part.toUpperCase())
 		}
 
 		/**
@@ -635,7 +641,7 @@
 		 * @param view - the mounted overlay.
 		 * @param item - the result to draw.
 		 */
-		function deckAppendItem(view, item) {
+		function deckAppendItem(view, item, parent = view.list) {
 			const index = view.items.length
 			const row = deckElement('div', `${DECK_CLASS}-result`)
 			row.setAttribute('role', 'option')
@@ -675,7 +681,7 @@
 			})
 			item.row = row
 			view.items.push(item)
-			view.list.append(row)
+			parent.append(row)
 		}
 
 		/**
@@ -703,15 +709,22 @@
 			const roomLeft = Math.max(0, DECK_MAX - shownSessions.length)
 			if (shownActions.length > roomLeft) shownActions = shownActions.slice(0, roomLeft)
 
-			const appendGroup = (label, items) => {
+			const appendGroup = (label, items, key) => {
 				if (items.length === 0) return
-				const group = deckElement('div', `${DECK_CLASS}-group`)
-				group.append(deckElement('span', `${DECK_CLASS}-group-name`, label), deckElement('span', `${DECK_CLASS}-group-count`, String(items.length)))
-				view.list.append(group)
-				for (const item of items) deckAppendItem(view, item)
+				// A listbox may carry headings only through groups: the heading is the
+				// group's accessible name, and the options are its children.
+				const box = deckElement('div', `${DECK_CLASS}-groupbox`)
+				box.setAttribute('role', 'group')
+				const heading = deckElement('div', `${DECK_CLASS}-group`)
+				heading.id = `${DECK_ID}-group-${key}`
+				heading.append(deckElement('span', `${DECK_CLASS}-group-name`, label), deckElement('span', `${DECK_CLASS}-group-count`, String(items.length)))
+				box.setAttribute('aria-labelledby', heading.id)
+				box.append(heading)
+				view.list.append(box)
+				for (const item of items) deckAppendItem(view, item, box)
 			}
-			appendGroup(copy.sessions, shownSessions)
-			appendGroup(copy.actions, shownActions)
+			appendGroup(copy.sessions, shownSessions, 'sessions')
+			appendGroup(copy.actions, shownActions, 'actions')
 
 			if (view.items.length === 0) {
 				const empty = deckElement('div', `${DECK_CLASS}-empty`)
@@ -819,7 +832,7 @@
 			const view = DECK_VIEW
 			const key = String(event.key ?? '')
 			const modifier = event.metaKey === true || event.ctrlKey === true
-			if (modifier && !event.altKey && key.toLocaleLowerCase() === DECK_SHORTCUT) {
+			if (modifier && event.shiftKey === true && !event.altKey && key.toLocaleLowerCase() === DECK_SHORTCUT) {
 				event.preventDefault()
 				event.stopImmediatePropagation()
 				if (view !== null && view.open) {

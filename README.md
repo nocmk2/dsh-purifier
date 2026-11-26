@@ -2,11 +2,12 @@
 
 ![Purifier](docs/logo.svg)
 
-Profile bundle for DSH Web: clears the sidebar's background, puts a bot whose
-gaze follows the pointer where the brand mark was, and gives the brand row a
-custom wordmark in place of the shipped one. It also carries **purifier core** —
-an orchestration engine with three agent modes, Protoss, Zerg and Terran, that
-appear in the mode picker beside Standard and Creator.
+Profile bundle for DSH Web: clears the sidebar's background, gives the brand
+row a custom wordmark and a pointer-following bot, and adds a keyboard-first
+command deck (`⌘⇧K` / `Ctrl+Shift+K`), a vim layer, a draggable pet and a
+composer flow edge. It also carries **purifier core** — an orchestration engine
+with three agent modes, Protoss, Zerg and Terran, that appear in the mode picker
+beside Standard and Creator.
 
 ## Development quick start
 
@@ -246,7 +247,7 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   been run, Escape leaves the line, and the corner's send button runs it rather
   than sending it, so a marked line can never reach the model by accident.
   See [The command line](#the-command-line).
-- **A command deck over the whole shell.** `⌘K` on macOS, `Ctrl+K` elsewhere,
+- **A command deck over the whole shell.** `⌘⇧K` on macOS, `Ctrl+Shift+K` elsewhere,
   opens one keyboard surface over the page: the Session rows already in the
   sidebar and the navigation controls already drawn are ranked by a fuzzy query,
   `@` narrows the search to Sessions, `>` narrows it to actions, and Enter presses
@@ -2258,7 +2259,10 @@ page with a pointer. The command deck is the shortcut for that moment — one
 surface that opens in the same frame wherever the reader is, keeps both kinds of
 target in one list, and disappears again without leaving a tab stop behind.
 
-**The invocation.** `⌘K` on macOS and `Ctrl+K` everywhere else. The deck is a
+**The invocation.** `⌘⇧K` on macOS and `Ctrl+Shift+K` everywhere else. The
+unshifted `⌘K`/`Ctrl+K` belongs to the shell's own Session search
+(`session.search`), and a profile bundle must not shadow a shipped shortcut, so
+the deck takes the shifted variant. It is a
 modal overlay rather than a route or a panel: it locks the page behind it,
 captures the keys the vim layer would otherwise take, traps Tab on its field, and
 Escape returns focus to the control that opened it. A second invocation while it
@@ -2309,7 +2313,8 @@ as the shell wrote them.
 ![The same card in the shell's dark reading](docs/command-deck-dark.png)
 
 `deck.browser.mjs` drives the shipped client in Chromium against a fixture shell,
-not against a model of the list: it opens with a real `Meta+K`, types into the
+not against a model of the list: it leaves plain `Meta+K` to the shell's search,
+opens with a real `Meta+Shift+K`, types into the
 field, moves with the arrow keys, presses a Session row and a page control,
 checks the ARIA combobox/listbox state and the dialog's surface, mask, selection
 fill and inks against the fixture's own tokens, reads the focus return and body

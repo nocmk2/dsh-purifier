@@ -99,7 +99,9 @@ async function open(browser, { reduced = false, width = 1180, height = 760 } = {
 /** Press the deck's own invocation. */
 async function summon(tab, modifier = 'Meta') {
 	await tab.keyboard.down(modifier)
+	await tab.keyboard.down('Shift')
 	await tab.keyboard.press('k')
+	await tab.keyboard.up('Shift')
 	await tab.keyboard.up(modifier)
 	await wait(90)
 }
@@ -181,6 +183,11 @@ function deckState(tab) {
 			listRole: list?.getAttribute('role') ?? null,
 			count: document.querySelector('.dsh-purifier-deck-count')?.textContent ?? null,
 			groups,
+			groupRoles: [...document.querySelectorAll('.dsh-purifier-deck-groupbox')].map((node) => ({
+				role: node.getAttribute('role'),
+				labelled: node.getAttribute('aria-labelledby'),
+				options: node.querySelectorAll('.dsh-purifier-deck-result').length,
+			})),
 			options,
 			emptyTitle: document.querySelector('.dsh-purifier-deck-empty-title')?.textContent ?? null,
 			emptyHint: document.querySelector('.dsh-purifier-deck-empty-hint')?.textContent ?? null,
@@ -200,6 +207,13 @@ try {
 	before.mounted === false, JSON.stringify({ mounted: before.mounted }))
 
 	await tab.evaluate(() => document.querySelector('[data-composer-input]').focus())
+	await tab.keyboard.down('Meta')
+	await tab.keyboard.press('k')
+	await tab.keyboard.up('Meta')
+	await wait(90)
+	const plain = await deckState(tab)
+	check('plain Cmd+K is left to the shell\'s own Session search',
+		plain.mounted === false, JSON.stringify({ mounted: plain.mounted }))
 	await summon(tab)
 	const opened = await deckState(tab)
 	check('Cmd+K summons one modal deck and focuses its search field',
@@ -224,6 +238,10 @@ opened.labelColor === opened.primaryToken && opened.titleColor === opened.primar
 JSON.stringify({ card: opened.labelColor, title: opened.titleColor, meta: opened.metaColor, tertiary: opened.tertiaryToken }))
 	check('the first paint offers both the Sessions and the page controls',
 	opened.groups.includes('Sessions') && opened.groups.includes('Actions'), opened.groups.join(' / '))
+	check('each heading is a listbox group that owns the options under it',
+		opened.groupRoles.length === 2
+		&& opened.groupRoles.every((group) => group.role === 'group' && group.labelled !== null && group.options > 0),
+		JSON.stringify(opened.groupRoles))
 	check('it finds the mixed-language Session rows the sidebar drew',
 	opened.options.some((row) => row.title === 'Redesign the command deck') && opened.options.some((row) => row.title === '重写命令面板'),
 	opened.options.slice(0, 8).map((row) => row.title).join(' | '))
@@ -288,6 +306,12 @@ JSON.stringify({ card: opened.labelColor, title: opened.titleColor, meta: opened
 	JSON.stringify({ groups: actionsOnly.groups, rows: actionsOnly.options.map((row) => row.title) }))
 	check('the shell control keeps the shortcut it advertised',
 	actionsOnly.options[0]?.keys.join(' ') === '⌘ N', JSON.stringify(actionsOnly.options[0]?.keys))
+	await tab.evaluate(() => document.documentElement.setAttribute('data-platform', 'win32'))
+	await search(tab, '>new')
+	const windowsKeys = await deckState(tab)
+	check('on Windows the same advertised shortcut reads Ctrl, not a Mac glyph',
+		windowsKeys.options[0]?.keys.join(' ') === 'Ctrl N', JSON.stringify(windowsKeys.options[0]?.keys))
+	await tab.evaluate(() => document.documentElement.setAttribute('data-platform', 'darwin'))
 	await tab.keyboard.press('Enter')
 	await wait(60)
 	const actionClicks = await tab.evaluate(() => window.__clicks.slice())
@@ -329,7 +353,7 @@ JSON.stringify({ card: opened.labelColor, title: opened.titleColor, meta: opened
 
 	await summon(tab, 'Control')
 	const controlOpen = await deckState(tab)
-	check('Control+K is the same invocation on a non-Apple keyboard',
+	check('Control+Shift+K is the same invocation on a non-Apple keyboard',
 	controlOpen.open && controlOpen.inputFocused, `${controlOpen.open} / ${controlOpen.inputFocused}`)
 	await tab.mouse.click(6, 6)
 	await wait(60)

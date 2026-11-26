@@ -1,4 +1,4 @@
-/* The command deck: the palette that opens on Cmd/Ctrl+K.
+/* The command deck: the palette that opens on Cmd/Ctrl+Shift+K.
 
    It is a modal surface, so it speaks the shell's own modal and menu language
    rather than inventing a skin beside it. The card takes the dialog's surface
@@ -203,6 +203,15 @@ border: 3px solid transparent;
 border-radius: var(--dsw-radius-sm);
 background: var(--dsw-alias-scrollbar-bg-l2, var(--dsw-alias-border-l3));
 background-clip: padding-box;
+}
+
+/* One listbox group: the heading names the options under it. */
+.dsh-purifier-deck-groupbox {
+display: block;
+}
+
+.dsh-purifier-deck-groupbox + .dsh-purifier-deck-groupbox {
+margin-top: 2px;
 }
 
 /* A menu group heading, in the shell's menu-group type: 11px, medium, the
