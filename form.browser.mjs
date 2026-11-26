@@ -68,16 +68,43 @@ function fromAsar(entry) {
 }
 
 /**
+ * One template literal's text, with its escape sequences resolved.
+ *
+ * The app's payloads carry none in practice. The pass is here because a CSS
+ * escape (`\\2014`, a font name, a quoted character) written inside a template
+ * literal arrives with one backslash, and a naive slice would hand the page two.
+ * @param body - the literal's inner text.
+ * @returns the unescaped text.
+ */
+function unescapeTemplate(body) {
+	return body.replace(/\\([\s\S])/g, (all, escape) => {
+		if (escape === 'n') return '\n'
+		if (escape === 't') return '\t'
+		if (escape === 'r') return '\r'
+		return escape
+	})
+}
+
+/**
  * The design tokens, as the theme package ships them: several built CSS strings.
+ *
+ * A payload is kept when it *defines* a token — a `--dsw-name:` declaration —
+ * rather than only reading one, which keeps the hundreds of component CSS
+ * modules out of the fixture. Two literal shapes have shipped: a quoted
+ * assignment, and, since the bundle started carrying its styles as template
+ * literals, a backticked one. Both are read here, so a future swap does not
+ * quietly empty the page again.
  * @param source - the theme's client.js.
  * @returns the concatenated CSS.
  */
 function parseTheme(source) {
 	const parts = []
-	for (const match of source.matchAll(/var\s+[A-Za-z0-9_$]+\s*=\s*"((?:[^"\\]|\\.)*)"\s*;/g)) {
-		if (!match[1].includes('--dsw-')) continue
+	for (const match of source.matchAll(/(?:var|let|const)\s+[A-Za-z0-9_$]+\s*=\s*("(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)\s*;/g)) {
+		const literal = match[1]
+		const body = literal.slice(1, -1)
+		if (!/--dsw-[a-z0-9-]+\s*:/.test(body)) continue
 		try {
-			parts.push(JSON.parse(`"${match[1]}"`))
+			parts.push(literal.startsWith('"') ? JSON.parse(literal) : unescapeTemplate(body))
 		} catch { /* not a CSS payload; skip it */ }
 	}
 	return parts.join('\n')
@@ -338,7 +365,7 @@ const projectedFields = await view.$$eval('.dsh-purifier-config-field', (nodes) 
 check('every knob the drive projects is a field the form drew',
 	Object.keys(PROJECTION).every((key) => projectedFields.includes(key)),
 	`${Object.keys(PROJECTION).length} projected, missing: ${Object.keys(PROJECTION).filter((key) => !projectedFields.includes(key)).join(', ')}`)
-check('the form drew one field per knob', await count('.dsh-purifier-config-field') === 41, String(await count('.dsh-purifier-config-field')))
+check('the form drew one field per knob', await count('.dsh-purifier-config-field') === 43, String(await count('.dsh-purifier-config-field')))
 check('the fields are cards with the shell\'s own settings surface',
 	await view.$eval('.dsh-purifier-config-field', (node) => {
 		const style = getComputedStyle(node)
@@ -350,7 +377,7 @@ check('the fields are cards with the shell\'s own settings surface',
 		return `${style.borderTopWidth} ${style.borderTopStyle} / ${style.borderTopLeftRadius} / ${style.backgroundColor}`
 	}))
 check('the sections are drawn with their own copy',
-	await view.$$eval('.dsh-purifier-config-groupTitle', nodes => nodes.map(node => node.textContent).join(' / ')) === '光球与光晕 / 机器人视线 / 侧边栏图标栏 / 输入光标 / Vim 键位 / 输入补全 / 下一步提示 / 侧会话 / 命令行 / 会话头部 / 系统通知 / 审批说明 / 不打扰模式 / 编排面板 / 导入 / 流光条 / 编队入口',
+	await view.$$eval('.dsh-purifier-config-groupTitle', nodes => nodes.map(node => node.textContent).join(' / ')) === '光球与光晕 / 机器人视线 / 侧边栏图标栏 / 输入光标 / Vim 键位 / 输入补全 / 下一步提示 / 侧会话 / 命令行 / 会话头部 / 系统通知 / 审批说明 / 不打扰模式 / 编排面板 / 导入 / 流光条 / 编队入口 / 桌宠',
 	String(await view.$$eval('.dsh-purifier-config-groupTitle', nodes => nodes.map(node => node.textContent).join(' / '))))
 check('the switch is the shell\'s own capsule',
 	await view.$eval('.dsh-purifier-config-switch', (node) => {

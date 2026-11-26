@@ -31,6 +31,13 @@
 			normal: 'NORMAL',
 			insert: 'INSERT',
 			visual: 'VISUAL',
+			// The message's own text, read a character at a time. It is a mode of its
+			// own because `h` and `l` are the whole of the difference: at the stop
+			// level they go out of a level and into it, and here they are a character
+			// each. Its selection wears the same word the stop layer's does, which is
+			// what vim's own visual mode does.
+			text: 'NORMAL',
+			textVisual: 'VISUAL',
 			hint: 'HINT',
 			command: 'COMMAND',
 			help: 'HELP',
@@ -335,6 +342,12 @@
 			let autoInsert = TUNING.vimAutoInsert >= 0.5
 			/** One of VIM_MODE's keys. */
 			let mode = 'normal'
+			/**
+			 * The mode the help panel was opened from, so closing it hands the keys
+			 * back rather than down: `?` is a look at the table, and a reader who
+			 * opened it from TEXT is still reading the message when it closes.
+			 */
+			let helpBack = 'normal'
 			/** The element whose stops are being walked; null is the whole document. */
 			let scope = null
 			/** The scopes `h` walks back out through. */
@@ -387,11 +400,20 @@
 			let anchor = 0
 			/**
 			 * Whether NORMAL has been opened on the output yet. The reading list is
-			 * entered once, when the layer first reads the page; after that a jump or
-			 * a column move is the user's own decision and is never undone by the
-			 * next rebuild.
+			 * entered once, at its first stop, when the layer first reads a page that
+			 * holds output — or when the output first arrives on a page that had none;
+			 * after that a jump or a column move is the user's own decision and is
+			 * never undone by the next rebuild.
 			 */
 			let seeded = false
+			/**
+			 * Whether the last read found the page without one block of the
+			 * conversation's own output. The layer enters the reading list when the
+			 * output first appears — a boot whose transcript is still loading, a new
+			 * session's blank hero — so that arrival is the one change worth acting
+			 * on before a key, and this is the flag that says so.
+			 */
+			let awaitingOutput = true
 			const jumps = []
 			let jumpAt = -1
 

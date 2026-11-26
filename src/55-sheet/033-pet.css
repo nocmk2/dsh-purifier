@@ -1,0 +1,67 @@
+/*
+ * The pet: one transparent clip in the corner, dressed by the node half's
+ * manifest and clip routes. Nothing here is interactive except the body hit
+ * area — the overlay sits above the page, so everything outside that ellipse
+ * has to stay the page's.
+ */
+.dsh-purifier-pet {
+  position: fixed;
+  left: 0;
+  top: 0;
+  /* Above the composer and its rails: the pet is a guest of the page, not part
+     of it, and a corner it cannot be seen in is a corner it is not in. */
+  z-index: 40;
+  width: 190px;
+  aspect-ratio: 16 / 9;
+  display: none;
+  pointer-events: none;
+  user-select: none;
+  /* The clip is already on alpha; the shadow grounds it on a light or dark page. */
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.28));
+}
+
+.dsh-purifier-pet[data-on] {
+  display: block;
+}
+
+/* Both clips share one box; the one in front owns the frame. */
+.dsh-purifier-pet-clip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.dsh-purifier-pet-front {
+  opacity: 1;
+}
+
+/* The body, not the whole frame: the corners of the box stay the page's. */
+.dsh-purifier-pet-hit {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 58%;
+  height: 72%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.dsh-purifier-pet.is-dragging .dsh-purifier-pet-hit {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dsh-purifier-pet-clip {
+    transition: none;
+  }
+}

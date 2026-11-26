@@ -7,11 +7,18 @@
 		 * This bundle's seat is one of those: a page beside the shipped ones, in a
 		 * row that says "Purifier" under the same gear the General page wears.
 		 *
-		 * The 0.2.2 shell grew a `settings.section.icon` seat, but the shells this
-		 * bundle still supports do not all have it. So the row keeps the pass that
-		 * finds it by what it says: the shell's own glyph is stood aside with an
-		 * attribute rather than removed — React owns it and renders it again on the
-		 * next pass — and the mark takes the box that glyph had.
+		 * The 0.2.2 shell grew a `settings.section.icon` seat, and this bundle now
+		 * takes it: the mark is a registration on that seat, so the shell draws it
+		 * in the row's own glyph box, through React, with no pass of ours looking
+		 * for anything by what it says. The row therefore keeps a pass for the
+		 * shells this bundle still supports that predate the seat — a shell without
+		 * it never runs the injection, so the registration is simply never made —
+		 * and that pass stands down on any cell the seat has already painted.
+		 *
+		 * On the older shells the row keeps the pass that finds it by what it says:
+		 * the shell's own glyph is stood aside with an attribute rather than
+		 * removed — React owns it and renders it again on the next pass — and the
+		 * mark takes the box that glyph had.
 		 *
 		 * The mark is the package's six petals and ringed core, redrawn for the
 		 * navigation rather than copied from `icon.svg` whole. The package file
@@ -67,6 +74,73 @@
 </svg>`
 
 
+		/**
+		 * The mask, as the data URL both painters hand the browser. Built once:
+		 * the drawing is a constant, the encoder is not, and a seat that renders on
+		 * every settings open should not re-encode it each time.
+		 * @returns the drawing as a data URL.
+		 */
+		let settingsNavSourceValue = null
+		function settingsNavSource() {
+			if (settingsNavSourceValue === null) settingsNavSourceValue = svgSource(SETTINGS_NAV_ICON)
+			return settingsNavSourceValue
+		}
+
+		/**
+		 * The mark, as the shell's `settings.section.icon` seat renders it.
+		 *
+		 * This is the same drawing the older shells get from the pass below, in
+		 * the same box: the shell asks the seat for a glyph of a given size and
+		 * renders what comes back inside the row's own `<span class="…_navIcon">`,
+		 * so the element, its class, and the attribute that names the drawing are
+		 * the pass's own — one drawing, two ways of arriving at it.
+		 *
+		 * The row's ink is `currentColor`, and the mark is painted rather than
+		 * tinted: an alpha-only mask filled with whatever colour the row is drawn
+		 * in, which is what keeps it beside the account and gear glyphs in either
+		 * theme. `aria-hidden` because the row's own label already says what the
+		 * seat is; the mark is decoration, not a second name for the page.
+		 * @param props - the seat's owner props: the box the shell asked for, and
+		 * whether this row is the open one.
+		 * @returns the mark.
+		 */
+		function SettingsNavIcon(props) {
+			const box = Number.isFinite(props?.size) ? props.size : 16
+			const source = settingsNavSource()
+			return jsx('span', {
+				className: SETTINGS_MARK_CLASS,
+				[SETTINGS_MARK_ATTRIBUTE]: SETTINGS_PAGE_ID,
+				'aria-hidden': 'true',
+				role: 'presentation',
+				style: {
+					backgroundColor: 'currentColor',
+					WebkitMaskImage: `url("${source}")`,
+					maskImage: `url("${source}")`,
+					width: `${box}px`,
+					height: `${box}px`,
+					WebkitMaskSize: `${box}px ${box}px`,
+					maskSize: `${box}px ${box}px`,
+				},
+			})
+		}
+
+		/**
+		 * The mark a seat registration painted into a cell, if one is there.
+		 *
+		 * It sits INSIDE the shell's glyph box rather than beside it — that box is
+		 * what the seat renders into — which is why the pass has to tell the two
+		 * apart before it does anything: on a seat-painted cell the box is the
+		 * mark's parent, so standing the box aside would hide the mark the shell
+		 * just drew. Only the pass's own mark is a direct child of the cell.
+		 * @param cell - one cell of the panel's navigation.
+		 * @returns the seated mark, or null when the shell has no seat here.
+		 */
+		function settingsSeatedMark(cell) {
+			if (typeof cell.querySelector !== 'function') return null
+			const mark = cell.querySelector(`[${SETTINGS_MARK_ATTRIBUTE}]`)
+			return mark !== null && mark.parentElement !== cell ? mark : null
+		}
+
 		/** The mark this pass drew into a cell, if it is still there. */
 		function settingsDrawnMark(cell) {
 			for (const child of cell.children) {
@@ -110,6 +184,10 @@
 		 */
 		function paintSettingsMark(cell, names, source) {
 			const said = typeof cell.textContent === 'string' ? cell.textContent.trim() : ''
+			// The seat drew this row's icon already, into the shell's own box. There is
+			// nothing to paint, and — because that box is the mark's parent — nothing
+			// that may be stood aside either.
+			if (settingsSeatedMark(cell) !== null) return
 			const drawn = settingsDrawnMark(cell)
 			const glyph = settingsShellGlyph(cell)
 			if (!names.has(said)) {
@@ -162,7 +240,7 @@
 				const names = new Set([SETTINGS_PAGE_COPY.en.nav, SETTINGS_PAGE_COPY.zh.nav])
 				// The same helper the mode marks build their drawings with: the file
 				// travels as text rather than as base64, so it stays legible.
-				const source = svgSource(SETTINGS_NAV_ICON)
+				const source = settingsNavSource()
 				let observer = null
 				let settle = null
 
@@ -231,6 +309,22 @@
 
 		/**
 		 * The mark owns no service of its own: the panel is the shell's, drawn when
-		 * a reader opens it, which is why this is a watcher rather than a slot.
+		 * a reader opens it, which is why the older-shell path is a watcher rather
+		 * than a slot. The seat is the other half: where the shell has one, the
+		 * row's icon is a registration like any other, and a shell that has never
+		 * heard of `settings.section.icon` simply never runs the injection, leaving
+		 * the watcher to paint the row as it always has.
 		 */
-		feature({ id: 'settings-mark', setup: installSettingsMark })
+		feature({
+			id: 'settings-mark',
+			slots: [{
+				name: 'settings.section.icon',
+				options: {
+					name: 'settings.section.icon',
+					id: SETTINGS_PAGE_ID,
+					order: SETTINGS_PAGE_ORDER,
+				},
+				occupant: SettingsNavIcon,
+			}],
+			setup: installSettingsMark,
+		})

@@ -108,8 +108,13 @@
 			const setMode = (next) => {
 				if (mode === next) return
 				const previous = mode
+				clearSequence()
 				mode = next
-				if (previous === 'insert') heldField = releaseField(true)
+				if (previous === 'insert') {
+					rememberDraftCaret()
+					heldField = releaseField(true)
+				}
+				if (next === 'insert') draftCaret = null
 				if (previous === 'hint') { hintTargets = []; trimPool(badgePool, 0) }
 				if (previous === 'visual' && next !== 'visual') trimPool(markPool, 0)
 				if (previous === 'help' && next !== 'help') helpBox.style.display = 'none'
@@ -182,6 +187,15 @@
 				if (mode === 'hint') return `${hintTargets.filter((hint) => hint.label.startsWith(typed)).length} stops`
 				if (mode === 'command') return 'enter runs · tab completes'
 				if (mode === 'insert') return 'esc returns to normal'
+				if (mode === 'text' || mode === 'textVisual') {
+					const reading = here()
+					if (!reading?.content) return ''
+					const length = syncTextPosition(reading).cells.length
+					const seat = seatOf()
+					// Where in the message, and which message: the character is the
+					// finer of the two counts and the one the keys are moving.
+					return `${seat.at}/${seat.of} · ${length === 0 ? 0 : textOffset + 1}/${length} · ${nameOf(reading).slice(0, 40)}`
+				}
 				const stop = here()
 				if (stop === undefined) return ''
 				const seat = seatOf()
@@ -199,16 +213,48 @@
 					lineBox.style.display = 'none'
 					helpBox.style.display = 'none'
 					cursor.style.opacity = '0'
+					// The text cursor is the one box the mode does not hide by itself:
+					// painting is what puts it out, and a layer that is standing down
+					// paints no more.
+					clearText()
+					// A layer that is turned off says nothing at all: the chip goes with
+					// the line, and the mode the sheet reads for the shelf's own word goes
+					// with it, so a card left unfolded carries no word from a mode it is
+					// not in.
+					if (layer.hasAttribute('data-mode')) layer.removeAttribute('data-mode')
+					return
+				}
+				if ((mode === 'text' || mode === 'textVisual') && !here()?.content) {
+					leaveText()
 					return
 				}
 				statusBox.style.display = ''
 				modeChip.textContent = VIM_MODE[mode] ?? mode
 				modeChip.dataset.mode = mode
+				// The mode the sheet reads for the shelf's own word. It is written on the
+				// layer rather than left to the chip because the chip is not always inside
+				// this node: the composer dock adopts the status line the moment a seat
+				// exists, and a rule that asked for the chip as a descendant of the layer
+				// stopped matching on every session that renders a dock — the shelf kept
+				// its fold and lost the word that explains it. The layer is the one node
+				// both places share, so the mode is said here and the sheet reads it here.
+				if (layer.getAttribute('data-mode') !== mode) layer.setAttribute('data-mode', mode)
 				detail.textContent = statusText()
-				const stop = mode === 'normal' || mode === 'visual' ? here() : undefined
+				// What the cursor stands on. The box is the stop layer's mark — the shape a
+				// control has, because a control is one box a pointer would press — and it
+				// frames the block the reading list is on. TEXT is the one mode it stands
+				// down in: the reader is inside the message and the caret is the cursor
+				// there, so a frame around the whole answer would say the block is what was
+				// picked. The selection that follows `v` is the other half of the same
+				// rule: while a character selection runs, the box goes too, and the
+				// highlight over the characters is the only thing on screen claiming to be
+				// chosen. A block selection (`V`) keeps the boxes, because those *are* the
+				// selection.
+				const stop = mode === 'normal' || mode === 'visual' || mode === 'text'
+					|| mode === 'textVisual' ? here() : undefined
 				// The cursor is for the modes that move over the page; while a line
 				// is open, the line is where the eye should be.
-				const visible = stop !== undefined
+				const visible = stop !== undefined && mode !== 'text' && mode !== 'textVisual'
 				if (visible) place(cursor, boxOf(stop))
 				cursor.style.opacity = visible ? '1' : '0'
 				cursor.dataset.mode = mode
@@ -222,12 +268,18 @@
 					lineBox.style.display = 'none'
 				}
 				if (pending !== '' || count !== '') {
-					detail.textContent = `${statusText()} · ${count}${pending === '' ? '' : keycap(pending)}`
+					detail.textContent = `${statusText()} · ${count}${pending.length === 1 ? pending : keycap(pending)}`
 				}
 				// A selection is drawn rather than remembered: every repaint puts the marks
 				// on the stops the range holds now, which is what makes `j` extend what the
 				// reader sees and not only what the status line counts.
 				if (mode === 'visual') paintMarks()
+				// The text layer's own drawing: a bar on the character, and the boxes a
+				// character selection covers. Called on every paint rather than from its
+				// keys, because the mode is what it belongs to and a mode change is one
+				// of these — a caret left standing under INSERT is the failure this
+				// ordering prevents.
+				paintText()
 				// The labels are drawn from the same boxes the cursor is, and a scroll
 				// re-reads them: a hint that did not come along would stand on the control
 				// that moved into its place.

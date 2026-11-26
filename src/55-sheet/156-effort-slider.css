@@ -1,0 +1,279 @@
+/* The model picker's effort pane, drawn as a flat left-to-right slider.
+ *
+ * The shell renders the reasoning levels as a column of radio rows in a
+ * portaled menu. Effort is one value on a scale, so the pane is laid out the
+ * other way: a single horizontal track, one stop per level, every label kept
+ * below its stop, and one square-edged thumb riding the value. The palette is
+ * only the shell's own ink and surface — no accent wash, soft gradient or elevation —
+ * and the thumb's left offset is the one animated value.
+ *
+ * The pane is found from the roles the shell renders, not from a CSS Module
+ * hash: the effort list is the one menu whose direct child holds the radio
+ * rows. The model list is a group, not a menu, so no rule here reaches it.
+ * src/51-effort-slider.js writes the selected fraction into its position property and
+ * turns a pointer drag or Left/Right key into the shell's own option click. */
+
+html [role='menu']:has(> div > button[role='menuitemradio']) {
+  --dsh-purifier-effort-ink: var(--dsw-alias-label-primary, #101010);
+  --dsh-purifier-effort-muted: color-mix(in srgb, var(--dsh-purifier-effort-ink) 42%, transparent);
+  --dsh-purifier-effort-line: color-mix(in srgb, var(--dsh-purifier-effort-ink) 24%, transparent);
+  --dsh-purifier-effort-surface: var(--dsw-alias-bg-layer-1, #ffffff);
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 24px));
+  min-width: min(300px, calc(100vw - 24px));
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 29px 12px 12px;
+  border: 1px solid var(--dsh-purifier-effort-line);
+  border-radius: 12px;
+  background: var(--dsh-purifier-effort-surface);
+  box-shadow: none;
+  color: var(--dsh-purifier-effort-ink);
+  overflow: hidden;
+}
+
+/* The shell's translucent menu material is replaced by the solid flat ground. */
+html [role='menu'][data-menu-material]:has(> div > button[role='menuitemradio']) > [aria-hidden='true'] {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* One caption line, and the only motion hint in the pane: a pair of quiet
+ * arrows at the opposite end of the heading. */
+html [role='menu']:has(> div > button[role='menuitemradio'])::before {
+  content: 'EFFORT';
+  position: absolute;
+  top: 10px;
+  left: 15px;
+  color: var(--dsh-purifier-effort-muted);
+  font-family: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.17em;
+  pointer-events: none;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio'])::after {
+  content: '←  →';
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  color: var(--dsh-purifier-effort-muted);
+  font-family: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.2em;
+  pointer-events: none;
+}
+
+/* The slider body. Its 14px side paddings are the track's own; the thumb and
+ * the drag maths both use the same measure. */
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) {
+  --dsh-purifier-effort-position: 0.5;
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  gap: 0;
+  width: 100%;
+  height: 66px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: transparent;
+  overflow: visible;
+  touch-action: none;
+  user-select: none;
+}
+
+/* The rail: one flat hairline, its left part filled with the value's ink. */
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio'])::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  right: 14px;
+  left: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(
+    to right,
+    var(--dsh-purifier-effort-ink) 0,
+    var(--dsh-purifier-effort-ink) calc(var(--dsh-purifier-effort-position) * 100%),
+    var(--dsh-purifier-effort-line) calc(var(--dsh-purifier-effort-position) * 100%),
+    var(--dsh-purifier-effort-line) 100%
+  );
+  pointer-events: none;
+}
+
+/* The thumb: a small monochrome square on the rail, ringed in the surface
+ * colour so the tick beneath it never touches its edge. */
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio'])::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: calc(14px + (100% - 28px) * var(--dsh-purifier-effort-position));
+  z-index: 3;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--dsh-purifier-effort-surface);
+  border-radius: 3px;
+  background: var(--dsh-purifier-effort-ink);
+  box-shadow: 0 0 0 1px var(--dsh-purifier-effort-ink);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* One stop: the label is the control, the tick is the scale. The host's
+ * buttons stay in place, so every level remains a radio row to assistive
+ * technology and the keyboard. */
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio'] {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 2px 5px;
+  border: 0;
+  border-radius: 5px;
+  outline: none;
+  background: transparent;
+  color: var(--dsh-purifier-effort-muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 12px;
+  text-align: center;
+  cursor: ew-resize;
+  transition: color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio']::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  z-index: 1;
+  width: 1px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--dsh-purifier-effort-line);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio'] > span:first-child {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio'] > span:first-child > span {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  color: inherit;
+  font-size: 10px;
+  font-weight: inherit;
+  line-height: 12px;
+  overflow-wrap: break-word;
+  text-align: center;
+  white-space: normal;
+}
+
+/* The check is the thumb's job. A pending StateDot is not the check: it is
+ * still allowed to take its 14px corner while the shell settles a selection. */
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio'] > span:last-child {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio'] > span:last-child > svg:not([data-state='ongoing']) {
+  display: none;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio'][aria-checked='true'] {
+  color: var(--dsh-purifier-effort-ink);
+  font-weight: 700;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio'][aria-checked='true']::before {
+  width: 2px;
+  background: var(--dsh-purifier-effort-ink);
+}
+
+@media (hover: hover) {
+  html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio']:hover:not(:disabled) {
+    color: var(--dsh-purifier-effort-ink);
+  }
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio']:focus-visible {
+  outline: none;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio']:focus-visible > span:first-child {
+  border-radius: 2px;
+  outline: 2px solid var(--dsh-purifier-effort-ink);
+  outline-offset: 2px;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) > button[role='menuitemradio']:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
+/* The moving thumb is the animation: a short settle between stops when a key
+ * or a click chooses one, and no lag under the pointer while it is dragged.
+ * The whole slider enters without a glow, in the flat language of the pane. */
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio'])[data-purifier-effort-dragging]::after {
+  top: 6px;
+  width: 18px;
+  height: 18px;
+}
+
+html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio'])[data-purifier-effort-dragging] {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio']) {
+    animation: dsh-purifier-effort-slider-in 180ms ease-out both;
+  }
+
+  html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio'])::after {
+    transition:
+      left 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      top 120ms ease,
+      width 120ms ease,
+      height 120ms ease;
+  }
+
+  html [role='menu']:has(> div > button[role='menuitemradio']) > div:has(> button[role='menuitemradio'])[data-purifier-effort-dragging]::after {
+    transition: top 120ms ease, width 120ms ease, height 120ms ease;
+  }
+}
+
+@keyframes dsh-purifier-effort-slider-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

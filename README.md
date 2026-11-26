@@ -11,7 +11,7 @@ appear in the mode picker beside Standard and Creator.
 ## Development quick start
 
 Use Node.js 22.13+ (22.x) or 24+ and `npm ci`, then `npm run ci` for lint, scoped JavaScript type
-checking and portable tests. `npm run test:browser` runs Chromium fixtures;
+checking, portable tests and the host contract (which skips itself when no DSH is installed). `npm run test:browser` runs Chromium fixtures;
 `npm run check` additionally reads an installed DSH. Tests never rebuild a stale
 client artifact: edit `src/`, then run `npm run build` explicitly.
 
@@ -39,6 +39,22 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   carries a ball with two eyes punched through it, aimed at the pointer. It
   ranks below the official occupant's default, so that registration stays and
   yields the cell.
+- **A pet in the corner.** A character of the bundle's own — carried as
+  transparent clips rather than drawn in CSS — stands in the page's bottom-right
+  corner: 190px wide by default, idling on a loop, stepping into a short action
+  now and then, and answering a press with a reaction. Two `<video>` elements
+  take turns, so a clip boundary is an opacity change rather than a blink; the
+  corner stays the page's everywhere but her body; she can be dragged and is
+  remembered where she was left; and `/pet` in the composer stands her down or
+  back up. She ships off; the switch is opt-in. See [The pet](#the-pet).
+- **`/reload`.** One press fetches the page again. The shell hot-swaps this
+  bundle's client half over a long-lived event stream, and that stream is the
+  part that goes quiet — a machine that slept, a tunnel that reconnected, a host
+  that restarted underneath the window all leave the page running with live
+  reload silently dead, and the old cure was quitting the application. The row
+  reloads the window only: it does not rebuild anything, a running turn belongs
+  to the host and keeps running, and a changed `lib/index.js` is still the host's
+  row to reload.
 - **The purifier mark on the package.** `package.json` declares `icon.svg`, and
   the shell's plugin inventory draws it in the Installed list, on the bundle's
   card and on its page — the row that used to show the panel's default artwork.
@@ -85,11 +101,11 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
 - **Running work first in the sidebar.** The Order by menu gains a third
   answer, and the list opens on it: Sessions running now — their own turn, a
   running subagent, or one parked on an approval — lead, then the ones whose
-  last run finished unread, then the rest by recency. The spaces holding that
-  work lead too: a Workspace with a live Session is lifted over the ones at
-  rest, each half keeping the shell's own order. A reader keeps their expanded
-  groups and a manual arrangement; only the old default moves. See
-  [The order](#the-order).
+  last run finished unread, then the rest by recency. The spaces are ordered the
+  same way, one level up: a Workspace's activity is the newest Session in it, and
+  the groups stand newest-first, so the folder that was written to last is the
+  one at the top. A reader keeps their expanded groups and a manual arrangement;
+  only the old default moves. See [The order](#the-order).
 - **A notice when you are away.** A task handed to the agent is a task its
   reader walked away from, and everything above is drawn on a page nobody is
   looking at. While the window is not in front, a Session that finishes, or one
@@ -126,6 +142,14 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   keeps a surface at rest: a ghosted disc with a crisp 9px square in place of the
   shipped blob. See
   [The composer button](#the-composer-button).
+- **The effort picker as a flat slider.** The model menu's reasoning-effort
+  pane ships as a vertical column of radio rows. It becomes one horizontal,
+  black-and-white slider: the labels sit under evenly spaced stops, a square
+  thumb rides a two-tone rail, and the track fills to the selected level. A
+  pointer drag follows the hand, snaps to the nearest stop and hands that row
+  back to the shell; Left and Right walk the same stops. The slide is the
+  animation, and it stands down under reduced motion. See
+  [The effort slider](#the-effort-slider).
 - **The composer's right edge, while a turn runs.** With `flowEnabled` on — the
   default — a running turn turns the card's own right-hand margin to graphite: the
   shell's neutral laid down from the card's outline, giving up into the field, with
@@ -165,7 +189,9 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   [The session head](#the-session-head).
 - **Vim keys over the whole UI.** A modal layer — NORMAL takes the keys, INSERT
   gives them back — that walks the rendered document rather than a model of the
-  app, so it keeps working when the shell changes. It ships off, so the shell
+  app, so it keeps working when the shell changes. On a message it goes one level
+  down, onto the characters: `h` `l` `j` `k` `w` `b` `e` move, `v` and `V` select
+  by character or line, and `y` is an operator (`yy`, `yip`). It ships off, so the shell
   keeps its own keys until `vimEnabled` is turned on. Its status line is a
   list-slot occupant of the shell's own composer dock, so the mode reads beside
   the turn stats in the shell's type rather than in a pill over the page. See
@@ -175,9 +201,9 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   the caret — so a reader typed into a card that looked open and watched the
   cursor move over a message instead. Outside INSERT it folds to a one-line
   shelf: one line of the draft, the controls row stood down, `NORMAL` at its
-  leading edge, and `Press i to type` on an empty one; the focus light, which
-  means typing, stands down with it. The fold is one attribute on the layer's own
-  overlay, so the shell's card is never written. See
+  leading edge, and nothing printed where an empty draft would be; the focus
+  light, which means typing, stands down with it. The fold is one attribute on
+  the layer's own overlay, so the shell's card is never written. See
   [The composer outside INSERT](#the-composer-outside-insert).
 - **A completion of the draft.** One second after the typing stops, the model is
   asked to continue the composer's draft, and the continuation is drawn after the
@@ -220,6 +246,14 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   been run, Escape leaves the line, and the corner's send button runs it rather
   than sending it, so a marked line can never reach the model by accident.
   See [The command line](#the-command-line).
+- **A command deck over the whole shell.** `⌘K` on macOS, `Ctrl+K` elsewhere,
+  opens one keyboard surface over the page: the Session rows already in the
+  sidebar and the navigation controls already drawn are ranked by a fuzzy query,
+  `@` narrows the search to Sessions, `>` narrows it to actions, and Enter presses
+  the row or control the reader chose. The deck is built on first open, takes its
+  words from the shell's locale, returns focus where it found it, and adds a
+  `/deck` row to the shell's own slash menu. It makes no model call and asks the
+  host for nothing. See [The command deck](#the-command-deck).
 - **A board for a purifier core run.** `core_run` blocks until its run settles,
   and while it is out the conversation shows one tool call that says nothing.
   The session head carries a control beside the shell's own background-jobs
@@ -239,9 +273,9 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   Session is written through the persistence seam the agent loop itself uses, and
   the panel reports what landed and opens it. See [The import](#the-import).
 
-Everything except the bot, the rail, the notices, the vim layer, the completion,
-the approval note, the side conversation, the command line, the core board, the
-import panel and the order patch is pure CSS
+Everything except the bot, the pet, the rail, the notices, the vim layer, the
+completion, the approval note, the side conversation, the command line, the
+command deck, the core board, the import panel and the order patch is pure CSS
 and applies to whatever mounts later. The bot shadows one cell, by the priority
 rule the slot system already has. The rail writes one grid track and one
 attribute on the document element. The completion occupies the composer card's
@@ -259,8 +293,13 @@ of its own rather than an effect on the shell. The approval note takes the
 approval card's detail cell and asks the host for one sentence, the completion's
 call about a different text; the core board takes a seat in the session head and
 reads what the engine posted, the one route here whose answer another row of this
-package wrote. The notices ask nothing of the host at all: they follow the shell's
-own Session status and speak through the platform's notifications. The order
+package wrote. The pet asks the host for its own media and nothing else: the node
+half lists `lib/pet/` as a manifest and streams one clip per file, so adding an
+action is dropping a clip into that directory, not teaching either half a name.
+The notices and the command deck ask nothing of the host at all: the notices
+follow the shell's own Session status and speak through the platform's
+notifications, while the deck reads the page the shell has already rendered and
+presses the nodes it found there. The order
 patch asks the host for nothing either; it is the one feature that changes a
 shipped client bundle, because the menu it extends has no slot to register into
 and no service that owns the list's order. See [The order](#the-order).
@@ -394,24 +433,23 @@ the menu gains a third answer, and the list opens on it:
 Pinned rows still lead their group, the selected New Session row still stands
 first, and the archived filter still decides which rows exist; the mode changes
 which unpinned Session comes first, not what a row means. The mode does not move
-a group either: Order by has always been about the rows inside one, and a
-Workspace's own position is not this menu's to move — the group list only lifts
-the ones with live work, as the next paragraph says. Search results keep their
-own ranking.
+a group's Sessions either: Order by has always been about the rows inside one —
+the group list only orders the groups themselves, by the newest Session in each,
+as the next paragraph says. Search results keep their own ranking.
 
-**The spaces move too.** Lifting a running Session is half an answer when that
-Session sits inside a folded group two screens down: the group is what the
-reader has to find first. So the groups answer the same question — a Workspace
-whose membership holds live work (a running turn, a running subagent, or a turn
-parked on the reader) stands above the groups at rest, and each half keeps the
-registry order the shell gives it. It is a partition rather than a sort, which
-is what keeps two running Workspaces from trading places while the other keeps
-writing, and it is never written down: a group that stops working falls back to
-the place the reader dragged it to. Two states hold the shipped order on
-purpose — the nested workspace tree, where a child cannot leave its parent, and
-an in-flight Workspace drag, whose drop anchors are the registry's sibling
-order. The ungrouped bucket takes the same partition, so a loose running Session
-lifts it too.
+**The spaces move too.** Ordering the rows inside a group is half an answer when
+the group holding the newest work sits two screens down: the group is what the
+reader has to find first. So the groups answer the same question one level up —
+a Workspace's activity is the newest `updatedAt` among the Sessions in it, and
+the groups stand newest-first. The ungrouped bucket takes part like any other
+group, and a Workspace with nothing in it sinks to the bottom. Ties keep the
+registry order the shell gives them, which is what keeps two Workspaces quiet for
+the same minute from trading places on every pass. It is never written down: a
+group that goes quiet falls back to the place the reader dragged it to. Two
+states hold the shipped order on purpose — the nested workspace tree, where a
+child cannot leave its parent, and an in-flight Workspace drag, whose drop
+anchors are the registry's sibling order. A list whose order already matches is
+handed back as the same array, so a still list does not re-render group by group.
 
 **As the default.** The store's `init` now returns `orderBy: 'running'`, and
 the persisted key moves from `dsh.workspace.view.v5` to `v6`. The new key's
@@ -426,7 +464,7 @@ that reads it are one built client bundle
 (`@deepseek-ai/dsh-client-ui-workspace`) with no slot between them. There is no
 fourth-option slot to register into and no service that owns the list's order,
 so `lib/workspace-order.js` edits the bundle the Host is about to serve: it
-inserts the sort, the group lift, the menu item, the two labels and the store's
+inserts the sort, the group ordering, the menu item, the two labels and the store's
 default, then replaces the registry record's bytes and revision and republishes
 the composed client graph. The page that opens next receives the patched bundle
 in its boot manifest; a page already open receives the graph frame HMR already
@@ -434,13 +472,20 @@ knows how to reload. Nothing is written to the archive or to a file by the patch
 store persists its own v6 snapshot in the browser, as it always persisted v5.
 
 **When it refuses.** Every edit is an anchor with an expected count, checked
-before a byte is replaced. A build that moved the menu, renamed the sort or
+before a byte is replaced. Two anchor sets are held, because the app ships a
+minified bundle and the patch predates that: the readable one (indentation,
+quoted strings) and the minified one (no indentation, template literals, one-line
+literals). A bundle answers to the set whose every anchor is present exactly as
+often as expected; when neither does, the refusal names the closest shape and the
+first anchor that missed. A build that moved the menu, renamed the sort or
 restructured the store does not get a half-edited list: the patch throws on the
 first anchor that is missing or doubled, the install logs one line, and the
 shipped menu is served untouched. `order.test.mjs` runs the patch against the
 bundle installed on this machine, parses the result, drives the three sorts
-over a mixed list, lifts the groups over a registry order, checks the v5
-migration, and checks the install against the registry's shape, so a shell
+over a mixed list, orders the groups by their newest Session, checks the v5
+migration, checks that each sort call site stands inside the component that
+declares the status board (a patch that applies and would throw on its first
+render), and checks the install against the registry's shape, so a shell
 update that breaks the patch is a failing check rather than a surprise in the
 sidebar.
 
@@ -1271,6 +1316,55 @@ also seats the microphone beside the send as the shell's Button renders it and
 holds the pair to one dress: the same glyph size, the same ink, the same line,
 the same surface under a real pointer, and the same opacity when disabled.
 
+## The effort slider
+
+![The model effort pane drawn as a flat horizontal slider](docs/effort-slider.png)
+
+The model picker opens on two cells — Model and Effort — and drills into a list
+of radio rows. The effort cells are one value on a scale: `Low`, `Medium`,
+`High`, `Extra High`. A vertical list says which one is checked, but not that
+they are one continuous variable, and a control that moves should look like it
+moves. The pane becomes a **horizontal slider**, and it is strictly
+**black-and-white flat**: a solid surface, one hairline rule, and no accent,
+soft gradient, blur or elevation borrowed from anywhere but the shell's own ink.
+
+The menu surface becomes the flat ground. The effort pane adds a small `EFFORT`
+caption and a quiet left/right cue, then lays the shell's rows on their side as
+equal-width stops. Each stop keeps its label underneath and draws a one-pixel
+tick into the rail. The rail itself is a single two-pixel line: ink from the
+left edge to the thumb, a muted hairline after it. The thumb is a small square
+with a surface-coloured ring, so it reads as the one thing standing on the
+line. The selected label alone takes the full ink and weight; the rest stay
+muted. Nothing else is drawn — no fill behind the row, no second mark beside
+the thumb, and no shadow around the menu.
+
+The rows are still the shell's own `button[role="menuitemradio"]` elements with
+their own labels, states and click handlers. The CSS finds the pane from those
+roles, not from a CSS Module hash, and `src/51-effort-slider.js` adds only the
+gesture: it projects the checked row's centre onto the thumb's `left`, turns a
+pointer x through the group's own padding into a live fraction, and on release
+snaps to the nearest row, suppresses the pointerup click and clicks that row
+once. A drag that begins on one label therefore lands on the row under the
+hand, and a click on the rail itself is a click on the nearest stop. The pane's
+`ArrowLeft` and `ArrowRight` walk the stops; `Home` and `End` reach its ends.
+A mutation watcher marks the menu when React portals it in, follows
+`aria-checked`, and drops the listeners when the menu closes.
+
+The animation is the movement itself. The thumb takes 180ms to settle between
+stops after a click or key, while a pointer drag writes its position directly
+and removes that lag; the pane arrives with the same small 180ms fade. All of
+it stands behind `prefers-reduced-motion: no-preference`; under reduce the
+flat rail, labels and thumb remain, and every transition is zero. The colours
+come from the shell's label and surface tokens, so the light reading is black
+on white and the dark reading is white on black without a second sheet.
+
+`effort-slider.browser.mjs` mounts the shipped client against the shell
+fixture, finds the portaled pane, checks the horizontal layout and the square
+thumb, records the thumb's position, performs a real pointer drag to another
+stop, checks that the shell's selected row and the thumb both moved, walks one
+more stop with the keyboard, and finally emulates reduced motion to check the
+transition is gone.
+
 ## The run edge
 
 ![The composer idle and running, in both themes](docs/run-edge.png)
@@ -1284,15 +1378,33 @@ the reader is, with the draft under the caret, and the interrupt belongs on the
 card rather than a screen away from it.
 
 The run edge is that control while a turn is out: **the composer card's own
-right-hand margin**, run the full height of the card, lit, and pressed to stop the
-turn. It is drawn **only while a turn is out**. An idle composer has nothing
-running to report and nothing to stop, and a strip on it would say otherwise, so
-it keeps the shell's own send disc in the corner the composer sheet seats it in;
-the edge comes in with the run and goes with it. It is a strip rather than a pill because that margin is the one part of
-the card that is already dead space — the field, the controls row and the dock all
-stop short of it — so the control takes no room the composer was using and reads
-as part of the card's own shape instead of as one more item inside it. The whole
-strip is the button: there is nothing inside it to aim at.
+right-hand margin**, run the full height of the card and pressed to stop the turn.
+It is drawn **only while a turn is out**. An idle composer has nothing running to
+report and nothing to stop, so it keeps the shell's own send disc in the corner
+the composer sheet seats it in; the edge comes in with the run and goes with it.
+
+**In the light reading it paints nothing.** The margin used to be laid in graphite
+with a white sheen travelling down it, and on a white card that ribbon read as a
+slab standing where the action belongs — a surface the reader had not asked for,
+on the one control whose shape is a mark. So the light reading is flat: the strip
+is a full-height hit area, and the whole of what it draws is the corner mark
+itself — the square while a turn is out, the arrow while a draft typed during the
+run would be queued — standing in the shell disc's own 28px box, in the label's
+ink, with the ghost step for the pointer.
+
+**Neither reading paints.** The ribbon was the dark reading's — on a dark card a
+graphite margin is a face rather than a slab — and it came back for a while. What
+it carried was a white sheen, and that was the part being looked at: a light with
+nothing under it is a white line drawn on the card, and a light with a slab under
+it is a slab. So the strip paints nothing in either reading, and the corner mark
+is the whole of what a running turn draws. Gone with the ribbon: the sheen, its
+travel, and the contrast audit that justified the dark graphite step — a control
+that paints no boundary has no boundary to hold to a ratio.
+
+Either way it stays a strip rather than a pill because that margin is the one part
+of the card that is already dead space — the field, the controls row and the dock
+all stop short of it — so the control takes no room the composer was using. The
+whole strip is the button: there is nothing inside it to aim at.
 
 **What the card shows.** Read in the picture above, top to bottom:
 
@@ -1300,8 +1412,8 @@ strip is the button: there is nothing inside it to aim at.
 |---|---|---|
 | Idle, nothing typed | no edge; the shell's send disc in the label's ink at 40% | nothing — there is nothing to send |
 | Idle, a draft typed | no edge; the shell's send disc in the label's ink | the disc sends the draft |
-| A turn out, nothing typed | the edge turned to graphite, the square in the label's ink | the edge stops the turn |
-| A turn out, a draft typed | the edge turned to graphite, the arrow | the edge queues the draft behind the turn |
+| A turn out, nothing typed | no surface at all; the outlined square in the label's ink, in the disc's corner | the edge stops the turn |
+| A turn out, a draft typed | no surface at all; the arrow, in the same corner | the edge queues the draft behind the turn |
 
 **What it presses.** The shell's own disc. The disc is the shell's whole decision
 about what the composer's action is right now, and it publishes all of it in the
@@ -1504,7 +1616,10 @@ itself visible and in reach), a turn out (the disc's stop), a turn out with a dr
 and the switch off with a turn out (no edge, the disc back) — resolves the light's
 paint in the engine (the wire's width, the two layers' shared clock, the band's
 length and the sheen's colour), and renders the shell's own running line while the
-strip is up, to hold it to the page with its duration still painted.
+strip is up, to hold it to the page with its duration still painted. `npm run
+contrast` is the table above in executable form: it reads the tokens out of the
+installed shell, recomputes every ratio on the two readings of the card, and exits
+non-zero when one of these claims stops being true.
 
 ## The caret
 
@@ -1906,12 +2021,27 @@ the menu is up. A source that is first in the roster and silent is therefore not
 a source that shows nothing; it is a source that takes the shell's own commands,
 context and skills down with it.
 
-**The fork is the shell's.** `ctx.sessions.fork({ sessionId })` cuts at the last
-completed turn — the call the session list's own fork makes — so a side
-conversation is an ordinary Session: same workspace, same preset, same model,
-same tools. It is a real row in the session list from the moment it exists,
-which is the difference this implementation owns, and the reason it puts the
-child away on the way out.
+**The row it leaves in the sidebar.** A fork sits in the same list as the thread
+it was cut from — same workspace, same level, nothing saying the two are
+related — so the row is marked and the sheet draws the relation: the row is
+taken in from the list's leading edge by 14px, and a quarter-elbow in the
+shell's hairline ink runs out of the column above and turns into it. The mark is
+an attribute (`data-purifier-side`, carrying the parent's id) rather than an
+inserted node, because the row is React's and re-renders on every list update;
+the sheet draws everything from the attribute, so a reorder carries the line
+along. Only the host half knows the pairs — a Session header records no parent —
+so the drawing follows `GET /purifier/side`, asked once on boot and again after
+every declaration: the marks live exactly as long as the declarations do.
+
+**The fork is the shell's.** `ctx.sessions.fork({ sessionId, increaseTitle: true })`
+cuts at the last completed turn — the call the session list's own fork makes,
+title bump included — so a side conversation is an ordinary Session: same
+workspace, same preset, same model, same tools. It is a real row in the session
+list from the moment it exists, which is the difference this implementation owns,
+and the reason it puts the child away on the way out. The bump is what keeps the
+directory readable: two rows cut from one conversation would otherwise read as
+the same Session twice. The right column does not take the bump — its tab says
+`Side from <parent>` — because there the parent's name is the useful part.
 
 **The pane is the shell's too.** The right column's page types are a registry any
 bundle may contribute to (`ctx.sidebarRightTabs.register`), and its resource
@@ -2116,6 +2246,75 @@ clipping, the stream — its head before any output, each update carrying only
 what is new, the flush before the answer, the ceiling, and the readers left
 alone once the command settles — a deadline and a sandbox denial as results rather than refusals, every
 refusal, and a registry that cannot answer.
+
+## The command deck
+
+![The command deck over a shell at work: Sessions and actions in one searchable surface](docs/command-deck.png)
+
+A reader who has been in the shell for an hour knows two things: the Session they
+want is somewhere in the sidebar, and there is a control somewhere on the page
+that does the thing they need. Reaching either should not mean scanning the
+page with a pointer. The command deck is the shortcut for that moment — one
+surface that opens in the same frame wherever the reader is, keeps both kinds of
+target in one list, and disappears again without leaving a tab stop behind.
+
+**The invocation.** `⌘K` on macOS and `Ctrl+K` everywhere else. The deck is a
+modal overlay rather than a route or a panel: it locks the page behind it,
+captures the keys the vim layer would otherwise take, traps Tab on its field, and
+Escape returns focus to the control that opened it. A second invocation while it
+is open brings the field back to the keyboard rather than close the surface a
+reader is using. The `/deck` row in the shell's own slash menu opens the same
+thing for a reader who has not learnt the shortcut yet.
+
+**What it reads.** It does not keep a second Session list. On every open it reads
+the rows the sidebar has actually drawn — `[data-row-key^="session:"]` — and
+every navigation control the page has mounted under an `aria-label`. A Session
+result presses that row; an action result presses that button. The page remains
+the only model of the page. A control whose label asks for sending, stopping,
+deleting, approving or the like is deliberately left out, because a palette
+should not turn a stray Enter into a destructive action.
+
+**Ranking and scopes.** A query is matched against titles first, then the row's
+description and state: exact names win, then prefixes, then substrings, then the
+characters of a title in order. `@` (or `#`) narrows the deck to Sessions; `>`
+narrows it to actions; no mark searches both. Matched text is highlighted inside
+the title, the current Session is marked, and the count says when the visible
+room is smaller than the matches. The empty state explains both scopes rather
+than going blank.
+
+**It wears the shell, not a skin.** The deck is a dialog, and it is drawn with
+the tokens the shell's own dialogs and menus are drawn with: the card takes
+`--dsw-alias-bg-layer-2` and `--dsw-elevation-prominent` with no real border (the
+hairline is the first shadow layer), the blocking mask takes
+`--dsw-alias-bg-mask-1` and `--dsw-mask-blur`, the rows are
+`--dsw-radius-md` menu cells whose selected fill is exactly the
+`--dsw-alias-interactive-bg-hover` a pointer gives a menu item, and the shortcut
+hints are plain caption text rather than chips. The only accent is the fill
+behind the matched span. There is no second palette to keep in step: the light
+and dark readings are the shell's, and the drive pins the dark one by changing
+`data-ds-dark-theme` and reading the card back.
+
+**Motion with an off switch.** Opening is the dialog's own fade — no travel, no
+looping light, no decorative layer. `prefers-reduced-motion: reduce` removes even
+that fade, while leaving the same surface and the same focus contract.
+
+**No knob, no request.** The deck adds no setting and asks the host for no route:
+its only persistent thing is the shortcut listener, and its overlay is not even
+a node until the first open. That is also why it can be always available rather
+than switched: a page where nobody presses the shortcut is a page no different
+from one without this feature. The host-side locale service is read only to
+translate the deck's own words; Session titles and control labels stay exactly
+as the shell wrote them.
+
+![The same card in the shell's dark reading](docs/command-deck-dark.png)
+
+`deck.browser.mjs` drives the shipped client in Chromium against a fixture shell,
+not against a model of the list: it opens with a real `Meta+K`, types into the
+field, moves with the arrow keys, presses a Session row and a page control,
+checks the ARIA combobox/listbox state and the dialog's surface, mask, selection
+fill and inks against the fixture's own tokens, reads the focus return and body
+lock, switches the locale and the theme while the overlay is open, and writes
+both screenshots above again with `--docs`.
 
 ## The import
 
@@ -2361,6 +2560,73 @@ crossing it when the pointer does; leave them at the measured 28.49°/28.62° an
 the reference's own look is what ships, which is what `docs/preview.png` was
 drawn from.
 
+## The pet
+
+`petEnabled` ships at `0`: the overlay is mounted and the manifest is read, but
+she stays out of the page until the form's switch or `/pet` stands her up.
+
+![The character at her own 190px, standing in the page's bottom-right corner](docs/pet-preview.png)
+
+`src/33-pet.js` mounts one overlay — a `div` carrying two `<video>` elements and
+the single ellipse that answers a pointer — and `src/55-sheet/033-pet.css`
+dresses it. It stands outside the reconciler like the rest of this bundle's
+paint: the elements are created once, live for the life of the window, and
+change only when a knob moves or a clip ends.
+
+**The clips belong to the host, and the page names none of them.** The node half
+lists `lib/pet/` and groups each file by the first word of its name — `idle-…`
+for the loop, `action-…` for what she does on her own, `click-…` for what a
+press does — then serves the grouped lists at `/purifier/pet/manifest.json`,
+each entry carrying the URL the browser half loads. Adding a clip is dropping a
+file into `lib/pet/`; neither half learns its name. The manifest is read with
+`cache: 'no-store'`, because the file list is what the bundle on disk ships and
+a cached copy would outlive an edit.
+
+**Two elements, because one would blink.** A `<video>` that swaps its `src`
+unmounts its decoder around the file, and the character leaves the page for a
+frame at every clip boundary. Two elements take turns instead: while the front
+one plays, the one behind is handed the next clip and preloads it, and promotion
+is an opacity change under a 180ms transition on an element that is already
+decoded. A clip that has not decoded within four seconds is played anyway rather
+than freezing the chain; the `canplay` that then lands still moves it on.
+
+| | |
+|---|---|
+| Stands | fixed in the bottom-right corner, 18px in from both edges, above the composer in `z-index`, `aria-hidden`, muted, `playsinline`, no picture-in-picture, out of the tab order |
+| Size | `petSize` wide, 96–384px; the clip's own 16:9 frame gives the height, so one number sets the whole box |
+| Chain | the first clip is an idle when the bundle ships one; after an idle, 45% of the time an action, after an action 15% — a departure, not a slideshow; a bundle with no idles runs its actions, and one with no clips draws nothing |
+| Press | a pointer down begins a drag; released under 4px of travel it is a press, which plays one `click` clip and hands the frame back to what was already queued |
+| Drag | the box follows the pointer, clamped wholly on screen with 8px to every edge; a cancelled pointer puts it back where the drag began rather than leaving the half-drag standing |
+| Remembered | a dragged box is written to `localStorage` under `purifier:pet-pos` and wins over the corner in the next window; a box the window can no longer hold is pulled back on screen, on a window resize and when the width knob grows |
+| Hit area | only a centred ellipse, 58% by 72% of the box, answers a pointer: the rest of the overlay is `pointer-events: none`, so the page under the corner keeps its clicks |
+| Still | under `prefers-reduced-motion: reduce` the first frame is loaded and stood in front but never played, and no second clip is fetched — a press starts nothing. Turning the preference back on starts the frame already in front |
+| Hidden tab | a tab that is not in front pauses its clips; coming back starts the front one again rather than resuming a decoded backlog |
+| Off | `petEnabled` off pauses the clips and takes the box out of the page without asking for a clip. The manifest is still read, so the switch is not a request to the host |
+| Unmount | the sources are dropped and the elements removed, so a remount requests the clips again instead of holding decoded megabytes |
+
+**`/pet` is the knob, said from the composer.** The slash menu's row is a
+client-owned command registered through `ctx.commandUi`: a label that says which
+way the next press goes — *Show the pet* or *Hide the pet* — a description, and
+one action. Its write goes through the same path the form's own switch takes, so
+the pet follows in the same frame and the host is told the value a reload should
+come back with. Nothing about it becomes a model message, for the reason `/side`
+is bare: the command's answer is the pet appearing or leaving, not a line in the
+transcript.
+
+**What it costs.** Two elements, one manifest read per window, and clips only
+while she is on and the document is visible. A hidden tab pauses them; a reader
+who asked for less motion never gets a loop at all. Nothing here re-renders
+React, and a drag is two style writes and a clamp against the window's size on
+each pointer event — no read per frame.
+
+`pet.browser.mjs` drives the player against a stub page: the manifest read and
+the first clip arriving as an idle, a synthetic `ended` handing the frame to the
+clip preloaded behind it, a press playing a `click` clip and returning to the
+chain, a drag writing its corner to storage and a second window mounting there,
+the knob off taking the box away and pausing the media, the corners passing a
+pointer through while the body does not, and reduced motion holding the first
+frame without fetching a second clip.
+
 ## The wordmark
 
 The brand row's second cell is `sidebar.brand.name`, the slot the shipped
@@ -2592,12 +2858,27 @@ out and lands the cursor on the row it went into.
 line says `· controls` while the second one is in hand. Opening on the output is
 the point of the split: a session opens with the caret in the composer, and a
 cursor that opened on the first reachable thing in the document would stand on a
-session row in the column beside the answer. So the first read of a page seeds
-the cursor on the first message, and after that it goes where it is put — a jump,
-a column move, a `gc`/`gv` — and is never dragged back by a rebuild. A column the
-reading list does not cover still walks its own controls, so `[` into the
-sidebar is a place where `j` means the next session. A page with no output at all
-has only the controls, and then that is the walk.
+session row in the column beside the answer.
+
+Which read that is, is the whole of the rule. The list is entered by the first
+read that *holds* output rather than by the first read: a real shell renders its
+transcript after the layer is standing — the host answers asynchronously — and a
+new session has none at all until its first answer arrives, so a seed taken off
+the first level whatever it held landed the cursor on a session row, where `j`
+walked the shell's controls and stopped dead at the last of them while every
+answer stood out of reach. Output appearing in a level that had none is that same
+moment, and it is taken without a keypress: the observer reads the batch that
+brings a flow item in and enters the list from it, so the box sits on the
+conversation's first stop as the output renders rather than on whatever the
+reader was standing on, and the first `j` afterwards steps from it instead of
+spending itself on the seed. Entered, not resumed — the index a level with no
+output leaves behind is the last thing the cursor stood on, which is a session
+row on a boot — and only entered when output *appears*: a reader who has gone to
+the sidebar keeps that place when a later block streams in, and a jump or a
+`gc`/`gv` is never undone by a rebuild. A column the reading list does not
+cover still walks its own controls, so `[` into the sidebar is a place where `j`
+means the next session. A page with no output at all has only the controls, and
+then that is the walk.
 
 The two lists are read as one query: the controls' hooks and the output's hook are
 one selector, and the engine answers it in document order, which is the order the
@@ -2617,22 +2898,24 @@ does depend on are the hooks above plus a handful of CSS Module local names, and
 
 | | |
 |---|---|
-| `j` `k` | Next / previous message of the conversation's output. In a column the output does not cover — the sidebar, the right pane — the column's own controls |
+| `j` `k` | On a message, the next / previous line, crossing into the adjacent message at its edge. On the shell's own controls — the sidebar, the right pane — the next / previous control |
 | `tab` `shift-tab` | The same walk over the shell's controls, on the keys its own focus order already uses |
 | `gc` `gv` | Read the messages / take hold of the controls by name |
-| `h` `l` | Out one level / into the stop. A stop with nothing inside it is where `l` stops — `enter` is what presses it |
-| `gg` `G` | First / last stop of whichever list is being read; with a count, `G` is that stop by number — `50G` is the fiftieth, which is what the status line counts |
-| `0` `$` | First / last stop in the current column |
+| `h` `l` | On a message, one character left / right. On a control, out one level / into the stop: `l` on a leaf stops there, and `enter` is what presses it |
+| `gg` `G` | First / last stop of whichever list is being read; on a message, the first message's first line and the last message's last line. With a count at the stop level, `G` is that stop by number — `50G` is the fiftieth, which is what the status line counts |
+| `0` `$` | First / last stop in the current column; on a message, the start and end of the line (`^` is the first nonblank) |
 | `d` `u` `ctrl-d` `ctrl-u` | Half a screen on / back |
-| `f` `ctrl-f` `space` `page-down` | A screen on; `b` `ctrl-b` `page-up` for back |
+| `ctrl-f` `space` `page-down` | A screen forward. Use `ctrl-b`, `shift-space` or `page-up` to go back. |
 | `[` `]` `gd` `gm` `gr` `gy` | Previous / next column, or one by name: the sidebar, the conversation, the right pane — each is the first stop of that column the walk reaches, which is its first message where it has output and its own chrome where it does not. `gy` is the whole conversation to the clipboard |
 | `gs` `gb` `gR` | The shell's own controls by name: settings, the sidebar, the right pane. `gR` is the one two-key binding that needs Shift, and the Shift goes between the two keys |
 | `H` `M` `L` `zz` `zt` `zb` | Top / middle / bottom of the screen; centre the cursor, or put it at the top or the foot of the window |
-| `f` `F` | Hints: label every stop; type the label to press it (`f`) or go into it (`F`) |
-| `v` | Visual: extend over stops with `j`/`k`, `y` to yank the selection |
-| `y` `Y` | Yank the cursor's stop / the whole conversation |
+| `f` `F` | On a message, find the next / previous character on the line. On a control, hints: label every stop and type the label to press it |
+| `gf` `gF` | Hints from anywhere: label every stop; type the label to press it (`gf`) or go into it (`gF`) |
+| `v` | Select what is under the cursor: characters of the message the cursor is on — extend them with the motions, `y` yanks exactly the range — and stops anywhere else |
+| `V` | Select whole lines in a message, or the stops on a control — the line-wise selection of a transcript |
+| `y` `Y` | `y` is an operator on a message (`yy`, `yw`, `yip`) and a stop yank on a control; `Y` is the whole conversation |
 | `enter` | The one key that presses the stop |
-| `i` `a` `gi` | INSERT at the composer; `esc` comes back |
+| `i` `a` `gi` | Resume typing at the saved caret in the same, unchanged draft. A new or changed draft opens at its end. Press `esc` to return. |
 | `o` `O` `gn` | New session, then insert / new session |
 | `:` | Run a command |
 | `?` `gh` | The key reference, built from the same table the dispatcher reads |
@@ -2640,8 +2923,8 @@ does depend on are the hooks above plus a handful of CSS Module local names, and
 | `ctrl-o` `ctrl-i` | Back / forward through the jump list: every jump keeps the stop it was made from, to a hundred of them, and the walk says `oldest jump` and `newest jump` at the two ends instead of stopping silently |
 | `count` | `3j`, `5d`, `2space` — the movements and the screen jumps take one, and a modifier pressed after the count does not spend it. A jump that names its own place (`gg`, `$`) takes none; `G` does, and means the stop with that number |
 
-There is deliberately no `/` search. `f` and a label reach a stop by its name and
-land on what is on screen; a query would answer with a list of matches and a
+There is deliberately no `/` search. `gf` and a label reach a stop by its name
+and land on what is on screen; a query would answer with a list of matches and a
 second notion of “the next one”, and the layer wants one way to a stop.
 
 `enter` is the only key that presses a stop, and it used to be three. `x` pressed
@@ -2727,13 +3010,54 @@ A shell command is reached three ways, in this order.
 3. **The local-name fallbacks** in the table above, for a control the shell never
    gave a key to.
 
+### The text under the cursor
+
+A message is read as text without a second Enter. The first text key in NORMAL
+steps into the message under the cursor: the stop frame gives way to a caret and
+the key performs itself. The same keys on a control stay the stop layer's, so
+`j` walks a sidebar's rows and `h`/`l` stay its levels. This is the chat grammar
+t3 uses: motions read, `v`/`V` select, and `y` is an operator.
+
+| Keys in a message | Action |
+| --- | --- |
+| `j` `k` | Move down or up one nonempty logical line, keeping the preferred column through shorter lines. At the edge, continue into the first line of the next message or the last line of the previous one. |
+| `J` `K` | Jump directly to the first line of the next message or the last line of the previous one. |
+| `gg` `G` | Go to the first message's first line or the last message's last line. |
+| `h` `l` | Move one character left or right within the line. An emoji or a letter with combining accents takes one step. |
+| `0` `^` `$` | Go to the start, first nonblank character or end of the current line. |
+| `w` `b` `e` | Go to the next word, the start of a word, or the end of a word. Each CJK character is one word. |
+| `{` `}` | Go to the previous or next paragraph. At the edge, continue into the adjacent message. |
+| `f` `F` `t` `T` | Type a character to find its next or previous occurrence on this line. Lowercase stops on the character, uppercase searches back; `t` and `T` stop just before it. For example, `2f0` finds the second zero. |
+| `v` | Start or end an inclusive character selection. Movement extends it, including across messages. |
+| `V` | Start or end a line-wise selection; `v` and `V` switch a running selection's kind without losing its anchor. |
+| `viw` `vaw` | Select the word under the caret. The second form includes adjacent spaces. |
+| `viW` `vaW` | Select a whitespace-delimited word, including punctuation. For example, `viW` selects all of `src/main.js`. |
+| `vip` `vap` | Select the paragraph under the caret; the second form includes the blank line beside it. |
+| `y` | An operator: `yy` copies the line, `yw` a word, `yiw` the word under the caret, `yip` its paragraph, and a motion after it (`y$`, `yj`, `y{`) copies that range. |
+| `y` in VISUAL | Copy the selection, leave it at its head, and return to NORMAL. |
+| `ctrl-d` `ctrl-u` `d` `u` | Half a screen down or up. In VISUAL the selection extends with the move. |
+| `page-down` `page-up` `space` `shift-space` | A whole screen on or back. In VISUAL the selection extends with the page. |
+| `esc` | Clear a running selection first; from the message it returns to the stops. |
+
+Paragraphs, list items, explicit line breaks and lines inside code blocks supply
+the line boundaries. Soft wrapping leaves a logical line intact. Copied text
+keeps those breaks and includes link text. Buttons and hidden labels are skipped.
+A character selection spanning messages puts a blank line between them. A
+line-wise yank carries the line break, which is Vim's own rule.
+
+![A character selection in a message](docs/vim-text.png)
+
 ### What it draws
 
-A cursor exactly over the stop it is on, a status line (`NORMAL · 3/57 · New
-session`), hint badges, a `:` line, the help panel — and, outside INSERT, the
-composer folded to a one-line shelf, which is the one thing here drawn by a rule
-rather than by the overlay; see
-[The composer outside INSERT](#the-composer-outside-insert). The rest of it lives
+NORMAL frames a control. On a message it draws a caret on the current character
+and frames nothing, because the message has become text; a character selection
+highlights the chosen range, and a line-wise one widens it to the logical lines.
+The status line shows the stop's position and, on a message, the character
+position within it. The same overlay draws hint badges, the command line and the
+help panel. Outside INSERT, the composer folds to a one-line shelf.
+[The composer outside INSERT](#the-composer-outside-insert).
+
+The rest of it lives
 in one `position: fixed` overlay mounted ahead of the app root — like the orb
 canvases, and for the same reason: the elements React owns are never touched.
 Ahead of the root rather than at the end of the body, because the desktop shell
@@ -2802,7 +3126,22 @@ keystroke is whether a modal is on top, since that decides who owns the keys.
 A scroll is the same economy from the other side: it moves every rect the cursor
 was placed from without changing what the page holds, so the boxes are read again
 in place — one pass over the stops — rather than by re-reading the level, which
-was a second whole-document query per frame. A scroll that does change the page
+was a second whole-document query per frame.
+
+The page keys move the cursor's box a screen and the view follows it: a page
+lands on the nearest stop a screen away — and no further than a screen past that
+line — and the port scrolls to it, which is the order the focus is read in. A block
+taller than the window has no stop inside it to land on, so there the page is made
+of the text: the port scrolls by the step, the box stays on the block the reader is
+in, and if that left the box behind the scroll it is handed to the nearest stop the
+window shows — a focus nobody can see is one the reader has lost. On a message
+the same move is the caret's, which keeps its screen row the way vim's cursor
+does, and a running selection extends with it.
+
+A page with nothing that scrolls at all is a page of stops, which is where this key
+started: the line a screen away, and the first stop past it.
+
+A scroll that does change the page
 is a mutation, and the observer has already said so.
 
 Every scroll the layer makes of its own goes through one door: the walk asks the
@@ -2844,29 +3183,44 @@ mode is the keyboard's. The shelf is 36px against the card's 92, and it carries
 the mode word itself: `NORMAL` at its leading edge, in the blue the dock's chip
 takes, with the draft beginning after it. The word stands 16px in from the card's
 edge, at 10px in the dock chip's 600 weight; the field's left padding is 78px,
-which is the word and its gap, so the first character of a written line and the
-empty prompt begin in the same column rather than under the label. A reader who
+which is the word and its gap, so the first character of a written line begins
+after the label rather than under it. A reader who
 looks up from the keyboard
 now reads the mode on the box they are looking at instead of under it, and the
 word is there whether the draft is empty or not — which is the case the dock was
-least able to answer for. When the draft is empty the line is `Press i to type`
-in the shell's placeholder grey, beginning in the same column a written line
-does. The drawn caret stands down with it: the caret knows which field it is
-standing in, and a caret blinking in a shelf would be the box making the same
-claim the placeholder did.
+least able to answer for.
+
+An empty shelf holds nothing where the draft would be. It used to print `Press i
+to type` there, and two things were wrong with it: a sentence on a surface whose
+whole job is to look unlike a place to type, painted inside the field's own
+scrollport — one line of its 28px bar, in a root whose content is that line plus
+the draft's paragraph, so the box scrolled to the caret and the sentence came out
+as the top half of its own letters. So the shell's placeholder is hidden, since
+it is the invitation the fold exists to take back, and nothing is printed in its
+place: the word at the leading edge is the whole of what the shelf says. The
+drawn caret stands down with it: the caret knows which field it is standing in,
+and a caret blinking in a shelf would be the box making the same claim the
+placeholder did.
 
 The fold is one attribute on the layer's own overlay — `data-typing`, on in
 INSERT and off everywhere else — and the sheet reads it through `:has`. The
 shell's card is never written, and the mode change is a rule rather than a
 render: no node of the shell's is added, removed or restyled by script. The word
-is a second condition on the same rule: it is shown only while the status line's
-chip says `normal`, so VISUAL, HINT, HELP and the `:` line do not wear a name that
-is not theirs, and the dock still names the transient mode. Two cards keep their
+is a second condition on the same rule, and it is read off the layer as well: the
+shelf wears `normal` only while the layer says `data-mode="normal"`, so VISUAL,
+HINT, HELP and the `:` line do not wear a name that is not theirs, and the dock
+still names the transient mode. That condition is on the layer rather than on the
+status line's chip inside it because the two are not always in the same place: as
+soon as a session renders the composer dock, the dock adopts the status line and
+the chip lives outside the layer for good — a rule that asked for the chip as a
+descendant kept the fold and lost the word on exactly the sessions a reader
+spends their time in. The layer is the one node both arrangements share. Two
+cards keep their
 shape. The workspace trigger — a composer with no workspace — is a picker, and the
 picker is what its row is for; it is also where the shell draws its dashed
 outline on the card's `::after`, which is the pseudo the word uses, so the two
-never meet. A locked field keeps the shell's own placeholder, because
-`Press i to type` would be a promise the editor cannot keep.
+never meet. A locked field keeps the shell's own placeholder, because the shelf
+prints nothing the editor would then have to keep.
 
 There is no transition on the fold. It changes the very boxes the layer measures
 its stops from, and a height still moving when the next key arrives is a cursor
@@ -2891,10 +3245,13 @@ The drive holds the attribute to the mode and to nothing else: it moves on the
 way in and out of INSERT, it is taken off when the layer is turned off (the card
 comes back with the keys), and a run of `j` over a still page does not rewrite
 it. In the browser, NORMAL is a 36px card with the row at `display: none`, the
-word `NORMAL` at its leading edge and the empty shelf reading `Press i to type`,
-with a composer kept focused in NORMAL showing no caret and no light; INSERT is
-the card again with its row, its light and its caret, and the word and the gutter
-are gone.
+word `NORMAL` at its leading edge and an empty shelf holding nothing where the
+draft would be, with a composer kept focused in NORMAL showing no caret and no
+light; INSERT is the card again with its row, its light and its caret, and the
+word and the gutter are gone. The word is read once more with the status line
+docked, which is the arrangement the app is in all day: the seat is stood up for
+that read and taken down again, because a shelf that lost its word the moment the
+dock adopted the line was the one thing the shelf checks could not see.
 
 ### The one thing it asks of the shell
 
@@ -2947,8 +3304,9 @@ what `src/` assembles to, and `src/` is what gets edited.
     `viewRail` knob writes, which is what tells the stylesheet which of its three
     heads to draw.
   - `40-vim/` — ordered setup, page-reading, movement, actions, command,
-    painting, keyboard and lifecycle fragments sharing `installVim`'s scope.
-- `30-bot.js`, `35-group-run.js`, `36-notify.js`, `45-caret.js`,
+    painting, text, keyboard and lifecycle fragments sharing `installVim`'s
+    scope.
+- `30-bot.js`, `35-group-run.js`, `36-notify.js`, `39-deck.js`, `45-caret.js`,
     `45-complete.js`, `45-next.js`, `46-explain.js`, `47-side.js`, `48-cmd.js`, `49-core-board.js`, `50-flow.js`,
     `50-yolo.js`, `65-mode-copy.js`,
     `66-mode-mark.js`, `70-config-form.js`, `71-import-panel.js`,
@@ -3131,6 +3489,12 @@ what `src/` assembles to, and `src/` is what gets edited.
   double-click that opens the editor on the value that stands, Enter, blur,
   Escape and the fold, and the `no-drag` the row needs before any of it is
   reachable. It writes the three wordmark figures on every run.
+- `deck.browser.mjs` — the command deck in a real Chromium: the lazy overlay,
+  the two scopes, the fuzzy and non-ASCII searches, the shortcut chips, the
+  current-Session mark, the ARIA combobox/listbox wiring, Enter pressing the
+  shell's own Session row and control, Escape and veil dismissal, the focus
+  return, the body lock, and a locale change repainting the open deck. `--docs`
+  re-shoots `docs/command-deck.png`.
 - `tools/mark-draw.mjs` — draws the seven mode marks from `lib/presets/marks.mjs`
   (the box, the pen, the tile, the seam, the core's folds) and writes them over
   `lib/presets/<mode>/icon.svg`; `--check` reports a drawing that has drifted.
@@ -3206,7 +3570,7 @@ table's signature, the knob table and the paths.
 ```sh
 npm ci
 npm run build          # node assemble.mjs — write lib/client.js from src/
-npm run ci             # lint, scoped checkJs, portable tests (no installed DSH)
+npm run ci             # lint, scoped checkJs, portable tests, host contract (skips itself without a DSH)
 npm run test:browser   # Chromium fixtures, no installed DSH
 npm run check          # installed-shell integration + existing default suites
 npm run check -- --suite board,import --strict  # select suites; logs and deadlines included
@@ -3325,6 +3689,7 @@ node verify.mjs                                      # the stub harness, and the
 node verify.browser.mjs                              # the shipped file in a real browser
 node head.browser.mjs                                # the conversation head, before and after the rail
 node home.browser.mjs                                # the blank Session, before and after the sheet
+node deck.browser.mjs --docs                         # drive the command deck, and write the figure
 node icon-tiles.browser.mjs --docs                   # render the package mark, and write the figure
 node verify.mjs --bundles /path/to/app.asar
 node verify.mjs --bundles /path/to/deepseek-harness/packages
@@ -3829,7 +4194,7 @@ the working directory afterwards holds whatever the workers claim to have done.
 
 ## Knobs
 
-Forty-one values are configurable, plus the wordmark; nothing else needs
+Forty-three values are configurable, plus the wordmark; nothing else needs
 editing. They live in the host half's `Config` and reach the browser through the
 settings projection, so the same fields are editable three ways, in this order
 of precedence:
@@ -3875,7 +4240,7 @@ trip, and its own three declarations are compared instead.
 | `caretBlinkMs` | 1060 | 0–3000 | Milliseconds per blink, half on and half off; 0 holds the caret solid |
 | `vimEnabled` | 0 | 0–1 | The vim layer: 1 takes the keys outside INSERT, 0 leaves the shell alone |
 | `vimAutoInsert` | 1 | 0–1 | The shell focusing a text field other than the composer means INSERT |
-| `vimSequenceMs` | 900 | 200–3000 | How long `g` and `z` wait for their second key |
+| `vimSequenceMs` | 900 | 200–3000 | How long a key sequence waits for its next key, including a character after `f`, `t` or `y` in a message |
 | `completeEnabled` | 1 | 0–1 | The composer's completion: 1 asks the model after a pause, 0 never asks |
 | `completeDelayMs` | 1000 | 200–5000 | How long the draft must stand still before the model is asked |
 | `completeMinChars` | 4 | 1–40 | Shortest draft worth asking about; whitespace does not count |
@@ -3894,7 +4259,11 @@ trip, and its own three declarations are compared instead.
 | `coreBoardEnabled` | 1 | 0–1 | The purifier core board in the session head: the plan a core run executes, each node's state, the verdict; 0 takes it away |
 | `importEnabled` | 1 | 0–1 | The import panel at the foot of the configuration page: 1 lists what the other coding agents on this machine kept, 0 takes the panel away |
 | `importMaxMessages` | 60 | 4–400 | How many of the newest messages one import carries, oldest first; a long conversation is cut at its own tail rather than refused |
+| `flowEnabled` | 1 | 0–1 | The composer's right-hand edge while a turn runs: the shell's neutral laid down from the card's outline, a sheen sweeping it, a white wire on the outline itself, and the whole margin as the control that stops the turn. 1 draws the edge and stands the shell's stop disc down while it is up, 0 leaves the shell's own send and stop buttons |
+| `flowDrift` | 2.4 | 0–12 | Seconds for that edge's sheen to travel it once; 0 holds the light still while a turn runs |
 | `fleetEnabled` | 1 | 0–1 | The Fleet door in the right sidebar's start page: the Fleet view `dsh-context` registers in the conversation, mounted as a panel of that column. 1 lists it and opens it; 0 leaves the column the doors the shell ships. The door needs that plugin — with no Fleet tab of its own to mount, nothing is listed |
+| `petEnabled` | 0 | 0–1 | The IP pet in the page's bottom-right corner: a transparent clip that idles, steps into a short action, and answers a press. 1 stands her there; 0 leaves the page without her and asks for no clip. `/pet` in the composer flips this switch from the keyboard, and its row says which way the next press goes |
+| `petSize` | 190 | 96–384 | How wide the pet is drawn, in pixels. The height follows the clip's own 16:9 frame, so this one number sets the whole size; she starts 18px in from the corner's edges and can be dragged from there |
 | `logoText` | `PURIFIER` | 32 characters | The wordmark beside the sidebar's mark — the one string field, edited in place on the sidebar rather than in this form |
 
 ### The form
@@ -3966,9 +4335,9 @@ The control is chosen from the range the host declares rather than from taste:
 
 | Range | Control | Knobs |
 |---|---|---|
-| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `nextEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled` |
+| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `nextEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled`, `petEnabled` |
 | a few named stops | a segmented control, each stop named and — for the caret — drawn | `railMarks`, `caretStyle`, `viewRail` |
-| anything else | a slider, with a box beside it for a typed value | the other twenty-two |
+| anything else | a slider, with a box beside it for a typed value | the other twenty-three |
 
 The box beside a slider is a text field rather than a number box, because the
 caret this bundle draws can only be placed where a script can read the caret's

@@ -216,7 +216,10 @@
 			{ selector: '[class*="_itemName"]', kind: 'tile' },
 			{ selector: '[class*="_cardName"]', kind: 'tile' },
 			{ selector: '[class*="_seatLabel"]', kind: 'glyph', aside: 'before' },
-			{ selector: '[class*="_label"]', kind: 'glyph', aside: 'inside' },
+			// The header's label is the one shared local name in this list, so it is
+			// asked for inside the seat that renders it rather than page-wide — the
+			// same scoped selector the copy overlay reads it by.
+			{ selector: COPY_HEADER_LABEL, kind: 'glyph', aside: 'inside' },
 		]
 
 		/**

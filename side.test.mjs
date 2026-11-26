@@ -199,10 +199,14 @@ const { apply, Config } = await import(pathToFileURL(path.join(here, 'lib/index.
 		await route.handler(requestOf(body, init), response)
 		return { status: response.statusCode, headers: response.headers, answer: response.body === '' ? null : JSON.parse(response.body) }
 	}
-	const wrong = await answer(undefined, { method: 'GET' })
-	check('a declaration is a POST, and the answer says so',
-		wrong.status === 405 && wrong.headers.allow === 'POST' && wrong.answer?.reason === 'method',
-		`${wrong.status} ${JSON.stringify(wrong.answer)}`)
+	const read = await answer(undefined, { method: 'GET' })
+	check('a GET reads back the pairs standing declared, without touching them',
+		read.status === 200 && read.answer?.ok === true && Array.isArray(read.answer?.pairs),
+		`${read.status} ${JSON.stringify(read.answer)}`)
+	const wrong = await answer(undefined, { method: 'PUT' })
+	check('any other method is refused, and the allowance names both verbs',
+		wrong.status === 405 && wrong.headers.allow === 'GET, POST' && wrong.answer?.reason === 'method',
+		`${wrong.status} ${wrong.headers.allow} ${JSON.stringify(wrong.answer)}`)
 	const typed = await answer('{}', { type: 'text/plain' })
 	check('a body that is not JSON is refused before it is read',
 		typed.status === 415 && typed.answer?.reason === 'media-type', `${typed.status} ${JSON.stringify(typed.answer)}`)

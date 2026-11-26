@@ -619,7 +619,7 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout {
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family);
   overflow: hidden;
-  animation: dsh-purifier-rail-flyout-in 0.14s cubic-bezier(.2, .8, .2, 1);
+  animation: dsh-purifier-rail-flyout-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
   transform-origin: left center;
 }
 
@@ -639,7 +639,7 @@ html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout {
    so the opening frame still appears where it belongs instead of sliding in
    from the top-left corner. */
 html[data-purifier-rail='mini'] .dsh-purifier-rail-flyout[data-purifier-shown] {
-  transition: top 0.12s cubic-bezier(.2, .8, .2, 1), left 0.12s cubic-bezier(.2, .8, .2, 1);
+  transition: top 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), left 0.12s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

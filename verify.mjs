@@ -587,7 +587,7 @@ async function checkWordmark() {
 }
 
 const { check, skip, lines, failures } = createChecks()
-const { checkRunningEdge, checkWordmarkSheet, checkFooterScope, checkGroupRunSheet, checkMiniRail, checkChromeSeat, checkViewRail, checkDragBeam, checkMobileEntry, checkNewSessionRow, checkComposerCard, checkComposerFocus, checkVimStatus, checkVimTyping, checkComposerButton, checkFlowSheet, checkCommandSheet } = createStyleChecks({ check, here })
+const { checkRunningEdge, checkWordmarkSheet, checkFooterScope, checkGroupRunSheet, checkMiniRail, checkChromeSeat, checkViewRail, checkDragBeam, checkMobileEntry, checkNewSessionRow, checkComposerCard, checkComposerFocus, checkVimStatus, checkVimTyping, checkVimText, checkComposerButton, checkFlowSheet, checkCommandSheet, checkEffortSlider } = createStyleChecks({ check, here })
 
 /**
  * Parse the stylesheet with the client build's own CSS parser, when a checkout
@@ -638,6 +638,13 @@ async function checkBrowserHalf() {
 	const interpolations = [...body.matchAll(/\$\{([^}]+)\}/g)].map(match => match[1])
 	const allowed = ['BOT_CLASS', 'CONFIG_CLASS', 'IMPORT_CLASS', 'SETTINGS_PAGE_CLASS', 'SETTINGS_MARK_ATTRIBUTE', 'SETTINGS_MARK_CLASS', 'SETTINGS_MARK_OFF', 'TUNING.glowBreath', 'TUNING.glowDrift', 'TUNING.flowDrift', 'glowLight()', 'glowCycles()', 'glowStill(GROUP_GLYPH)', 'GROUP_GLYPH', 'MARK_ATTRIBUTE', 'MARK_CLASS', 'MARK_OFF_ATTRIBUTE', 'railWidth()', 'railBox()', 'railGlyph()', 'railCaption()', 'railLine()', 'railRow()', 'railTile()', 'caretBlink()']
 	check('stylesheet body interpolates only known names', interpolations.every(name => allowed.includes(name)), interpolations.join(', '))
+	// One surface is looked for inside a container rather than page-wide: `_label`
+	// is a local name twenty-five different components draw, so the header's copy
+	// and its mark are asked for under the slot outlet that seats that one.
+	check('the one shared local name is scoped to the seat that renders it, not swept page-wide',
+		source.includes('[data-slot="conversation.session.header.actions"] [class*="_label"]')
+			&& !/['"`]\[class\*="_label"\]['"`]/.test(source),
+		source.includes('[data-slot="conversation.session.header.actions"]') ? 'scoped selector present' : 'scoped selector missing')
 
 	const runtime = createRuntime()
 	globalThis.window = runtime.window
@@ -657,6 +664,22 @@ async function checkBrowserHalf() {
 	const patches = typeof pkg.dsh?.bundle?.patch === 'string' ? [pkg.dsh.bundle.patch] : pkg.dsh?.bundle?.patch
 	check('package declares the bundle patches', Array.isArray(patches) && patches.includes('./cordis.patch.yml') && patches.includes('./modes.patch.yml'), JSON.stringify(patches))
 	check('every declared patch file exists', (patches ?? []).every(file => fs.existsSync(path.join(here, file))), (patches ?? []).filter(file => !fs.existsSync(path.join(here, file))).join(', '))
+	// The exports map is this package's public surface, so a key it publishes is a
+	// subpath a profile may resolve. A wildcard over `lib/presets/` published
+	// `preset-standard` and the three other icon-only reference directories as
+	// importable presets whose module does not exist; the three real presets are
+	// named one by one instead. Every target the map names without a `*` has to be
+	// a file that is there, and no preset wildcard may come back.
+	const exportEntries = Object.entries(pkg.exports ?? {})
+	const exportTargets = exportEntries
+		.flatMap(([key, value]) => (typeof value === 'string' ? [[key, value]] : Object.values(value).map(target => [key, target])))
+		.filter(([, target]) => typeof target === 'string' && !target.includes('*'))
+	check('every exports target the map names resolves to a file that is there',
+		exportTargets.every(([, target]) => fs.existsSync(path.join(here, target))),
+		exportTargets.filter(([, target]) => !fs.existsSync(path.join(here, target))).map(([key]) => key).join(', '))
+	check('the preset subpaths are the three the patch declares, not a wildcard over icon-only directories',
+		exportEntries.every(([key]) => !key.startsWith('./preset-*')),
+		exportEntries.map(([key]) => key).filter(key => key.startsWith('./preset')).join(', '))
 
 	const api = row.factory(runtime.require)
 	check('exports apply', typeof api.apply === 'function')
@@ -927,17 +950,17 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the mode marks, the settings mark, the fleet door and the orb painter', installed.length === 17, installed.map(e => e.label).join(', '))
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the pet, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the effort slider, the mode marks, the settings mark, the fleet door, the orb painter, the side tree and the command deck', installed.length === 21, installed.map(e => e.label).join(', '))
 	// The claimed keys are compared for the seats this bundle owns by name, and
 	// for the rest as a shape: another session's feature claims its own slot in
 	// this same list, and a count-only check would go stale every time one lands.
 	// What matters here is that the six this bundle declares are all present, in
 	// the order the files declare them, with nothing lost between.
 	const claimedKeys = claimed.map(claim => claim.key).join(',')
-	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats, the composer overlays, the approval card\'s detail and a seat in the session head',
-		claimed.length === 11
+	check('apply claims the wordmark cell, the brand mark slot, the composer dock seats, the composer overlays, the approval card\'s detail, a seat in the session head and the settings row\'s own icon',
+		claimed.length === 12
 			&& claimedKeys.startsWith('sidebar.brand.name,sidebar.brand.mark,conversation.composer.dock,conversation.input.overlay,conversation.input.overlay,conversation.approval.detail,conversation.composer.dock,conversation.input.overlay,conversation.session.header.actions,')
-			&& claimedKeys.endsWith(',conversation.composer.dock'),
+			&& claimedKeys.endsWith(',conversation.composer.dock,settings.section.icon'),
 		claimedKeys)
 	check('the wordmark is registered below the shipped name', claimed[0]?.registration?.options?.priority === -1, String(claimed[0]?.registration?.options?.priority))
 	check('the claim is registered below the shipped mark', claimed[1]?.registration?.options?.priority === -1, String(claimed[1]?.registration?.options?.priority))
@@ -963,8 +986,12 @@ async function checkBrowserHalf() {
 	check('the yolo switch seats itself in the composer dock, after the side conversation\'s line',
 		yoloSeat?.registration?.options?.order === 12 && yoloSeat?.registration?.options?.name === 'conversation.composer.dock',
 		JSON.stringify(yoloSeat?.registration?.options))
-	check('apply waits for the settings provider, again for the page that mounts the form, twice for the locale it reads, and three for the import panel',
-		waits.length === 7 && waits.map(wait => wait.deps.join(',')).sort().join(' ') === 'configForms configForms locale locale sessions uiWorkspace workspaces',
+	const iconSeat = claimed.find(claim => claim.registration?.options?.name === 'settings.section.icon')
+	check('the settings row wears this bundle\'s mark through the shell\'s own icon seat, keyed to the same section id as the page',
+		iconSeat?.registration?.options?.id === 'purifier' && iconSeat?.registration?.options?.order === 16,
+		JSON.stringify(iconSeat?.registration?.options))
+	check('apply waits for the command registry twice — the side row and the reload row — the settings provider, again for the page that mounts the form, twice for the locale it reads, and three for the import panel',
+		waits.length === 9 && waits.map(wait => wait.deps.join(',')).sort().join(' ') === 'commandUi commandUi configForms configForms locale locale sessions uiWorkspace workspaces',
 		JSON.stringify(waits.map(wait => wait.deps)))
 
 	// Effects are found by the label they install under rather than by position:
@@ -1015,8 +1042,10 @@ async function checkBrowserHalf() {
 	checkComposerButton(tag?.textContent ?? '')
 	checkFlowSheet(tag?.textContent ?? '')
 	checkCommandSheet(tag?.textContent ?? '')
+	checkEffortSlider(tag?.textContent ?? '')
 	checkVimStatus(tag?.textContent ?? '')
 	checkVimTyping(tag?.textContent ?? '')
+	checkVimText(tag?.textContent ?? '')
 
 	disposeStylesheet()
 	check('disposing removes the tag', head.children.length === 0)
@@ -1049,8 +1078,8 @@ async function checkBrowserHalf() {
 	// a host that never serves `purifier` shows no configure control at all.
 	check('the settings watch follows the namespace the host half declares', watches[0]?.namespaces?.join(',') === 'purifier', JSON.stringify(watches[0]?.namespaces))
 	check('nothing further is registered before the namespace is served',
-		claimed.length === 13
-		&& claimed.slice(11).map(claim => claim.key).join(',') === 'sidebar.right.pane.tab,purifier.side.conversation',
+		claimed.length === 14
+		&& claimed.slice(12).map(claim => claim.key).join(',') === 'sidebar.right.pane.tab,purifier.side.conversation',
 		claimed.map(c => c.key).join(', '))
 	const releasedAt = released.length
 	const stopWatch = watches[0].register(new Set(['purifier']))
@@ -1241,6 +1270,30 @@ async function checkConfigForm(runtime, occupant, settings) {
 	check('the README\'s knob table carries the default and the range the bundle declares',
 		knobRows.length > 25 && wrongRows.length === 0,
 		`${knobRows.length} row(s), ${notNumeric.length} not a range: ${notNumeric.join(', ')}${wrongRows.length === 0 ? '' : ' — ' + wrongRows.slice(0, 4).join(' | ')}`)
+	// The table is complete, not merely accurate. The check above reads the rows
+	// that are there, so a knob added to the host and forgotten here passes it on
+	// the rows that survived — which is how `flowEnabled` and `flowDrift` went a
+	// release with no row at all. The wordmark is the one row that is not a knob.
+	const rowKeys = knobRows.map((row) => row.key)
+	const missingRows = order.filter((key) => !rowKeys.includes(key))
+	const extraRows = rowKeys.filter((key) => key !== 'logoText' && !order.includes(key))
+	check('the README\'s knob table carries a row for every knob, and nothing but the wordmark besides',
+		missingRows.length === 0 && extraRows.length === 0 && rowKeys.filter((key) => key === 'logoText').length === 1,
+		`${rowKeys.length} row(s), missing ${JSON.stringify(missingRows)}, extra ${JSON.stringify(extraRows)}`)
+	// And the count the section opens with. It is prose, so it is read as prose:
+	// the spelled number is compared with the number of knobs the host declares.
+	const spelled = (number) => {
+		const ones = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+			'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+		const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+		if (number < 20) return ones[number]
+		const rest = number % 10
+		return rest === 0 ? tens[Math.floor(number / 10)] : `${tens[Math.floor(number / 10)]}-${ones[rest]}`
+	}
+	const countSaid = /([A-Za-z]+(?:-[a-z]+)?) values are configurable, plus the wordmark/.exec(knobSection)
+	check('and the count it opens with is the number of knobs the host declares',
+		countSaid !== null && countSaid[1].toLowerCase() === spelled(order.length),
+		`the section says ${countSaid === null ? 'nothing' : countSaid[1]}, the host declares ${order.length}`)
 	check('every field is edited by the control its range deserves', order.every((key) => {
 		const field = spec(key)
 		const [min, max] = knobs.bounds[key]
@@ -2269,6 +2322,26 @@ function checkSettingsMark(css, runtime, run, installed) {
 	watcher.emit()
 	runtime.advance(200)
 
+	// A shell that hosts the `settings.section.icon` seat paints the mark itself,
+	// inside its own glyph box, and React owns that node. The pass must leave such
+	// a cell alone: the box is the mark's parent, so standing it aside would hide
+	// the drawing the seat just made — and inserting beside it would leave the row
+	// wearing two marks.
+	const seated = cell('净化器')
+	const seatedMark = runtime.node('span')
+	seatedMark.className = `${SETTINGS_CLASS}-mark`
+	seatedMark.setAttribute('data-purifier-settings-mark', 'purifier')
+	seated.box.appendChild(seatedMark)
+	seated.row.querySelector = (selector) => (String(selector).includes('data-purifier-settings-mark') ? seatedMark : null)
+	served.push(seated.row)
+	watcher.emit()
+	runtime.advance(200)
+	check('a row the shell\'s own icon seat has painted is left exactly as React drew it',
+		seated.row.children.length === 2 && drawn(seated.row) === null
+		&& seated.box.hasAttribute('data-purifier-settings-glyph-off') === false
+		&& seated.box.children.includes(seatedMark),
+		`${seated.row.children.length} child(ren), glyph aside: ${String(seated.box.hasAttribute('data-purifier-settings-glyph-off'))}`)
+
 	dispose?.()
 	check('unmounting takes the mark back out of every row',
 		[ours.row, late.row].every(row => drawn(row) === null) && drawn(other.row) === null,
@@ -2278,6 +2351,7 @@ function checkSettingsMark(css, runtime, run, installed) {
 			&& late.box.hasAttribute('data-purifier-settings-glyph-off') === false,
 		`${String(ours.box.getAttribute('data-purifier-settings-glyph-off'))} / ${String(late.box.getAttribute('data-purifier-settings-glyph-off'))}`)
 	check('unmounting drops the mark\'s own watcher', watcher.targets.length === 0, String(watcher.targets.length))
+	check('and leaves a seat-painted row to React', seated.box.children.includes(seatedMark), String(seated.box.children.length))
 	delete globalThis.MutationObserver
 }
 
@@ -2334,7 +2408,10 @@ function checkModeMark(runtime, run, installed) {
 	const mine = node('FfBBxq_cardName', 'My own mode')
 	const served = {
 		'[class*="_seatLabel"]': [chip],
-		'[class*="_label"]': [header],
+		// The header's label is the one surface looked for inside a container: the
+		// `_label` local name is drawn by twenty-five components, so the overlay asks
+		// for it under the slot outlet that seats this one.
+		'[data-slot="conversation.session.header.actions"] [class*="_label"]': [header],
 		'[class*="_itemName"]': [item],
 		'[class*="_cardName"]': [card, mine],
 	}
@@ -2446,7 +2523,10 @@ function checkModeCopy(runtime, locale, installed) {
 		'[class*="_seatLabel"]': [chip],
 		'[class*="_itemName"]': [item],
 		'[class*="_itemDesc"]': [itemDesc],
-		'[class*="_label"]': [header],
+		// The header's label is the one surface looked for inside a container: the
+		// `_label` local name is drawn by twenty-five components, so the overlay asks
+		// for it under the slot outlet that seats this one.
+		'[data-slot="conversation.session.header.actions"] [class*="_label"]': [header],
 		'[class*="_cardName"]': [card],
 		'[class*="_cardDesc"]': [cardDesc],
 	}
@@ -3228,6 +3308,66 @@ function checkKeyDocs() {
 	const stale = [...listed].filter((key) => !/^\d/.test(key) && !rules.has(key) && !bound.some((row) => row.help === key))
 	check('every key the layer binds is named in the README\'s key table', missing.length === 0, missing.join(' '))
 	check('and every key that table names is still bound', stale.length === 0, stale.join(' '))
+
+	// TEXT keeps a second table, read by its own dispatcher. The rule is the same
+	// one: the panel prints those rows from the table, so a key cannot be bound
+	// without being documented — and the README is the hand-written copy beside it.
+	const textAt = artifact.indexOf('const VIM_TEXT_BINDINGS = [')
+	const textEnd = textAt === -1 ? -1 : artifact.indexOf('\n\t\t\t]', textAt)
+	const textRows = textAt === -1 || textEnd === -1 ? [] : artifact.slice(textAt, textEnd)
+		.split('\n').filter((row) => row.includes("help: '"))
+		.flatMap((row) => (/help: '([^']+)'/.exec(row)?.[1] ?? '').split(' ').filter((key) => key !== ''))
+	// The section's own name has moved once; either is the one the keys live in.
+	const textHead = (() => {
+		const at = readme.indexOf('### The text layer')
+		return at >= 0 ? at : readme.indexOf('### The text under the cursor')
+	})()
+	const textStop = textHead === -1 ? -1 : readme.indexOf('\n###', textHead + 1)
+	const textBlock = textHead === -1 ? '' : readme.slice(textHead, textStop === -1 ? undefined : textStop)
+	const textNamed = new Set(ticks(textBlock).map((key) => key.toLowerCase()))
+	const textMissing = [...new Set(textRows)].filter((key) => !textNamed.has(key.toLowerCase()))
+	check('the text layer\'s keys are printed by the panel and named in the README',
+		textRows.length >= 7 && artifact.includes('for (const binding of VIM_TEXT_BINDINGS)') && textMissing.length === 0,
+		`${textRows.length} row(s), missing ${textMissing.join(' ') || 'none'}`)
+}
+
+/**
+ * Every image and link a document points at is a file that exists.
+ *
+ * The README is this bundle's feature reference and its measured claims, and
+ * most sections carry their own still. A screenshot renamed, moved, or left
+ * untracked is invisible to every other check — the prose still reads, the page
+ * shows a broken image, and `docs/effort-slider.png` was exactly that file once.
+ * Links that leave the repository (`../bloub`) are counted but not resolved: the
+ * sibling checkout is not this repository's to promise.
+ */
+function checkDocsAssets() {
+	const docs = path.join(here, 'docs')
+	const files = ['README.md', ...fs.readdirSync(docs).filter((name) => name.endsWith('.md')).sort().map((name) => `docs/${name}`)]
+	const missing = []
+	const outside = []
+	let resolved = 0
+	for (const file of files) {
+		const text = fs.readFileSync(path.join(here, file), 'utf8')
+		for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)) {
+			const target = match[1]
+			if (/^(https?:|mailto:|#)/.test(target)) continue
+			if (target.includes('..')) {
+				outside.push(`${file} -> ${target}`)
+				continue
+			}
+			if (target.startsWith('/')) continue
+			resolved += 1
+			if (!fs.existsSync(path.resolve(here, target.replace(/[#?].*$/, '')))) missing.push(`${file} -> ${target}`)
+		}
+	}
+	// The counter is the guard: `missing.length === 0` over a walk that found nothing
+	// is a scan that never ran, so the assertion asks for having looked as well.
+	check('every local image and link in the docs resolves to a file',
+		resolved > 0 && missing.length === 0,
+		`${resolved} resolved, ${outside.length} outside the tree${
+			missing.length === 0 ? '' : ` — missing ${missing.slice(0, 6).join(', ')}`
+		}`)
 }
 
 /**
@@ -3475,6 +3615,19 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 	check('the collapsed root carries the rail stage', document.documentElement.getAttribute('data-purifier-rail') === 'mini', String(document.documentElement.getAttribute('data-purifier-rail')))
 	check('the rail stands in the shell\'s own zero track', frame.style.gridTemplateColumns === `40px${SHELL_TRACK.slice(3)}`, frame.style.gridTemplateColumns)
 	check('the rest of the template is still the shell\'s solve', frame.style.gridTemplateColumns.endsWith(SHELL_TRACK.slice(3)))
+	// A drawer is not a track: below the shell's breakpoint the column is laid over
+	// the page at viewport width, so the rail must leave the leading track alone —
+	// and take it back the moment the drawer closes. Both readings are checked,
+	// because a guard that wrote nothing ever would pass the first one alone.
+	frame.setAttribute('data-sidebar-drawer', '')
+	frame.style.gridTemplateColumns = SHELL_TRACK
+	rootWatch.emit()
+	check('a drawer frame is the shell\'s: the rail writes no leading track there',
+		frame.style.gridTemplateColumns === SHELL_TRACK, frame.style.gridTemplateColumns)
+	frame.removeAttribute('data-sidebar-drawer')
+	rootWatch.emit()
+	check('and the track is the rail\'s again once the drawer closes',
+		frame.style.gridTemplateColumns === `40px${SHELL_TRACK.slice(3)}`, frame.style.gridTemplateColumns)
 	check('a named row carries the character its label shortens to', row.getAttribute('data-purifier-mark') === '会', String(row.getAttribute('data-purifier-mark')))
 	check('the toggle keeps its box: the brand mark is not captioned', toggle.getAttribute('data-purifier-mark') === null)
 	check('a control with no accessible name carries no character', nameless.getAttribute('data-purifier-mark') === null)
@@ -3574,7 +3727,11 @@ function checkRail(runtime, run, effect, settings, installed, layout) {
 	// is 24 while the area's own left edge is 8. The two disagree on purpose — that
 	// is the inset the directory has to ignore.
 	toggle.getBoundingClientRect = () => ({ left: 6, top: 40, right: 42, bottom: 76, width: 36, height: 36 })
-	runtime.serve("[class*='_sidebarCol'] [class*='_regionArea'] [class*='_listArea']", [area])
+	// The area answers to the data attribute the 0.2.2 workspace browser puts on it,
+	// and the rail asks for that first — the class chain behind it is what older
+	// shells still answer through, and the selector carries both.
+	area.setAttribute('data-sidebar-list-area', '')
+	runtime.serve("[class*='_sidebarCol'] [data-sidebar-list-area], [class*='_sidebarCol'] [class*='_regionArea'] [class*='_listArea']", [area])
 	const directory = () => document.body.children.find(child => child.className === 'dsh-purifier-rail-list')
 	const folders = () => directory()?.children ?? []
 	const panel = () => document.body.children.find(child => child.className === 'dsh-purifier-rail-flyout')
@@ -4723,12 +4880,26 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 	const stateOf = (panel) => panel?.props?.children?.[0]?.props?.children?.[1]?.props?.children ?? null
 	const partOf = (panel, suffix) => (panel?.props?.children ?? [])
 		.find(part => String(part?.props?.className ?? '').endsWith(suffix))?.props?.children ?? null
-	/** One press on the card's own action button. */
-	const press = () => {
+	/**
+	 * The card's two actions, as a card with a turn out draws them: the stop square
+	 * the shell puts first, and the arrow that sends after it. Both wear the same
+	 * local name — 0.2.2's input bar gives the interruption control and the primary
+	 * one class between them — and the mode takes over the arrow only.
+	 */
+	const stopDisc = runtime.node('button')
+	stopDisc.className = 'JZLxKW_standardControls JZLxKW_primary'
+	stopDisc.closest = (selector) => (String(selector).includes('data-composer-card') ? card : null)
+	const sendDisc = runtime.node('button')
+	sendDisc.className = 'JZLxKW_primary'
+	sendDisc.closest = (selector) => (String(selector).includes('data-composer-card') ? card : null)
+	sendDisc.contains = (node) => node === sendDisc
+	card.querySelectorAll = (selector) => (String(selector).includes('_primary') ? [stopDisc, sendDisc] : [])
+	/** One press on one of the card's actions, as the browser's capture listener sees it. */
+	const pressAction = (target) => {
 		const event = {
 			type: 'click',
 			isTrusted: true,
-			target: { closest: (selector) => (selector.includes('_primary') ? {} : null) },
+			target,
 			defaultPrevented: false,
 			stopped: false,
 			preventDefault() { this.defaultPrevented = true },
@@ -4737,6 +4908,8 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 		runtime.window.emit('click', event)
 		return event
 	}
+	/** One press on the arrow, which is the card's own action button. */
+	const press = () => pressAction(sendDisc)
 
 	const first = render('hello there')
 	check('the command layer renders one box in the composer card',
@@ -4920,11 +5093,30 @@ async function checkCommand(runtime, run, installed, seat, settings) {
 	// press runs it instead of sending it.
 	schedule('!ls -la')
 	const runs2 = asked.length
+	// The route stays the plain path it is registered under, even where a shell
+	// advertises a transport base: the desktop shell serves this page from its own
+	// `dsh-app://` scheme and forwards every non-asset path to the host WITH the
+	// host cookie, so a relative route is already same-origin and authenticated. An
+	// absolute one would leave that proxy — cross-origin, cookie-less, refused.
+	globalThis.__DSH_TRANSPORT__ = { streamBaseUrl: 'http://host.test:9/' }
 	const click = press()
+	delete globalThis.__DSH_TRANSPORT__
 	check('the card\'s action button runs the line instead of sending it',
 		asked.length === runs2 + 1 && click.defaultPrevented === true && click.stopped === true,
 		`${asked.length - runs2} request(s)`)
+	check('a shell that advertises a transport base does not move the bundle\'s own routes off the page\'s origin',
+		asked.at(-1)?.url === '/purifier/exec', String(asked.at(-1)?.url))
 	await settle()
+
+	// The control beside it is not an action: a card with a turn out draws the stop
+	// square before the arrow under the same local name, and a press there belongs
+	// to the shell — taking it would stop the turn and run the line under it.
+	schedule('!ls -la')
+	const runsHalt = asked.length
+	const halt = pressAction(stopDisc)
+	check('a press on the interruption control is the shell\'s, not the line\'s',
+		asked.length === runsHalt && halt.defaultPrevented === false && halt.stopped !== true,
+		`${asked.length - runsHalt} request(s), prevented ${String(halt.defaultPrevented)}`)
 
 	// An ordinary draft is the shell's again, button and all.
 	schedule('hello there')
@@ -5307,13 +5499,49 @@ async function checkSide(runtime, effect, occupant, deps) {
 	const inner = installed.slice(installedAt)
 	check('the pane waits for the whole column as one arrival — its slots, its resource model, its tab types and its navigation',
 		paneWaited, JSON.stringify(waits.map(wait => wait.deps)))
+	/** The row this feature owns. The menu is a set of peer contributions, so the
+	 * rows are looked up by name rather than by the order they arrived in. */
+	const sideRow = commands.find(command => command.name === 'side')
+	/** The bundle's other client-owned rows: the pet's toggle and the reload. */
+	const petRow = commands.find(command => command.name === 'pet')
+	const reloadRow = commands.find(command => command.name === 'reload')
 	check('the slash menu gains one client-owned row named side',
-		commands.length === 1 && commands[0].name === 'side' && commands[0].ui?.kind === 'action'
-		&& commands[0].label() === 'Side conversation',
+		commands.length === 3 && sideRow !== undefined && sideRow.ui?.kind === 'action'
+		&& sideRow.label() === 'Side conversation',
 		JSON.stringify(commands.map(command => command.name)))
-	check('the row is offered only where a side conversation may start',
-		commands[0].available({ sessionId: 'session-main' }) === true && commands[0].available({}) === false,
-		String(commands[0].available({})))
+	// The shell asks every contribution `available(...)` on a path that does not
+	// guard the call, so a row without it throws inside the menu it belongs to.
+	check('every row this bundle registers can be asked whether it is offered',
+		commands.every(command => typeof command.available === 'function'),
+		commands.map(command => `${command.name}:${typeof command.available}`).join(', '))
+	check('the reload row is always offered, and its press fetches the page again',
+		reloadRow !== undefined && reloadRow.available({}) === true && reloadRow.ui?.kind === 'action'
+		&& (() => {
+			let asked = 0
+			const at = runtime.window.location ?? {}
+			const before = at.reload
+			at.reload = () => { asked += 1 }
+			runtime.window.location = at
+			reloadRow.ui.run()
+			runtime.window.location.reload = before
+			return asked === 1
+		})(),
+		`${String(reloadRow?.available?.({}))} / ${String(typeof reloadRow?.ui?.run)}`)
+	check('the pet owns a row of its own, and its label says what the press will do',
+		petRow !== undefined && petRow.ui?.kind === 'action'
+		&& typeof petRow.ui.run === 'function'
+		&& petRow.label() === 'Show the pet',
+		JSON.stringify({ names: commands.map(command => command.name), pet: petRow?.label?.() }))
+	// The row follows the knob, not the preconditions: a command that hides itself
+	// until a right column and a Session are both in hand is a command the reader
+	// cannot find, and the reasons are what the press itself says.
+	check('the row is listed whenever the feature is on, whether or not it could start right now',
+		sideRow.available({ sessionId: 'session-main' }) === true && sideRow.available({}) === true,
+		`${String(sideRow.available({ sessionId: 'session-main' }))} / ${String(sideRow.available({}))}`)
+	project({ sideEnabled: 0 })
+	check('and the knob takes the row away entirely', sideRow.available({ sessionId: 'session-main' }) === false,
+		String(sideRow.available({ sessionId: 'session-main' })))
+	project({ sideEnabled: 1 })
 	check('the argument form is a source of the bundle\'s own, on the shell\'s own trigger',
 		triggers.length === 1 && triggers[0].trigger === '/' && triggers[0].name === 'purifier-side'
 		&& triggers[0].showGroupTitle === false,
@@ -5413,8 +5641,8 @@ async function checkSide(runtime, effect, occupant, deps) {
 
 	const settled = await argued.submit('what changed?')
 	await settle()
-	check('the fork is cut from the Session on screen, at its last completed turn',
-		forks.length === 2 && forks[1].sessionId === 'session-main' && forks[1].increaseTitle === false,
+	check('the fork is cut from the Session on screen, at its last completed turn, under a name of its own',
+		forks.length === 2 && forks[1].sessionId === 'session-main' && forks[1].increaseTitle === true,
 		JSON.stringify(forks[1]))
 	check('the child is declared to the host half before anything is opened for it',
 		declared.length === 1 && declared[0].url === '/purifier/side' && declared[0].body.action === 'open'
@@ -5442,7 +5670,7 @@ async function checkSide(runtime, effect, occupant, deps) {
 		kind: 'purifier-side',
 		contentId: 'dsh-resource://purifierside/session/session-side-2?parent=session-main',
 	})
-	commands[0].ui.run(session)
+	sideRow.ui.run(session)
 	await settle()
 	check('a side conversation already standing in the column is revealed, not cut again',
 		forks.length === 2 && panes.length === 2 && panes[1].address === panes[0].address
@@ -5457,13 +5685,13 @@ async function checkSide(runtime, effect, occupant, deps) {
 		&& typeof line?.props?.children?.props?.children === 'string',
 		JSON.stringify(Object.keys(line?.props ?? {})))
 	check('the row is still offered while one stands, because the reveal is the answer',
-		commands[0].available(session) === true, String(commands[0].available(session)))
+		sideRow.available(session) === true, String(sideRow.available(session)))
 
 	// A page that never saw its tab close — another window's column, a layout this
 	// half did not mint — does not refuse the next one on the strength of a record
 	// nothing is showing: the column says nothing is open, and the next /side cuts.
 	sideOpen.length = 0
-	commands[0].ui.run(session)
+	sideRow.ui.run(session)
 	await settle()
 	check('a record with no tab behind it does not refuse the next side conversation',
 		forks.length === 3 && panes.length === 3, `${forks.length} fork(s), ${panes.length} pane(s)`)
@@ -5487,11 +5715,11 @@ async function checkSide(runtime, effect, occupant, deps) {
 	// and cuts nothing while it is off.
 	project({ sideEnabled: 0 })
 	await settle()
-	commands[0].ui.run(session)
+	sideRow.ui.run(session)
 	await settle()
 	check('the switch off is a refusal that names itself, and cuts nothing',
 		forks.length === 3 && String(lineText('session-main')).includes('switched off'), JSON.stringify(lineText('session-main')))
-	check('and the row is not offered while it is off', commands[0].available(session) === false, String(commands[0].available(session)))
+	check('and the row is not offered while it is off', sideRow.available(session) === false, String(sideRow.available(session)))
 	project({ sideEnabled: 1 })
 	await settle()
 
@@ -5502,11 +5730,42 @@ async function checkSide(runtime, effect, occupant, deps) {
 	check('and it starts a side conversation with no question in it',
 		forks.length === 4 && asks.length === 1 && panes.length === 4, `${forks.length} fork(s), ${asks.length} ask(s)`)
 
+	// The sidebar's marks: the host half is the only place that knows which children
+	// were cut from which thread, so the reading is a GET and the marking is a pass
+	// over the rows the shell drew.
+	const treeEffect = installed.find(entry => entry.label === 'purifier: side tree')
+	check('the sidebar marks install as an effect of their own', treeEffect !== undefined,
+		installed.map(entry => entry.label).join(', '))
+	if (treeEffect !== undefined) {
+		const childRow = runtime.node('div')
+		childRow.setAttribute('data-row-key', 'session:session-side')
+		const otherRow = runtime.node('div')
+		otherRow.setAttribute('data-row-key', 'session:session-other')
+		runtime.serve("[data-row-key^='session:']", [childRow, otherRow])
+		const before = runtime.window.fetch
+		runtime.window.fetch = (url, init) => {
+			if (String(url) !== '/purifier/side' || init?.method !== undefined) return Promise.resolve({ ok: false, status: 405, json: () => Promise.resolve(null) })
+			return Promise.resolve({
+				ok: true,
+				json: () => Promise.resolve({ ok: true, pairs: [{ child: 'session-side', parent: 'session-main' }] }),
+			})
+		}
+		const stopTree = run(treeEffect)
+		await settle()
+		check('a row the host half reports as a side conversation is marked with the thread it was cut from',
+			childRow.getAttribute('data-purifier-side') === 'session-main', String(childRow.getAttribute('data-purifier-side')))
+		check('and a row it does not report is left unmarked',
+			otherRow.hasAttribute('data-purifier-side') === false, String(otherRow.getAttribute('data-purifier-side')))
+		stopTree?.()
+		runtime.window.fetch = before
+	}
+
 	for (const entry of inner) entry.dispose?.()
 	stop()
 	check('disposing the feature takes its row, its source, its protocol, its type and its seats back out',
-		commands.length === 0 && triggers.length === 0 && sideResources.length === 0 && sideTypes.length === 0
-		&& sideHandlers.size === 0, `${commands.length} row(s), ${triggers.length} source(s), ${sideResources.length} protocol(s), ${sideTypes.length} type(s)`)
+		commands.length === 2 && commands.includes(petRow) && commands.includes(reloadRow) && triggers.length === 0 && sideResources.length === 0
+		&& sideTypes.length === 0 && sideHandlers.size === 0,
+		`${commands.map(command => command.name).join(', ') || '0'} row(s), ${triggers.length} source(s), ${sideResources.length} protocol(s), ${sideTypes.length} type(s)`)
 	runtime.hooks.length = 0
 }
 
@@ -5611,14 +5870,21 @@ function checkMobileEntryName(profile) {
  */
 function checkServices(bundlesPath) {
 	const known = new Set()
+	/** A name out of one of the shell's own lists, however the bundle spells it. */
+	const trim = (raw) => raw.trim().replace(/^[`'"]+|[`'"]+$/g, '')
 	for (const text of readBundles(bundlesPath).values()) {
-		for (const match of text.matchAll(/inject\(\s*\[([^\]]*)\]/g)) {
+		// Two shapes are live in the installed shell: the call form
+		// `ctx.inject(['slots'])` and the binding form `const inject = [\`slots\`]`
+		// a minified module hands the host. The strings are backticked in the newer
+		// bundles, so a scan that read only quotes saw neither `theme` nor
+		// `shortcuts` — both declared in a `const inject = …` binding.
+		for (const match of text.matchAll(/\binject\s*[=(]\s*\[([^\]]*)\]/g)) {
 			for (const name of match[1].split(',')) {
-				const clean = name.trim().replace(/^['"]|['"]$/g, '')
+				const clean = trim(name)
 				if (clean !== '') known.add(clean)
 			}
 		}
-		for (const match of text.matchAll(/provide\(\s*['"]([A-Za-z0-9_.:-]+)['"]/g)) known.add(match[1])
+		for (const match of text.matchAll(/provide\s*\(\s*[`'"]([A-Za-z0-9_.:-]+)[`'"]/g)) known.add(match[1])
 	}
 	const client = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
 	// What the bundle asks for: the dependencies its features declare, and the one
@@ -5806,7 +6072,12 @@ function checkSelectors(bundlesPath) {
 			? `${bundles.size} bundle(s) read, none read .isTrusted off an event`
 			: guarded.map(([at]) => at.replace(/^.*node_modules\//, '')).join(', '))
 
-	const themeLiteral = themeBundle === undefined ? -1 : themeBundle[1].indexOf('preference: this.preference')
+	// The snapshot is one object literal in the theme bundle, and its fields are
+	// property names. A minified build writes them without the space the original
+	// source had (`preference:this.preference`), so the pair is matched by shape
+	// rather than by spelling.
+	const themeSnapshot = themeBundle === undefined ? null : /preference:\s*this\.preference/.exec(themeBundle[1])
+	const themeLiteral = themeSnapshot === null ? -1 : themeSnapshot.index
 	check('the theme service still answers with the preference the :theme line reads',
 		themeLiteral >= 0,
 		themeBundle === undefined ? 'no theme client bundle in the scan' : `${themeBundle[1].length} bytes read, the snapshot says ${themeLiteral >= 0 ? 'preference' : 'something else'}`)
@@ -5842,6 +6113,7 @@ check('lib/client.js is what src/ assembles', assembled === shipped,
 const css = await checkBrowserHalf()
 checkLogoAssets(logoPath)
 checkKeyDocs()
+checkDocsAssets()
 checkModeCopyTable(path.join(here, 'modes.patch.yml'))
 checkModePromptVariables(path.join(here, 'modes.patch.yml'))
 checkModeMarkTable()

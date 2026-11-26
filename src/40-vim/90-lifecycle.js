@@ -9,6 +9,7 @@
 				if (wanted !== live) {
 					live = wanted
 					if (!live) {
+						draftCaret = null
 						clearSequence()
 						trimPool(badgePool, 0)
 						trimPool(markPool, 0)
@@ -58,7 +59,10 @@
 			 * in any field the shell focused — and because a keydown is not obliged to
 			 * carry `isComposing`.
 			 */
-			const onCompositionStart = () => { composing = true }
+			const onCompositionStart = () => {
+				composing = true
+				if (pending || count) { clearSequence(); paint() }
+			}
 			const onCompositionEnd = () => { composing = false }
 
 			window.addEventListener('keydown', onKeyDown, true)

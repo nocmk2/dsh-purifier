@@ -46,6 +46,10 @@
 			/** Choose what the cursor walks, and bring the cursor with it. */
 			const setFocus = (next) => {
 				focus = next
+				// A named walk outranks the character reader: `gv` and `gc` are how
+				// the two lists are named, and a caret left standing in a message
+				// would make the controls the cursor just asked for unreachable.
+				if (next !== 'content' && (mode === 'text' || mode === 'textVisual')) leaveText()
 				settle()
 				reveal()
 			}
@@ -240,23 +244,125 @@
 				return at
 			}
 
-			/** Move by half a viewport, `count` times. */
-			const scrollHalf = (direction, times = 1) => {
-				refresh()
-				const stop = here()
-				if (stop === undefined) return
-				const step = (window.innerHeight / 2) * times
-				goTo(stopPast(boxOf(stop).top + step * (direction < 0 ? -1 : 1), direction))
+			/**
+			 * The box the cursor's reading scrolls in: the nearest ancestor that scrolls
+			 * vertically. A transcript is a scrolled column inside the frame rather than
+			 * the window, which is the case a `window.scrollBy` gets wrong — and the case
+			 * that made a page key on a long answer do nothing at all.
+			 * @param el - where to start walking up from.
+			 * @returns the port, or null for a page that scrolls as a document.
+			 */
+			const portOf = (el) => {
+				for (let node = el?.parentElement ?? null; node !== null && node !== undefined; node = node.parentElement) {
+					if (node.scrollHeight > node.clientHeight + 1) {
+						const flow = typeof window.getComputedStyle === 'function'
+							? window.getComputedStyle(node)?.overflowY ?? ''
+							: ''
+						if (flow === 'auto' || flow === 'scroll' || flow === 'overlay') return node
+					}
+					if (node === document.body || node === document.documentElement) break
+				}
+				return null
 			}
 
-			/** Move by a whole viewport, `count` times. */
-			const scrollPage = (direction, times = 1) => {
+			/** Whether a stop's box is on the window at all. */
+			const onWindow = (stop) => {
+				const rect = boxOf(stop)
+				return rect.top < window.innerHeight && rect.top + rect.height > 0
+			}
+
+			/**
+			 * Hand the cursor to the stop nearest a screen row, in the column it is in,
+			 * among the stops the window shows. A page that was made of text rather than
+			 * of a landing can leave the box behind the scroll; a box nobody can see is a
+			 * focus the reader has lost.
+			 * @param anchor - the row to measure from.
+			 */
+			const nearestOnWindow = (anchor) => {
+				const stop = here()
+				if (stop === undefined) return
+				let best = index
+				let gap = Infinity
+				for (const at of list()) {
+					const one = stops[at]
+					if (stop.pane >= 0 && one.pane !== stop.pane) continue
+					const box = boxOf(one)
+					if (box.top >= window.innerHeight || box.top + box.height <= 0) continue
+					const distance = Math.abs(box.top - anchor)
+					if (distance < gap) { gap = distance; best = at }
+				}
+				index = best
+			}
+
+			/**
+			 * Move by the screen. The cursor's box leads and the view follows it — the
+			 * order the page has always had, and the one the focus is read in.
+			 *
+			 * A page lands on a stop: the nearest one in the cursor's own column whose
+			 * top is a screen away, and no further than a screen past that line. That
+			 * window is the whole rule — the short blocks a transcript is made of land
+			 * inside it, so the box moves a screen and the port follows it, and a single
+			 * answer taller than the window does not: its next block is further off than
+			 * a screen, so there is nothing for the box to land on and the page is made
+			 * of the text instead. The port then scrolls by the step and the box stays on
+			 * the block it is in, which is where the reader is.
+			 * @param direction - 1 for on, -1 for back.
+			 * @param pixels - how far, before the direction is applied.
+			 */
+			const pageBy = (direction, pages) => {
 				refresh()
 				const stop = here()
 				if (stop === undefined) return
-				const step = window.innerHeight * times
-				goTo(stopPast(boxOf(stop).top + step * (direction < 0 ? -1 : 1), direction))
+				const port = portOf(stop.el)
+				const pixels = pages * (port?.clientHeight || window.innerHeight)
+				const step = pixels * direction
+				const top = boxOf(stop).top
+				const edge = top + step
+				let next = -1
+				let gap = Infinity
+				for (const at of list()) {
+					if (at === index) continue
+					const one = stops[at]
+					if (stop.pane >= 0 && one.pane !== stop.pane) continue
+					const box = boxOf(one)
+					const past = direction < 0 ? box.top + box.height <= edge : box.top >= edge
+					if (past === false) continue
+					const distance = Math.abs(box.top - edge)
+					if (distance > pixels) continue
+					if (distance < gap) { gap = distance; next = at }
+				}
+				if (next >= 0) { goTo(next); return }
+				// Nothing to land on. The port scrolls by the step, and the cursor keeps
+				// the row it was reading — the box, if it is drawn, travels with the text
+				// it frames; the caret in TEXT is put back on that row after the move.
+				const caret = (mode === 'text' || mode === 'textVisual') && stop.content ? charRect(stop) : null
+				const before = port === null ? window.scrollY ?? 0 : port.scrollTop
+				if (port === null) {
+					if (typeof window.scrollBy === 'function') window.scrollBy(0, step)
+				} else {
+					port.scrollTop = before + step
+				}
+				const after = port === null ? window.scrollY ?? 0 : port.scrollTop
+				if (after === before) {
+					// A page with nothing that scrolls — nothing to scroll is a page of
+					// stops, which is where this key started: the line a screen away, and
+					// the first stop past it. A port already at its end is not that page:
+					// there the reader has reached the last of the text.
+					if (port === null) goTo(stopPast(edge, direction))
+					else paint()
+					return
+				}
+				forgetBoxes()
+				if (caret) settleText(caret.top + caret.height / 2, port)
+				else if (!onWindow(stop)) nearestOnWindow(top)
+				paint()
 			}
+
+			/** Move by half a viewport, `count` times. */
+			const scrollHalf = (direction, times = 1) => pageBy(direction, times / 2)
+
+			/** Move by a whole viewport, `count` times. */
+			const scrollPage = (direction, times = 1) => pageBy(direction, times)
 
 			/**
 			 * The stops the window is actually showing. `H`, `M` and `L` read this, so

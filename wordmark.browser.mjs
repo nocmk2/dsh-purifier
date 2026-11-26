@@ -108,18 +108,66 @@ function objectAt(source, head) {
 }
 
 /**
+ * Every string literal in a built bundle that could be a CSS payload.
+ *
+ * The shell's bundles carry each module's stylesheet as one literal assigned to
+ * a variable, and the build's literal shape has moved: it was a quoted string,
+ * it is a template literal now, and a minified bundle writes `const css$2=…`
+ * with no spaces around the assignment. All of that is read here so the fixture
+ * survives one more build.
+ * @param source - a client bundle.
+ * @returns the literals, in source order, quotes included.
+ */
+function cssLiterals(source) {
+	return [...source.matchAll(/(?:var|let|const)\s+[A-Za-z0-9_$]+\s*=\s*(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*")/g)]
+		.map((match) => match[1])
+}
+
+/**
+ * One literal's text, whichever quote the build chose.
+ * @param literal - the literal, quotes included.
+ * @returns the payload.
+ */
+function literalText(literal) {
+	const body = literal.slice(1, -1)
+	if (literal.startsWith('"')) return JSON.parse(`"${body}"`)
+	// A template literal resolves its escapes; a CSS escape written inside one
+	// arrives with a single backslash and must stay that way.
+	return body.replace(/\\([\s\S])/g, (all, escape) => escape === 'n' ? '\n' : escape === 't' ? '\t' : escape)
+}
+
+/**
  * The shell's own stylesheet, as the sidebar's CSS module ships it: a JS string
  * literal of built CSS, plus the map from local class name to hashed class name
  * the JSX uses.
+ *
+ * The stylesheet is found by the hashed name it dresses rather than by its
+ * position: the bundle ships every module's CSS, and the first literal is not
+ * necessarily the sidebar's.
  * @param source - the sidebar's client.js.
  * @returns the CSS and the class map, or null when the shape moved.
  */
 function parseSidebar(source) {
-	const literal = /const css = "((?:[^"\\]|\\.)*)"/.exec(source)
-	const map = objectAt(source, 'var SidebarRoot_module_css_default =')
-	if (literal === null || map === null) return null
+	// The map is minified without the spaces the source had, and its values are
+	// backticked — JSON with backticks is not JSON, so they are put back.
+	const map = objectAt(source, 'var SidebarRoot_module_css_default')
+	if (map === null) return null
+	let classes
 	try {
-		return { css: JSON.parse(`"${literal[1]}"`), classes: JSON.parse(map) }
+		classes = JSON.parse(map.replace(/`/g, '"'))
+	} catch {
+		return null
+	}
+	const literal = cssLiterals(source).find((one) => {
+		try {
+			return literalText(one).includes(classes.brandName)
+		} catch {
+			return false
+		}
+	})
+	if (literal === undefined) return null
+	try {
+		return { css: literalText(literal), classes }
 	} catch {
 		return null
 	}
@@ -135,11 +183,17 @@ function parseSidebar(source) {
  */
 function parseTheme(source) {
 	const parts = []
-	for (const match of source.matchAll(/var\s+[A-Za-z0-9_$]+\s*=\s*"((?:[^"\\]|\\.)*)"\s*;/g)) {
-		if (!match[1].includes('--dsw-')) continue
+	for (const literal of cssLiterals(source)) {
+		let css
 		try {
-			parts.push(JSON.parse(`"${match[1]}"`))
-		} catch { /* not a CSS payload; skip it */ }
+			css = literalText(literal)
+		} catch {
+			continue
+		}
+		// A payload is kept when it *defines* a token rather than only reading one,
+		// which keeps the component CSS modules out of the fixture.
+		if (!/--dsw-[a-z0-9-]+\s*:/.test(css)) continue
+		parts.push(css)
 	}
 	return parts.join('\n')
 }

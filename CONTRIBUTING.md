@@ -6,7 +6,8 @@ Use Node.js 22.13+ (22.x), or Node.js 24+, and the checked-in npm lockfile:
 
 ```sh
 npm ci
-npm run ci             # lint, scoped checkJs, portable tests; no DSH installation needed
+npm run ci             # lint, scoped checkJs, portable tests and the host contract;
+                       # the host contract skips itself when no DSH is installed
 npm run test:browser   # real Chromium against local fixtures; no DSH installation needed
 ```
 
@@ -48,10 +49,12 @@ host modules out of `lib/` without updating their callers and package consumers.
 | --- | --- |
 | `npm test` | Artifact freshness, tooling unit tests, portable static/stub verification, and ten host-without-host suites |
 | `npm run test:unit` | `node:test` tests for assembly, environment resolution, reporting, ASAR reads, browser boot and runner lifecycle |
-| `npm run test:browser` | Main browser drive, conversation head, blank Session, preset icons and package icon pixels |
+| `npm run test:browser` | Main browser drive, conversation head, effort slider, pet, blank Session, preset icons and package icon pixels |
 | `npm run check` | Existing default integration checks plus tooling unit tests; reads an installed DSH |
 | `npm run check:all` | Default checks plus live core/probe/import checks, form and icons |
-| `npm run ci` | Lint, typecheck, and portable tests; browser CI is a separate job |
+| `npm run host` | The host contract: `dsh --profile <probe> --dump-config-schema`, judged on `unsupported` rows and unexpected error paths; skips when no DSH or probe profile is installed |
+| `npm run ci` | Lint, typecheck, portable tests and the host contract; browser CI is a separate job |
+| `npm run contrast` | The run edge's WCAG audit, computed from the installed shell's tokens — needs a DSH installation |
 
 Examples:
 
@@ -71,6 +74,11 @@ collect failures. Each suite gets an isolated temporary directory. A suite has a
 DSH suites get 11. `--timeout` overrides this in seconds. On timeout or interrupt,
 the process tree is terminated (POSIX process groups / Windows `taskkill`). No
 automatic retries hide intermittent failures.
+
+**One browser suite at a time.** The runner is serial, but starting two suites by
+hand — or a suite next to another Chromium job — starves the keyboard journeys
+and produces timing failures that vanish on a re-run. Run `npm run test:browser`,
+`npm run form`, `npm run pet` and `npm run effort` sequentially.
 
 `--strict` (and CI) rejects skipped prerequisites instead of reporting them as a
 pass. Portable mode explicitly does **not** verify installed DSH service names,
@@ -128,11 +136,38 @@ the installed profile or another available legacy dependency root.
   `npm run wordmark -- --docs` (or another browser script's `--docs`). Normal
   wordmark screenshots go to its temporary run directory.
 
-## Known baseline failures
+## Baseline
 
-At this refactor's baseline, `npm run form` has three failures, reproduced from
-the pre-refactor working-tree snapshot: the fixed knob count, the fixed section
-list, and a hint exceeding the hint-length budget. These
-assertions remain enabled; `check:all` is not claimed to be green. Fix the form
-expectations/content as a separate product change rather than weakening checks
-inside a structural refactor.
+`npm run ci` is green, and so are the browser suites, `npm run form`,
+`node verify.mjs`, `npm run order` and `npm run check` on a machine with the
+installed app, a profile that carries React for the form fixture, and Chromium
+for Puppeteer.
+
+The order patch rewrites the shipped workspace browser's bundle with anchored
+replacements, and that bundle's shape is the build's, not this repository's. Two
+anchor sets are therefore held in `lib/workspace-order.js` — the readable bundle
+the patch was written against and the minified one the app ships now — and a
+bundle is patched by whichever set has every anchor present exactly as often as
+declared. Adding an anchor means adding it to both sets; `test/unit/
+workspace-order.test.mjs` builds a bundle from each set's own anchors so the set
+this machine cannot exercise still fails loudly when it rots. When neither set
+matches, the patch refuses on the first anchor and logs why, and the sidebar
+keeps the shipped menu rather than a half-edited bundle.
+
+Two historical reds are worth knowing because they looked like product defects
+and were not:
+
+- The form suite's three "baseline failures" (knob count, section list, hint
+  length) were a structural refactor's snapshot. The knob count and the section
+  list were product drift and are fixed. The clipped hint was not a copy problem:
+  the installed shell's theme bundle had moved from quoted CSS strings to
+  template literals, `parseTheme` returned 0 bytes, and every token-dependent
+  measurement in the suite — card surfaces, switch fills, the hint's own box —
+  was reading a page with no design tokens. The reader now accepts both literal
+  shapes, and the hint fits.
+- A browser suite that fails while another Chromium job runs is measuring CPU,
+  not the bundle. Re-run it alone before believing it.
+
+`check:all` adds the live `core`, `probe` and `imports` suites, which install
+dependencies and boot scratch profiles. It is green on a development machine with
+network access and a `dsh` CLI; that is an integration claim, not a portable one.

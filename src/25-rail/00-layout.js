@@ -61,6 +61,13 @@
 		const RAIL_TOGGLE = "[class*='_toggle']"
 		/** The sidebar's root; the shell marks the narrow copy with a `_collapsed` class. */
 		const RAIL_ROOT = "[class*='_root']"
+		/**
+		 * The frame's drawer state. Below the shell's 768px breakpoint (and off the
+		 * Windows titlebar paths) the column stops being a grid track and is laid
+		 * over the page at viewport width, so the leading track is not the column's
+		 * width there and writing it is a second, conflicting layout.
+		 */
+		const RAIL_DRAWER = 'data-sidebar-drawer'
 		/** Han, kana and Hangul are words in one character; Latin is not. */
 		const RAIL_WORD = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f]/
 		/** What separates the words of a label, for the initials a Latin one shortens to. */
@@ -162,6 +169,19 @@
 		let railListBoxWatch = null
 		/** What that watcher is bound to, so a box React replaced is bound again. */
 		let railListBoxTarget = null
+
+		/**
+		 * Whether the shell is drawing the column as an overlay rather than a track.
+		 *
+		 * The rail is a track: it decides how wide the leading column is. In drawer
+		 * mode the shell has already decided — the column is the viewport, floating
+		 * over the page — and a track write there does nothing useful and fights the
+		 * shell's own rule the next time it repaints.
+		 * @returns whether the frame is in its drawer state.
+		 */
+		function railDrawer() {
+			return railFrame !== null && typeof railFrame.hasAttribute === 'function' && railFrame.hasAttribute(RAIL_DRAWER)
+		}
 
 		/**
 		 * The shell's own track template with its leading track replaced. Only
@@ -311,7 +331,7 @@
 
 		/** Write the track for the current stage, without touching the stage itself. */
 		function moveRailTrack() {
-			if (railFrame === null || railDrag !== null) return
+			if (railFrame === null || railDrag !== null || railDrawer()) return
 			const style = railFrame.style
 			const next = railTemplate(style.gridTemplateColumns, railStage === RAIL_MINI ? `${railWidth()}px` : '0px')
 			if (next === '' || next === style.gridTemplateColumns) return
@@ -533,7 +553,7 @@
 
 		/** Write one width into the lead track, whatever the knob says. */
 		function dragTrack(width) {
-			if (railFrame === null) return
+			if (railFrame === null || railDrawer()) return
 			const style = railFrame.style
 			const next = railTemplate(style.gridTemplateColumns, `${Math.round(width)}px`)
 			if (next === '' || next === style.gridTemplateColumns) return

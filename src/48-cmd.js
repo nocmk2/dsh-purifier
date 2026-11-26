@@ -19,12 +19,40 @@
 		const CMD_CARD = '[data-composer-card]'
 
 		/**
-		 * The one control the mode takes over: the card's own action button, the
-		 * arrow that sends a prompt. A command line is never a prompt, so a pointer
-		 * press there runs the line instead — which is also what keeps the send path
+		 * The controls the mode reads: the card's own action buttons, in the order
+		 * the shell draws them. A command line is never a prompt, so a pointer press
+		 * on the arrow runs the line instead — which is also what keeps the send path
 		 * from handing the model a draft that starts with the mark.
+		 *
+		 * A card with a turn out holds TWO of them under this selector: the stop
+		 * square the shell draws first, and the arrow that sends, after it (0.2.2's
+		 * input bar gives both the same local name). The arrow is the last one, and
+		 * it is the only one this mode takes over: a press on the stop square is the
+		 * shell's, and stopping a turn is not running a line.
 		 */
 		const CMD_RUN = "[data-composer-card] [class*='_standardControls'] ~ [class*='_primary']"
+
+		/**
+		 * Whether a pointer press landed on the card's arrow rather than on the
+		 * interruption control beside it.
+		 *
+		 * The row is read in document order because that order is the shell's own
+		 * decision — interrupt first, act last — and reading only the first match
+		 * would take the stop press over. The card is found from the press itself,
+		 * not from the document: a side conversation mounts a composer of its own,
+		 * and the press belongs to the card it happened in.
+		 * @param target - the event target.
+		 * @returns whether the press is the arrow's.
+		 */
+		function cmdRunPress(target) {
+			const card = target !== null && typeof target?.closest === 'function' ? target.closest(CMD_CARD) : null
+			if (card === null || typeof card.querySelectorAll !== 'function') return false
+			const discs = card.querySelectorAll(CMD_RUN)
+			const arrow = discs.length > 0 ? discs[discs.length - 1] : null
+			if (arrow === null || arrow === undefined) return false
+			if (arrow === target) return true
+			return typeof arrow.contains === 'function' && arrow.contains(target)
+		}
 
 		/** The character that makes a line a command: the draft's own first one. */
 		const CMD_MARK = '!'
@@ -659,7 +687,7 @@
 				if (!cmdLive()) return
 				const target = event.target
 				if (target === null || target === undefined || typeof target.closest !== 'function') return
-				if (target.closest(CMD_RUN) === null) return
+				if (!cmdRunPress(target)) return
 				event.preventDefault()
 				event.stopPropagation()
 				if (event.type === 'click') cmdRun()

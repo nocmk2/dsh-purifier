@@ -27,6 +27,7 @@ import {
   installWorkspaceOrder,
   MARKER,
   patchWorkspaceClient,
+  shapeOf,
   watchWorkspaceOrder,
   WORKSPACE_CLIENT,
 } from './lib/workspace-order.js'
@@ -112,13 +113,48 @@ function renderOptionsMenu(patched) {
 }
 
 /**
+ * The function declaration whose body contains an offset.
+ *
+ * Walks back to the nearest `function ` and then forward through its parameter
+ * list and body, so the answer is the function the call site is actually compiled
+ * inside rather than the nearest name that happens to precede it.
+ * @param text - the bundle.
+ * @param at - an offset inside the function.
+ * @returns the declaration's start, its opening text and its body, or null.
+ */
+function enclosingFunction(text, at) {
+	const head = text.lastIndexOf('function ', at)
+	if (head < 0) return null
+	let parens = 0
+	let close = -1
+	for (let index = text.indexOf('(', head); index !== -1 && index < text.length; index += 1) {
+		if (text[index] === '(') parens += 1
+		else if (text[index] === ')') {
+			parens -= 1
+			if (parens === 0) { close = index; break }
+		}
+	}
+	if (close < 0) return null
+	const open = text.indexOf('{', close)
+	let depth = 0
+	for (let index = open; index !== -1 && index < text.length; index += 1) {
+		if (text[index] === '{') depth += 1
+		else if (text[index] === '}') {
+			depth -= 1
+			if (depth === 0) return { start: head, name: text.slice(head, head + 60), body: text.slice(head, index + 1) }
+		}
+	}
+	return null
+}
+
+/**
  * Evaluate the inserted sort block against a flat list and status map.
  * @param patched - the bundle the patch produced.
  * @returns the inserted helpers, in a sandbox with the closure's own sort stubs.
  */
 function sortSandbox(patched) {
 	const start = patched.indexOf(MARKER)
-	const end = patched.indexOf('\t\t/**\n\t\t* Reconcile a browser-local manual order')
+	const end = patched.indexOf('function reconcileManualOrder(')
 	const block = patched.slice(start, end)
 	const sandbox = {
 		runningChildCount: (list, id, statuses) => (list.projectionsBySession[id]?.values.subagentCatalog ?? [])
@@ -130,7 +166,7 @@ function sortSandbox(patched) {
 		orderByRecency: (ids, summaries) => [...ids].sort((a, b) => summaries[b].updatedAt - summaries[a].updatedAt),
 	}
 	vm.createContext(sandbox)
-	vm.runInContext(`${block}\nthis.orderByActivity = orderByActivity; this.orderForMode = orderForMode; this.runningFirstGroups = runningFirstGroups;`, sandbox)
+	vm.runInContext(`${block}\nthis.orderByActivity = orderByActivity; this.orderForMode = orderForMode; this.recentFirstGroups = recentFirstGroups;`, sandbox)
 	return sandbox
 }
 
@@ -146,6 +182,21 @@ try {
 if (source !== '') {
 	check('the shipped bundle is the one this patch was written against', source.includes('orderByRecency') && source.includes('orderBy.updated'), `${source.length} byte(s)`)
 
+	// Which anchor set this build answers to — the readable bundle the patch was
+	// first written against, or the minified one the app now ships. The checks
+	// below take the shape-sensitive bytes from here rather than spelling one
+	// shape's text, so a build that minifies differently is still read honestly.
+	const shape = (() => {
+		try {
+			return shapeOf(source)
+		} catch {
+			return null
+		}
+	})()
+	check('the bundle answers to one of the anchor shapes the patch knows', shape !== null,
+		shape === null ? 'no shape matched' : `${shape.name}, ${shape.edits.length} anchors`)
+	const anchor = (label) => shape?.edits.find((edit) => edit.label === label)
+
 	let patched = ''
 	try {
 		patched = patchWorkspaceClient(source)
@@ -153,6 +204,12 @@ if (source !== '') {
 	} catch (error) {
 		check('the patch applies to the installed bundle', false, error.message)
 	}
+
+	// Quotes and whitespace are the two things a minifier rewrites freely, so the
+	// token checks below read one copy of the bundle with both normalised away
+	// instead of one build's spelling. Checks about indentation stay on the bytes:
+	// that text is this patch's own, whatever shape it edits.
+	const tokens = patched === '' ? '' : patched.replace(/[`"]/g, '"').replace(/\s+/g, '')
 
 	if (patched !== '') {
 		try {
@@ -164,10 +221,10 @@ if (source !== '') {
 
 		check('the patch is idempotent', patchWorkspaceClient(patched) === patched, 'second pass returned the same bytes')
 		check('the menu gains the running item before Manual',
-			patched.indexOf('id: "running"') !== -1 && patched.indexOf('id: "running"') < patched.indexOf('id: "manual"'),
-			`${patched.indexOf('id: "running"')} < ${patched.indexOf('id: "manual"')}`)
+			tokens.indexOf('id:"running"') !== -1 && tokens.indexOf('id:"running"') < tokens.indexOf('id:"manual"'),
+			`${tokens.indexOf('id:"running"')} < ${tokens.indexOf('id:"manual"')}`)
 		check('the item carries the play glyph the primitives ship', patched.includes('IconPlayOutlineRegular'))
-		check('a click on it reaches the store', patched.includes('id === "running" || id === "manual" || id === "updated"'))
+		check('a click on it reaches the store', tokens.includes('id==="running"||id==="manual"||id==="updated"'))
 		check('both dictionaries name it', patched.includes('"orderBy.running": "运行中 / 刚运行完"') && patched.includes('"orderBy.running": "Running / just finished"'))
 		check('the default is the new order', patched.includes('orderBy: "running"') && patched.includes('persist: "dsh.workspace.view.v6"'))
 		check('one-time v5 migration is in the store init', patched.includes('localStorage.getItem("dsh.workspace.view.v5")'))
@@ -175,10 +232,11 @@ if (source !== '') {
 		check('the memos follow status and subagent changes', (patched.match(/list\.projectionsBySession,\n\t\t\t\tstatuses,/g) ?? []).length === 3)
 
 		// A build where one anchor moved is left alone rather than half-patched.
-		const moved = source.replace('id: "manual",', 'id: "manual-moved",')
+		const menuAnchor = anchor('menu item')
+		const moved = source.replace(menuAnchor.find, '/* the menu moved */')
 		let refused = false
 		try { patchWorkspaceClient(moved) } catch { refused = true }
-		check('a moved anchor is refused instead of guessed', refused)
+		check('a moved anchor is refused instead of guessed', refused && moved !== source)
 
 		// A build that already answered the question is not given a second answer.
 		let already = false
@@ -202,7 +260,7 @@ if (source !== '') {
 		}
 
 		// ── the order the menu promises ─────────────────────────────────────
-		const { orderByActivity, orderForMode, runningFirstGroups } = sortSandbox(patched)
+		const { orderByActivity, orderForMode, recentFirstGroups } = sortSandbox(patched)
 		const list = {
 			byId: {
 				idle: { updatedAt: 10 },
@@ -251,70 +309,113 @@ if (source !== '') {
 		]
 		const spacesList = {
 			byId: {
-				a1: { updatedAt: 10, running: true },
+				a1: { updatedAt: 10 },
 				b1: { updatedAt: 20 },
 				g1: { updatedAt: 30 },
 				u1: { updatedAt: 40 },
 			},
 			projectionsBySession: {},
 		}
-		const resting = new Map()
 		const names = (groups) => groups.map((group) => group.key || 'ungrouped').join(' ')
-		const lifted = runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, resting, false)
-		check('a space with work in it leads the resting ones', names(lifted) === 'alpha beta gamma ungrouped', names(lifted))
-		check('each half keeps the shell\'s order', names(lifted).split(' ').slice(1).join(' ') === 'beta gamma ungrouped', names(lifted))
-		const twoLive = { ...spacesList, byId: { ...spacesList.byId, g1: { updatedAt: 30, running: true } } }
-		check('two running spaces never trade places', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], twoLive, resting, false)) === 'alpha gamma beta ungrouped', 'registry order inside the running half')
-		const quiet = { byId: { a1: { updatedAt: 10 }, b1: { updatedAt: 20 }, g1: { updatedAt: 30 }, u1: { updatedAt: 40 } }, projectionsBySession: {} }
-		check('a list with nothing running is handed back as it came', runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], quiet, resting, false) === spaceGroups, 'same array, no copy')
-		const parked = new Map([['a1', { running: false, pendingInteraction: { kind: 'approval' } }]])
-		const parkedList = { ...spacesList, byId: { ...spacesList.byId, a1: { updatedAt: 10 } } }
-		check('a space parked on the reader leads too', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], parkedList, parked, false)) === 'alpha beta gamma ungrouped', 'approval')
-		const childList = { ...parkedList, projectionsBySession: { b1: { values: { subagentCatalog: [{ id: 'bchild' }] } } } }
-		const childStatuses = new Map([['bchild', { running: true }]])
-		check('a space whose subagent keeps working leads', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], childList, childStatuses, false)) === 'beta alpha gamma ungrouped', 'subagent')
-		const ungroupedList = { ...parkedList, byId: { ...parkedList.byId, u1: { updatedAt: 40, running: true } } }
-		check('the ungrouped bucket takes the same partition', names(runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], ungroupedList, resting, false)) === 'ungrouped beta alpha gamma', 'ungrouped')
-		check('the nested tree and a drag hold the shell\'s order', runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, resting, true) === spaceGroups, 'held')
-		const nodeList = runningFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, resting, false)
-		check('a lift is a copy, never a mutation', nodeList !== spaceGroups && spaceGroups.map((group) => group.key).join(' ') === 'beta alpha gamma ', spaceGroups.map((group) => group.key).join(' '))
+		// A Workspace's activity is the newest thing in it: the folder holding the
+		// Session written to last leads, and the ungrouped bucket takes part like any
+		// other group.
+		const byActivity = recentFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, false)
+		check('the spaces are ordered by the newest Session in each',
+			names(byActivity) === 'ungrouped gamma beta alpha', names(byActivity))
+		check('the order is a copy, never a mutation',
+			byActivity !== spaceGroups && spaceGroups.map((group) => group.key).join(' ') === 'beta alpha gamma ',
+			spaceGroups.map((group) => group.key).join(' '))
+		// Ties keep the registry's order: two Workspaces quiet for the same minute
+		// must not trade places on every pass.
+		const tied = { ...spacesList, byId: { ...spacesList.byId, b1: { updatedAt: 30 } } }
+		check('spaces touched in the same minute keep the registry order',
+			names(recentFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], tied, false)) === 'ungrouped beta gamma alpha',
+			names(recentFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], tied, false)))
+		check('a space with nothing in it sinks to the bottom',
+			names(recentFirstGroups([...spaceGroups, { key: 'delta', sessions: [] }], spaceWorkspaces, ['u1'], spacesList, false))
+				=== 'ungrouped gamma beta alpha delta',
+			'empty folder last')
+		check('the nested tree and a drag hold the shell\'s order',
+			recentFirstGroups(spaceGroups, spaceWorkspaces, ['u1'], spacesList, true) === spaceGroups, 'held')
+		check('one group is handed back as it came',
+			recentFirstGroups([spaceGroups[0]], spaceWorkspaces, ['u1'], spacesList, false)[0] === spaceGroups[0], 'singleton')
+		// The list already in that order is the same array: a memo that copied it on
+		// every pass would re-render every group for nothing.
+		const inOrder = [spaceGroups[3], spaceGroups[2], spaceGroups[0], spaceGroups[1]]
+		check('a list already in that order is handed back as it came',
+			recentFirstGroups(inOrder, spaceWorkspaces, ['u1'], spacesList, false) === inOrder, 'same array')
 	}
 
 	// ── the render path, anchored like the rest ─────────────────────────────
 	if (patched !== '') {
 		check('the tree derives its rows through the group lift',
-			patched.includes('runningFirstGroups(deriveGroups(') && patched.includes('nestWorkspaces || workspaceDrag !== null'))
+			patched.includes('recentFirstGroups(deriveGroups(') && patched.includes('nestWorkspaces || workspaceDrag !== null'))
 		check('the memo follows status, drag and nesting changes',
 			patched.includes('\t\t\t\tnestWorkspaces,\n\t\t\t\tworkspaceDrag\n\t\t\t]);'),
 			'both dependencies added')
 		check('the helper is inserted once', (patched.match(/function runningFirstGroups/g) ?? []).length === 1)
-		const treeAt = patched.indexOf('function SessionTree(')
+		// The memo reads two names its own component declares — the nested-tree flag
+		// from its props and the drag state from its own body — so the check is made
+		// inside that component's body rather than anywhere in the bundle.
 		const memoAt = patched.indexOf('runningFirstGroups(deriveGroups(')
-		const nestAt = patched.indexOf('nestWorkspaces,', treeAt)
-		const dragAt = patched.indexOf('const [workspaceDrag, setWorkspaceDrag]', treeAt)
+		const tree = memoAt === -1 ? null : enclosingFunction(patched, memoAt)
+		const nestAt = tree === null ? -1 : tree.body.indexOf('nestWorkspaces')
+		const dragAt = tree === null ? -1 : tree.body.search(/\[workspaceDrag,\s*setWorkspaceDrag\]/)
+		const memoIn = tree === null ? -1 : memoAt - tree.start
 		check('the memo reads two names its own component declared first',
-			treeAt !== -1 && nestAt > treeAt && nestAt < memoAt && dragAt > treeAt && dragAt < memoAt,
-			`tree ${treeAt} < nest ${nestAt} / drag ${dragAt} < memo ${memoAt}`)
-		const callSite = 'const groups = (0, react.useMemo)(() => deriveGroups(list, workspaces, rowState, statuses, {'
+			tree !== null && nestAt > 0 && nestAt < memoIn && dragAt > 0 && dragAt < memoIn,
+			`${tree === null ? 'no enclosing function' : tree.name.split('(')[0]}: nest ${nestAt} / drag ${dragAt} < memo ${memoIn}`)
+		// The three sorts read the status board, and the patch declares it in the
+		// component that owns them. A call site in any other component would compile
+		// and throw on its first render, which is the one thing a patch of a bundle
+		// this size can get wrong without the suite above noticing.
+		const sortSites = [...patched.matchAll(/orderForMode\(/g)]
+			.map((match) => match.index)
+			.filter((at) => !/function\s*$/.test(patched.slice(Math.max(0, at - 20), at)))
+		const scoped = sortSites.map((at) => ({ at, body: enclosingFunction(patched, at) }))
+		check('each sort call site stands in the component that declares the status board',
+			scoped.length === 3 && scoped.every((one) => one.body !== null && one.body.body.includes('useSessionStatus')),
+			scoped.map((one) => `${one.body === null ? '?' : one.body.name.split('(')[0]}@${one.at}`).join(' '))
+		const groupAnchor = anchor('group order')
 		check('a group is keyed by Workspace id, the ungrouped bucket by the empty key',
-			patched.includes('buildGroup(workspace.workspaceId, workspace.workspaceId, workspace.path')
-				&& patched.includes('buildGroup("", void 0, void 0, void 0, "", orderedUngrouped('),
+			tokens.includes('buildGroup(workspace.workspaceId,workspace.workspaceId,workspace.path')
+				&& tokens.includes('buildGroup("",void0,void0,void0,"",orderedUngrouped('),
 			'the lift reads membership by that key')
-		check('the group memo anchor names one call site', source.split(callSite).length - 1 === 1)
+		check('the group memo anchor names one call site', source.split(groupAnchor.find).length - 1 === groupAnchor.count)
 		let movedGroup = false
-		try { patchWorkspaceClient(source.replace(callSite, callSite.replace('deriveGroups(', 'deriveGroupsMoved('))) } catch { movedGroup = true }
+		try { patchWorkspaceClient(source.replace(groupAnchor.find, groupAnchor.find.replace('deriveGroups(', 'deriveGroupsMoved('))) } catch { movedGroup = true }
 		check('a moved group memo is refused instead of guessed', movedGroup)
+		const dragAnchor = anchor('group lift drag state')
 		let renamedDrag = false
-		try { patchWorkspaceClient(source.replace('const [workspaceDrag, setWorkspaceDrag] = (0, react.useState)(null);', 'const [workspaceDrag, setWorkspaceDrag] = (0, react.useState)(void 0);')) } catch { renamedDrag = true }
+		try {
+			patchWorkspaceClient(source.replace(dragAnchor.find, dragAnchor.find.replace('workspaceDrag', 'workspaceDragMoved')))
+		} catch {
+			renamedDrag = true
+		}
 		check('a build that renamed the drag state is refused', renamedDrag)
 	}
 
 	// ── the store's first read after the default moved ────────────────────
-	const initMatch = /init: (\(\) => \{[\s\S]*?\n\t\t\t\t\}),\n\t\t\t\tpersist: "dsh\.workspace\.view\.v6"/.exec(source === '' ? '' : (patched || ''))
-	if (initMatch === null) {
+	/** The `init: () => { … }` the patch inserts, brace-matched out of the bundle. */
+	const initArrow = (() => {
+		const head = /init:\s*\(\)\s*=>\s*\{/.exec(patched === '' ? '' : patched)
+		if (head === null) return null
+		const open = patched.indexOf('{', head.index)
+		let depth = 0
+		for (let index = open; index < patched.length; index += 1) {
+			if (patched[index] === '{') depth += 1
+			else if (patched[index] === '}') {
+				depth -= 1
+				if (depth === 0) return `() => ${patched.slice(open, index + 1)}`
+			}
+		}
+		return null
+	})()
+	if (initArrow === null) {
 		check('the store init can be read out of the patch', false)
 	} else {
-		const init = new Function('localStorage', `return (${initMatch[1]})`)
+		const init = new Function('localStorage', `return (${initArrow})`)
 		const withStorage = (value, read) => {
 			const storage = { getItem: () => value }
 			const state = init(storage)()

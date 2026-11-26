@@ -74,7 +74,7 @@
   border: 1px solid transparent;
   font: inherit;
   cursor: pointer;
-  transition: background 120ms var(--ds-ease-in-out, ease), color 120ms var(--ds-ease-in-out, ease);
+  transition:background var(--purifier-feedback-ms) var(--purifier-feedback-ease), color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .${IMPORT_CLASS}-source {
@@ -90,7 +90,7 @@
 }
 
 .${IMPORT_CLASS}-source:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-active);
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -331,7 +331,7 @@
   min-width: 0;
   padding: 5px 0;
   border-bottom: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  transition: opacity 120ms var(--ds-ease-in-out, ease);
+  transition:opacity var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 /* A rescan dims it with the rows it speaks for: one answer old, not absent. */
@@ -387,7 +387,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  transition: opacity 120ms var(--ds-ease-in-out, ease);
+  transition:opacity var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 /* A rescan keeps the rows the reader is looking at — they are still the rows

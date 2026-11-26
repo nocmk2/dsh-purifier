@@ -37,6 +37,12 @@ html [class*='_footArea'] button[title='移动设备管理'] {
   border-radius: var(--dsw-radius-sm);
 }
 
+/* The button styles itself inline, so the hover this bundle paints gets its
+   easing the same way the fill did. */
+html [class*='_footArea'] button[title='移动设备管理'] {
+  transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease) !important;
+}
+
 html [class*='_footArea'] button[title='移动设备管理']:hover {
   background: var(--dsw-alias-interactive-bg-hover) !important;
 }

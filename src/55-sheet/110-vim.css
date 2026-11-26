@@ -24,7 +24,9 @@
 }
 
 /* The stop under the cursor, drawn exactly over its box: a large target reads
-   as the thing being pointed at rather than as a frame around it. */
+   as the thing being pointed at rather than as a frame around it. It is a stop's
+   mark, so it frames a control — a message is read a character at a time and the
+   caret inside its text is the cursor there (see the text layer's own rule). */
 .dsh-purifier-vim-cursor {
   position: absolute;
   left: 0;
@@ -37,12 +39,45 @@
   transition: transform 90ms ease, width 90ms ease, height 90ms ease, opacity 120ms ease;
 }
 
-.dsh-purifier-vim-cursor[data-mode='visual'] {
+.dsh-purifier-vim-cursor[data-mode='visual'],
+.dsh-purifier-vim-cursor[data-mode='textVisual'] {
   border-style: dashed;
 }
 
-/* Search hits and the visual range share the marks layer. A mark is a box the
-   cursor is not on, so it stays quiet where the cursor is loud. */
+/* The text layer's own mark: a bar on the character the keys are moving.
+   The stop cursor frames a whole message, which is the right size for a step
+   between messages and no help at all inside one — an answer is many lines, and
+   the position TEXT moves is one character of it. The bar is placed from that
+   character's own rect, so it stands where the letter is rather than at the edge
+   of the block, and it is drawn in the same ink as the box it sits inside. The
+   width is the one thing the layer decides rather than measures: two pixels, the
+   thinnest caret that survives a dark band, with a halo so it does not read as a
+   glyph. */
+.dsh-purifier-vim-text {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* Two marks, and the difference is the whole of what they mean. A stop is a box:
+   the cursor frames one, and a selection of stops is more of the same, quieter —
+   a mark is a box the cursor is not on, so it stays quiet where the cursor is
+   loud. Text is not a box. A character selection is a highlight over the
+   characters themselves, with no frame of its own, because a frame around a line
+   of text reads as a block that was picked and the reader picked characters. */
+.dsh-purifier-vim-select {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f5a623) 26%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-warn-primary, #f5a623) 34%, transparent);
+}
+
 .dsh-purifier-vim-mark {
   position: absolute;
   left: 0;
@@ -133,6 +168,7 @@
 }
 
 .dsh-purifier-vim-mode[data-mode='visual'],
+.dsh-purifier-vim-mode[data-mode='textVisual'],
 .dsh-purifier-vim-mode[data-mode='hint'] {
   color: var(--dsw-alias-state-warn-primary, #f5a623);
 }
@@ -246,18 +282,30 @@
    — the beginning of it, which is what the field's own scrollport is put back to
    — and the controls row stands down: those are the pointer's controls, and the
    mode is the keyboard's. What is left is 36px of card under the conversation
-   with the draft's first line on it, and when the draft is empty the line says
-   the one thing a reader needs at that moment: how to get back. The fold is
-   keyed on the layer's own attribute rather than on a class written into the
-   shell's card, so the layer still owns no shell element and a mode change costs
-   one rule and no render. There is no transition: the fold changes the very
-   boxes the layer measures its stops from, and a height still moving when the
-   next key arrives is a cursor drawn from a box that has already gone.
+   with the draft's first line on it.
+
+   An empty shelf holds nothing where the draft would be. It used to print "Press
+   i to type" there, and two things were wrong with it. It was a sentence on a
+   surface whose whole job is to look unlike a place to type, and it was painted
+   inside the field's own scrollport — one line of the shelf's 28px bar, in a root
+   whose content is that line plus the draft's paragraph, so the box scrolled to
+   the caret and the sentence came out as the top half of its own letters. A
+   shelf that has to explain itself in a second line of text is not a shelf. The
+   shell's placeholder is hidden (it is the invitation this rule exists to take
+   back), and nothing is printed in its place; the one word the shelf carries is
+   the mode, at its leading edge, which is the thing a reader needs before the
+   next key rather than after it.
+
+   The fold is keyed on the layer's own attribute rather than on a class written
+   into the shell's card, so the layer still owns no shell element and a mode
+   change costs one rule and no render. There is no transition: the fold changes
+   the very boxes the layer measures its stops from, and a height still moving
+   when the next key arrives is a cursor drawn from a box that has already gone.
 
    The one card left alone is the workspace trigger — a composer with no
    workspace is a picker, and the picker is what its own row is for. The same
-   rule is why a locked field keeps the shell's placeholder: "Press i to type"
-   would be a promise the editor cannot keep. */
+   rule is why a locked field keeps the shell's placeholder: the shelf prints
+   nothing the editor would then have to keep. */
 html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])) {
   gap: 0;
   padding-top: 4px;
@@ -290,17 +338,13 @@ html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([da
   display: none;
 }
 
-/* The empty shelf says how to get back, in the shell's own placeholder dress:
-   its grey, its line box, its left edge. The shell's own placeholder is hidden
-   because it is a node this bundle does not own and cannot rewrite — and because
-   it is the invitation that was read as "type here" in the first place. */
+/* The shell's own placeholder is hidden, and nothing stands in for it. It is the
+   invitation to type, printed on a shelf that will not take a character, and it
+   is a node this bundle does not own and cannot rewrite — so the shelf's answer
+   is that the line is blank, and the only word on it is the mode at the leading
+   edge. */
 html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):has([data-composer-placeholder]):not(:has([data-composer-input][aria-disabled='true'])) [data-composer-placeholder] {
   visibility: hidden;
-}
-
-html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):has([data-composer-placeholder]):not(:has([data-composer-input][aria-disabled='true'])) [data-composer-input]::before {
-  content: 'Press i to type';
-  color: var(--dsw-alias-label-caption, #81858c);
 }
 
 /* The light on the card's top edge is the draft's, so it goes with the draft.
@@ -337,13 +381,21 @@ html:has(.dsh-purifier-vim[data-typing='off']) [data-composer-card] .dsh-purifie
    draft begins after it. The word hangs on '::after', the pseudo the light does
    not use; the no-workspace picker, which draws its dashed outline there, is
    excluded, as is a locked field that cannot keep the promise the mode makes.
-   It is gated on the status line's own data-mode as well as the typing
-   attribute: VISUAL, HINT, HELP and the : line are not NORMAL and do not wear
-   its name. The padding is what keeps the word a gutter rather than a label
-   lying over the draft: the first character of a written line and the first
-   character of Press i to type begin in the same column. The word takes no
-   pointer events — a click on it is a click on the shelf. */
-html:has(.dsh-purifier-vim[data-typing='off'] .dsh-purifier-vim-mode[data-mode='normal'])
+
+   It is gated on the layer's own data-mode as well as the typing attribute:
+   VISUAL, HINT, HELP and the : line are not NORMAL and do not wear its name. The
+   gate is read off the layer rather than off the status line's chip inside it,
+   because the two nodes are not always in the same place: once a session renders
+   the composer dock, the dock adopts the status line and the chip lives outside
+   this layer for good. A rule that asked for the chip as a descendant kept the
+   fold and lost the word on exactly the sessions a reader spends their time in.
+   The layer is the one node both arrangements share.
+
+   The padding is what keeps the word a gutter rather than a label lying over the
+   draft: the first character of a written line begins after the word rather than
+   under it. The word takes no pointer events — a click on it is a click on the
+   shelf. */
+html:has(.dsh-purifier-vim[data-typing='off'][data-mode='normal'])
   [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):not(:has([data-composer-input][aria-disabled='true']))::after {
   content: 'NORMAL';
   position: absolute;
@@ -361,7 +413,7 @@ html:has(.dsh-purifier-vim[data-typing='off'] .dsh-purifier-vim-mode[data-mode='
   white-space: nowrap;
 }
 
-html:has(.dsh-purifier-vim[data-typing='off'] .dsh-purifier-vim-mode[data-mode='normal'])
+html:has(.dsh-purifier-vim[data-typing='off'][data-mode='normal'])
   [data-composer-card]:not(:has([data-composer-input][aria-haspopup='menu'])):not(:has([data-composer-input][aria-disabled='true'])) [data-composer-input] {
   padding-left: 78px;
 }

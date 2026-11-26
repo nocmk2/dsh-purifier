@@ -64,6 +64,7 @@
 					if (!next) flash('vim off — the knob or a reload brings it back')
 					live = next
 					if (!live) {
+						draftCaret = null
 						clearSequence()
 						trimPool(badgePool, 0)
 						trimPool(markPool, 0)
@@ -214,6 +215,10 @@
 			/** Open the panel that lists every key and every `:` command. */
 			const openHelp = () => {
 				renderHelp()
+				// The text layer is a mode a reader is in the middle of, not a way of
+				// getting to the panel: closing it goes back to the characters rather
+				// than out to the stops.
+				helpBack = mode === 'text' || mode === 'textVisual' ? 'text' : 'normal'
 				setMode('help')
 				paint()
 			}
@@ -224,6 +229,11 @@
 				for (const binding of VIM_BINDINGS) {
 					if (binding.help !== undefined && binding.about !== undefined) rows.push([binding.help, binding.about])
 				}
+				// The text layer's keys are read by its own dispatcher rather than by
+				// rows of that table, so they are listed here beside it: one panel, two
+				// tables, and neither can document a key that does nothing.
+				rows.push(['', 'text (t)'])
+				for (const binding of VIM_TEXT_BINDINGS) rows.push([binding.help, binding.about])
 				rows.push(['', ''])
 				for (const row of commandRows()) rows.push([`:${row.names[0]}`, row.about])
 				helpBox.innerHTML = `<div class="${VIM_CLASS}-title">purifier vim</div>`

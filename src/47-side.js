@@ -253,7 +253,12 @@
 				})
 				if (!response.ok) return false
 				const answer = await response.json()
-				return answer !== null && typeof answer === 'object' && answer.ok === true
+				const declared = answer !== null && typeof answer === 'object' && answer.ok === true
+				// The sidebar marks its rows from the same fact this call just changed,
+				// and the feature that draws them lives later in the assembly than this
+				// one: the call is made when the answer is known rather than at load.
+				if (declared && typeof sideTreeRefresh === 'function') void sideTreeRefresh()
+				return declared
 			} catch {
 				// Offline, refused, or an answer that is not JSON. A child without
 				// guardrails is worse than no child, so this is a refusal.
@@ -641,7 +646,13 @@
 			try {
 				let child = null
 				try {
-					child = await sessions.fork({ sessionId, increaseTitle: false })
+					// The fork's own title is bumped, the way the shell's own fork bumps
+					// it: in the directory this child is a Session beside its parent, and
+					// two rows reading the same name would be two rows a reader cannot
+					// tell apart. What the right column calls it is a separate thing — the
+					// tab says which thread it was cut from — so the bump costs nothing
+					// there.
+					child = await sessions.fork({ sessionId, increaseTitle: true })
 				} catch (error) {
 					return { ok: false, reason: sideForkReason(error) }
 				}
@@ -697,11 +708,14 @@
 					name: 'side',
 					label: () => 'Side conversation',
 					description: () => 'Ask a quick question in a pane beside this conversation',
-					// The row is offered where a side conversation may start: switched on, a
-					// column to open it in, and a Session on screen. The refusals that need a
-					// reason are said by the start itself, which is where the reason is known.
-					available: (session) => TUNING.sideEnabled === 1 && sidePane.services !== null
-						&& typeof session?.sessionId === 'string',
+					// The row follows the knob and nothing else. It used to hide itself until
+					// a right column and a Session were both in hand, which read as the
+					// command not existing: a menu row that vanishes for a reason the reader
+					// cannot see is a row that cannot be found, and the reasons — no column,
+					// no Session, already open — are exactly what the start itself says when
+					// it is asked. So it is always listed while the feature is on, and the
+					// press answers with the sentence that explains it.
+					available: () => TUNING.sideEnabled === 1,
 					ui: {
 						kind: 'action',
 						run: (session) => {

@@ -181,8 +181,8 @@ html [data-conversation-content][data-content-phase='hero']:not([class*='_embedd
    nothing here is the only sign that a button is hovered or open. */
 html [data-conversation-content][data-content-phase='hero']:not([class*='_embeddedBody']) [class*='_heroWorkspaceRow'] button {
   transition:
-    background-color 160ms var(--ds-ease-in-out, ease),
-    color 160ms var(--ds-ease-in-out, ease),
+    background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease),
+    color var(--purifier-feedback-ms) var(--purifier-feedback-ease),
     transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

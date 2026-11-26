@@ -124,6 +124,35 @@ try {
 			detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
 			cursor: cursor?.style.transform ?? null,
 			opacity: cursor?.style.opacity ?? null,
+			caret: document.querySelector('.dsh-purifier-vim-text')?.style.display === '' ? true : null,
+			// Which message the cursor is standing on, read the way the layer means
+			// it: the box on a control, the caret inside the text of a message.
+			flow: (() => {
+				const flows = [...document.querySelectorAll('[data-chat-flow-key]')]
+				const boxed = cursor !== null && cursor.style.opacity === '1'
+				if (boxed) {
+					for (const node of flows) {
+						const rect = node.getBoundingClientRect()
+						if (cursor.style.transform === `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`) {
+							return node.dataset.chatNodeKey ?? null
+						}
+					}
+					return null
+				}
+				const mark = document.querySelector('.dsh-purifier-vim-text')
+				if (mark === null || mark.style.display === 'none') return null
+				const at = /translate\((-?\d+)px, (-?\d+)px\)/.exec(mark.style.transform ?? '')
+				if (at === null) return null
+				const x = Number(at[1])
+				const y = Number(at[2])
+				for (const node of flows) {
+					const rect = node.getBoundingClientRect()
+					if (x >= rect.left - 2 && x <= rect.right + 2 && y >= rect.top - 2 && y <= rect.bottom + 2) {
+						return node.dataset.chatNodeKey ?? null
+					}
+				}
+				return null
+			})(),
 			badges: shown('.dsh-purifier-vim-hint').map(node => node.textContent),
 			line: line?.style.display === 'none' ? null : line?.textContent,
 			focus: document.activeElement?.hasAttribute('data-composer-input') === true
@@ -190,8 +219,13 @@ try {
 	check('NORMAL folds the composer to a one-line shelf',
 		folded.typing === 'off' && folded.row === 'none' && folded.field === 28 && folded.height < 60,
 		JSON.stringify(folded))
-	check('and an empty shelf says how to get back',
-		String(folded.hint).includes('Press i to type') && folded.placeholder === 'hidden',
+	// The empty shelf holds nothing where the draft would be. The sentence that used
+	// to stand there was painted inside the field's own one-line scrollport, so the
+	// box scrolled to the caret and it came out as the top half of its letters; the
+	// shell's placeholder is the invitation the fold takes back, and nothing stands
+	// in for it.
+	check('and an empty shelf prints nothing in the draft\'s place',
+		folded.hint === 'none' && folded.placeholder === 'hidden',
 		`${folded.hint} / ${folded.placeholder}`)
 	check('a focused shelf in NORMAL does not light the typing edge',
 		folded.focused === true && folded.glow === '0', `${folded.focused} / ${folded.glow}`)
@@ -208,12 +242,12 @@ try {
 	const newSession = await box('.S_newSession__d')
 	const firstMessage = await box('[data-chat-flow-key="m1"]')
 	const secondMessage = await box('[data-chat-flow-key="m2"]')
-	check('the cursor opens on the first message of the conversation', seen.cursor === firstMessage, `${seen.cursor} vs ${firstMessage}`)
+	check('the cursor opens on the first message of the conversation', seen.flow === 'm1', `${seen.flow} / ${firstMessage}`)
 	check('and the status line says so', String(seen.detail).startsWith('1/3 · '), String(seen.detail))
 
 	await tab.keyboard.press('j')
 	seen = await state()
-	check('j moves to the next message', seen.cursor === secondMessage, String(seen.cursor))
+	check('j moves to the next message', seen.flow === 'm2', `${seen.flow} / ${secondMessage}`)
 	check('the status line tracks the position', String(seen.detail).includes('A second message'), String(seen.detail))
 
 	// The columns beside the conversation are reached on purpose, not by walking
@@ -243,7 +277,7 @@ try {
 	await tab.keyboard.press('f')
 	seen = await state()
 	check('f labels the stops', seen.badges.length >= 4, String(seen.badges.length))
-	check('the labels are the hint alphabet', seen.badges.every(label => /^[a-z]+$/.test(label)), seen.badges.join(','))
+	check('the labels are the hint alphabet', seen.badges.length >= 4 && seen.badges.every(label => /^[a-z]+$/.test(label)), seen.badges.join(','))
 	check('every stop on screen is labelled, the messages among them',
 		seen.badges.length >= 3 + 3, String(seen.badges.length))
 	// The session is left between the two reads below: a label is a key, and the
@@ -265,8 +299,11 @@ try {
 	seen = await state()
 	check('one label keystroke fires its stop', seen.mode === 'NORMAL' && seen.badges.length === 0,
 		`${seen.mode} / ${seen.badges.length}`)
-	check('and the cursor is on a stop, not nowhere', seen.opacity === '1' && seen.cursor !== null,
-		`${seen.opacity} / ${seen.cursor}`)
+	// A control is framed; a message is read a character at a time, and there the box
+	// stands down for the caret. Either one is the cursor being somewhere.
+	check('and the cursor is on a stop, not nowhere',
+		(seen.opacity === '1' || seen.caret === true) && seen.cursor !== null,
+		`${seen.opacity} / ${seen.caret} / ${seen.cursor}`)
 
 	await tab.keyboard.press('i')
 	seen = await state()
@@ -376,16 +413,7 @@ try {
 	// a pointer to — and not the buttons inside them, the composer, or anything in
 	// the columns beside the conversation. `tab` is the controls, and `gc`/`gv` are
 	// the two by name.
-	const onFlow = () => tab.evaluate(() => {
-		const cursor = document.querySelector('.dsh-purifier-vim-cursor')?.style.transform ?? ''
-		for (const node of document.querySelectorAll('[data-chat-flow-key]')) {
-			const rect = node.getBoundingClientRect()
-			if (cursor === `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`) {
-				return node.dataset.chatNodeKey ?? null
-			}
-		}
-		return null
-	})
+	const onFlow = async () => (await state()).flow
 	const seatAt = async () => Number.parseInt(String((await state()).detail).split('/')[0], 10)
 	await tab.keyboard.press('g')
 	await tab.keyboard.press('g')
@@ -565,9 +593,11 @@ try {
 		detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
 		shown: document.querySelector('.dsh-purifier-vim-status')?.style.display !== 'none',
 		cursor: document.querySelector('.dsh-purifier-vim-cursor')?.style.opacity ?? null,
+		caret: document.querySelector('.dsh-purifier-vim-text')?.style.display ?? null,
 	}))
 	check('turning the keys off says so while the layer is still up',
-		turnedOff.shown === true && turnedOff.cursor === '1' && String(turnedOff.detail).startsWith('vim off'),
+		turnedOff.shown === true && (turnedOff.cursor === '1' || turnedOff.caret === '')
+			&& String(turnedOff.detail).startsWith('vim off'),
 		`${turnedOff.shown} / ${turnedOff.cursor} / ${JSON.stringify(turnedOff.detail)}`)
 	// The card comes back with the keys, and at once: the note is the layer's last
 	// frame, not the fold's.
@@ -635,6 +665,36 @@ try {
 	check('losing the dock returns the line to the overlay',
 		dock.back.position === 'absolute' && dock.backParent.includes('dsh-purifier-vim'), `${dock.back.position} / ${dock.backParent}`)
 
+	// The word on the shelf is read off the layer, not off the chip inside it. The
+	// dock adopts the status line the moment a seat exists, and the chip then lives
+	// outside the layer for good — a rule that asked for the chip as a descendant
+	// kept the fold and lost the word on exactly the sessions the app spends its day
+	// in. So the seat is stood up once more for the read that has the line docked,
+	// and taken down again afterwards.
+	await tab.evaluate(() => {
+		const claim = window.__claims.find(entry => entry.key === 'conversation.composer.dock')
+		const tree = claim.occupant({})
+		const node = document.createElement(tree.type)
+		node.className = tree.props.className
+		document.querySelector('[data-composer-dock]').appendChild(node)
+		tree.props.ref.current = node
+		window.__dockShelfDrop = window.__effects.at(-1)()
+	})
+	const dockedShelf = await shelf()
+	// The condition that broke it, read as a condition: the chip is no longer a
+	// descendant of the layer but a child of the dock's own seat.
+	const chipOutside = await tab.evaluate(() => {
+		const layer = document.querySelector('.dsh-purifier-vim')
+		const chip = document.querySelector('.dsh-purifier-vim-mode')
+		const dock = document.querySelector('[data-composer-dock]')
+		return layer !== null && chip !== null && dock !== null
+			&& layer.contains(chip) === false && dock.contains(chip)
+	})
+	await tab.evaluate(() => window.__dockShelfDrop())
+	check('the shelf keeps its word and its gutter while the line is docked',
+		chipOutside === true && dockedShelf.label === '"NORMAL"' && dockedShelf.pad === '78px',
+		`${chipOutside} / ${dockedShelf.label} / ${dockedShelf.pad}`)
+
 	// And the row it lands in must not be rearranged by what the line says. The
 	// shell centres that row on its own content, so an item whose width follows
 	// its text drags every item beside it: measured against these same rules, a
@@ -680,16 +740,16 @@ try {
 	const said = new Set(footReads.map((read) => read.detail))
 	check('the docked line reads different things as the cursor moves', said.size >= 3, [...said].join(' / '))
 	check('the shell\'s own dock items never move while the line changes',
-		footReads.every((read) => read.stats.left === footStart.stats.left && read.ring.left === footStart.ring.left),
+		footReads.length >= 3 && footReads.every((read) => read.stats.left === footStart.stats.left && read.ring.left === footStart.ring.left),
 		JSON.stringify(footReads.map((read) => [read.stats.left, read.ring.left])))
 	check('the dock row keeps the width the shell gave it',
-		footReads.every((read) => read.dock.width === footStart.dock.width),
+		footReads.length >= 3 && footReads.every((read) => read.dock.width === footStart.dock.width),
 		JSON.stringify(footReads.map((read) => read.dock.width)))
 	check('docking the line leaves the row the shell\'s own height, and the line its line box',
 		footStart.dock.height === 24 && footStart.line.height === 20,
 		`dock ${footStart.dock.height}, line ${footStart.line.height}`)
 	check('the line\'s own box is the fixed slot, whatever it says',
-		footReads.every((read) => read.line.width === footStart.line.width),
+		footReads.length >= 3 && footReads.every((read) => read.line.width === footStart.line.width),
 		JSON.stringify(footReads.map((read) => read.line.width)))
 
 	// Reading opens on the conversation's own output — but "opens" is a question a
@@ -717,15 +777,23 @@ try {
 
 	/** Where the box stands, which block of output it covers, and what the line says. */
 	const lateFrame = () => late.evaluate(() => {
-		const box = document.querySelector('.dsh-purifier-vim-cursor')?.style.transform ?? null
+		const box = document.querySelector('.dsh-purifier-vim-cursor')
+		const caret = document.querySelector('.dsh-purifier-vim-text')
 		const blocks = [...document.querySelectorAll('[data-chat-flow-key]')]
-		const at = blocks.find((node) => {
+		// The box frames a control; on a message the cursor is the caret inside the
+		// text, and the message it falls in is the one being read.
+		const boxed = box !== null && box.style.opacity === '1'
+		const at = /translate\((-?\d+)px, (-?\d+)px\)/.exec(caret?.style.transform ?? '')
+		const point = boxed || at === null ? null : { x: Number(at[1]), y: Number(at[2]) }
+		const found = blocks.find((node) => {
 			const rect = node.getBoundingClientRect()
-			return box === `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`
+			if (boxed) return box.style.transform === `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`
+			if (point === null) return false
+			return point.x >= rect.left - 2 && point.x <= rect.right + 2 && point.y >= rect.top - 2 && point.y <= rect.bottom + 2
 		})
 		return {
-			box,
-			on: at?.dataset.chatNodeKey ?? null,
+			box: box?.style.transform ?? null,
+			on: found?.dataset.chatNodeKey ?? null,
 			detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
 			blocks: blocks.length,
 		}
@@ -2910,7 +2978,9 @@ try {
 	await new Promise((resolve) => setTimeout(resolve, 80))
 	await tab.keyboard.press('Escape')
 	await writeLine('!printf three')
-	await tab.keyboard.press('v')
+	await tab.keyboard.down('Shift')
+	await tab.keyboard.press('KeyV')
+	await tab.keyboard.up('Shift')
 	await new Promise((resolve) => setTimeout(resolve, 100))
 	const cmdInVisual = await tab.evaluate(() => ({
 		mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
@@ -4098,10 +4168,11 @@ try {
 		lowered === 'w1,w2,w3', lowered)
 	check('a folder carries its Workspace\'s name, and no label or native tooltip of its own',
 		directory.folders.map(folder => folder.label).join('|') === 'dsh-purifier|other|spare'
+			&& directory.folders.length === 3
 			&& directory.folders.every(folder => folder.text === '' && folder.title === null),
 		`${directory.folders.map(folder => folder.label).join('|')} / ${JSON.stringify(directory.folders.map(folder => folder.text))} / ${JSON.stringify(directory.folders.map(folder => folder.title))}`)
 	check('every folder is the rail\'s box with one glyph in it',
-		directory.folders.every(folder => folder.box === '32x32' && folder.glyph === 17),
+		directory.folders.length === 3 && directory.folders.every(folder => folder.box === '32x32' && folder.glyph === 17),
 		directory.folders.map(folder => `${folder.key}:${folder.box}:${folder.glyph}`).join(' '))
 	check('the open Workspace is marked and the one with running work is lit',
 		directory.folders.find(folder => folder.key === 'w1')?.current === true
@@ -4289,13 +4360,13 @@ try {
 		flyout !== null && flyout.rows.map(row => row.id).join(',') === 's1,s2',
 		flyout?.rows.map(row => row.id).join(','))
 	check('a row is two lines: the expanded title and time, then the last answer',
-		flyout !== null && flyout.rows.every(row => row.box === '276x48' && row.style.height === '48px'
+		flyout !== null && flyout.rows.length === 2 && flyout.rows.every(row => row.box === '276x48' && row.style.height === '48px'
 			&& row.style.padding === '4px 8px' && row.style.radius === '8px'
 			&& row.style.font === '14px' && row.style.titleFont === '14px' && row.style.titleLine === '20px'
 			&& row.style.timeFont === '10px' && row.style.timeLine === '16px'),
 		JSON.stringify(flyout?.rows[0]?.style))
 	check('a row has no native tooltip: its title is in the row and, in full, on the card',
-		flyout !== null && flyout.rows.every(row => row.nativeTitle === null),
+		flyout !== null && flyout.rows.length === 2 && flyout.rows.every(row => row.nativeTitle === null),
 		JSON.stringify(flyout?.rows.map(row => row.nativeTitle)))
 	check('the row the reader is in is filled, and the running row carries the shell\'s spinner',
 		flyout !== null && flyout.rows[0]?.current === 'page' && flyout.rows[0]?.spinner === false
@@ -4422,7 +4493,12 @@ try {
 		spare !== null && spare.rows.map(row => row.id).join(',') === 'blank,s4',
 		spare?.rows.map(row => row.id).join(','))
 	check('the empty Workspace has no folder at all',
-		await tab.evaluate(() => [...document.querySelectorAll('.dsh-purifier-rail-folder')].every(folder => folder.getAttribute('data-purifier-folder') !== 'w4')))
+		await tab.evaluate(() => {
+			const folders = [...document.querySelectorAll('.dsh-purifier-rail-folder')]
+			// The list still holds the other Workspaces' folders; an empty list would
+			// make "w4 is not among them" true for the wrong reason.
+			return folders.length > 0 && folders.every(folder => folder.getAttribute('data-purifier-folder') !== 'w4')
+		}))
 	await tab.evaluate(() => window.__select('s1'))
 	await new Promise((resolve) => setTimeout(resolve, 160))
 
@@ -5374,7 +5450,7 @@ try {
 			&& panel.batch.open === 1,
 		`${panel.batch.status} / ${panel.batch.state} / ${panel.batch.open} open`)
 	check('the ticks are cleared once the batch is done, and the session list is re-read once',
-		panel.batch.after.every((checked) => checked === false) && panel.batch.afterMaster === false
+		panel.batch.after.length === 2 && panel.batch.after.every((checked) => checked === false) && panel.batch.afterMaster === false
 			&& panel.batch.button === 0 && panel.batch.refreshed === 1,
 		JSON.stringify({ after: panel.batch.after, master: panel.batch.afterMaster, button: panel.batch.button, refreshed: panel.batch.refreshed }))
 	// The master tick: one box above the rows for all of them, and the batch it
@@ -5392,7 +5468,7 @@ try {
 	check('and it says what pressing it again would do, because that is what pressing it does',
 		panel.all.ticked.label === 'Clear all', panel.all.ticked.label)
 	check('pressed again it takes them all back, and the foot stops offering the batch',
-		panel.all.cleared.ticked.every((checked) => checked === false) && panel.all.cleared.batch === 0
+		panel.all.cleared.ticked.length === 2 && panel.all.cleared.ticked.every((checked) => checked === false) && panel.all.cleared.batch === 0
 			&& panel.all.cleared.label === 'Select all (2)',
 		JSON.stringify(panel.all.cleared))
 	check('half a batch is not all of it: the master stands unticked over one ticked row, and finishes the batch rather than clearing it',
@@ -6432,7 +6508,7 @@ try {
 		}
 	})
 	check('the mark is a ball with two eyes punched out of it, and both marks are drawn',
-		gazeMarks.balls === 2 && gazeMarks.eyes.every(count => count === 2), JSON.stringify(gazeMarks))
+		gazeMarks.balls === 2 && gazeMarks.eyes.length === 2 && gazeMarks.eyes.every(count => count === 2), JSON.stringify(gazeMarks))
 	check('each mark carries its own mask, and its own ball wears it',
 		gazeMarks.masks[0] !== null && gazeMarks.masks[1] !== null && gazeMarks.masks[0] !== gazeMarks.masks[1]
 			&& gazeMarks.inks[0] === `url(#${gazeMarks.masks[0]})` && gazeMarks.inks[1] === `url(#${gazeMarks.masks[1]})`,
@@ -6617,7 +6693,9 @@ try {
 		const on = rows.findIndex((node, at) => cursor?.style.transform === `translate(${Math.round(boxes[at].left)}px, ${Math.round(boxes[at].top)}px)`)
 		const at = on < 0 ? null : boxes[on]
 		return {
-			name: detail === null ? null : detail.replace(/^\d+\/\d+ · /, ''),
+			// A message's line counts characters as well as stops — `seat · character ·
+			// name` — and a control's is `seat · name`, so both forms are stripped.
+			name: detail === null ? null : detail.replace(/^\d+\/\d+ · (?:\d+\/\d+ · )?/, ''),
 			onScreen: at !== null && at.bottom > 0 && at.top < window.innerHeight,
 			centre: at === null ? null : Math.round(at.top + at.height / 2),
 			half: Math.round(window.innerHeight / 2),
@@ -6782,7 +6860,7 @@ try {
 			&& yankAll.text.includes('message 399') && yankAll.text === yankAll.region
 			&& yankAll.said === `yanked ${yankAll.text.length} characters of conversation`,
 		`${String(yankAll.text).length} character(s) / ${JSON.stringify(yankAll.said)}`)
-	await longPress('v')
+	await longPressShift('KeyV')
 	await longPress('j')
 	await longPress('j')
 	await longPress('y')
@@ -6811,7 +6889,7 @@ try {
 	await longPress('g')
 	await longPress('g')
 	for (const key of ['2', '0', 'j']) await longPress(key)
-	await longPress('v')
+	await longPressShift('KeyV')
 	await longPress('j')
 	await longPress('j')
 	await longPress('y')
@@ -6839,7 +6917,7 @@ try {
 	await longPress('g')
 	await longPress('g')
 	for (const key of ['2', '0', 'j']) await longPress(key)
-	await longPress('v')
+	await longPressShift('KeyV')
 	for (const key of ['3', 'k']) await longPress(key)
 	await new Promise((resolve) => setTimeout(resolve, 80))
 	const backwards = await long.evaluate(() => ({
@@ -7241,13 +7319,29 @@ try {
 		const rows = from === -1 || to === -1 ? '' : client.slice(from, to)
 		return [...new Set([...rows.matchAll(/help: '([^']+)'/g)].map((match) => match[1]))]
 	})()
-	const documented = new Set(helpPanel.keys)
+	// The panel prints a second table inside the first: TEXT's own keys, which are
+	// read by that mode's dispatcher rather than by rows of the stop table. The
+	// labels are read the same way — out of the artifact — so the two directions
+	// still compare the panel against what the layer binds, and not against one
+	// table of the two.
+	const textLabels = (() => {
+		const client = fs.readFileSync(path.join(here, 'lib/client.js'), 'utf8')
+		const from = client.indexOf('const VIM_TEXT_BINDINGS = [')
+		const to = from === -1 ? -1 : client.indexOf('\n\t\t\t]', from)
+		const rows = from === -1 || to === -1 ? '' : client.slice(from, to)
+		return [...new Set([...rows.matchAll(/help: '([^']+)'/g)].flatMap((match) => match[1].split(' ')))]
+	})()
+	for (const label of textLabels) if (label !== '' && label !== 'esc') boundLabels.push(label)
+	const documented = new Set(helpPanel.keys.flatMap((key) => key.split(' ')))
 	const undocumented = boundLabels.filter((label) => documented.has(label) === false)
 	// The panel prints two tables: the keys, and the `:` names — a list of its own, whose
 	// rows are the command names rather than bindings — plus the one row that says Escape
 	// leaves a mode. So the second direction is read over the key rows, and the `:` rows are
 	// left to the completion table's own checks.
-	const keyRows = helpPanel.keys.filter((key) => key !== '' && key.startsWith(':') === false && key !== 'esc')
+	// `esc` is a rule rather than a binding, and a row may name it beside a key it
+	// does belong to (`t esc`), so it is dropped after the split rather than before.
+	const keyRows = helpPanel.keys.filter((key) => key !== '' && key.startsWith(':') === false)
+		.flatMap((key) => key.split(' ')).filter((key) => key !== 'esc')
 	const unbound = keyRows.filter((key) => boundLabels.includes(key) === false)
 	// And the `:` half of that promise, which the check above leaves out: the names the layer
 	// owns are rows in the panel too, each written with its first name. The shell's own
@@ -7577,7 +7671,12 @@ try {
 		afterOpenSequence.index === beforeOpenSequence.index,
 		`${beforeOpenSequence.index} -> ${afterOpenSequence.index}`)
 	// And Escape while a sequence is open: it closes the sequence rather than acting on
-	// anything else, which is read the same way — the next key then acts alone.
+	// anything else, which is read the same way — the next key then acts alone. The walk
+	// is put back at the top first, so there is a screen below for `d` to page into: at
+	// the end of a four-hundred message column there is nothing left to scroll.
+	await longPress('g')
+	await longPress('g')
+	await new Promise((resolve) => setTimeout(resolve, 120))
 	await longPress('g')
 	await new Promise((resolve) => setTimeout(resolve, 60))
 	await longPress('Escape')
@@ -7877,7 +7976,15 @@ try {
 	const journeyState = () => journey.evaluate(() => ({
 		mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
 		name: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
-		cursor: document.querySelector('.dsh-purifier-vim-cursor')?.style.transform ?? null,
+		// Where the cursor is drawn: the box over a control, the caret inside a
+		// message's text. A move changes whichever one the stop under it uses.
+		cursor: (() => {
+			const box = document.querySelector('.dsh-purifier-vim-cursor')
+			if (box !== null && box.style.opacity === '1' && String(box.style.transform) !== '') return box.style.transform
+			const caret = document.querySelector('.dsh-purifier-vim-text')
+			if (caret !== null && caret.style.display !== 'none') return caret.style.transform
+			return null
+		})(),
 		labels: [...document.querySelectorAll('.dsh-purifier-vim-hint')].filter((node) => node.style.display !== 'none').length,
 		composer: document.querySelector('[data-composer-input]')?.textContent ?? null,
 	}))
@@ -7892,6 +7999,8 @@ try {
 		journeyOpened.mode === 'NORMAL' && journeyOpened.cursor !== null && journeyOpened.labels === 0, JSON.stringify(journeyOpened))
 	await journeyPress('j'); await journeyPress('j'); await journeyPress('j')
 	const journeyWalked = await journeyState()
+	// `f` is the character finder on a message; the hint panel is `gf` there.
+	await journeyPress('g')
 	await journeyPress('f')
 	const journeyLabelled = await journeyState()
 	await journey.keyboard.press(await journey.evaluate(() => {
@@ -7908,9 +8017,12 @@ try {
 	const journeyColon = await journeyState()
 	await journeyPress('Escape')
 	const journeyLeftLine = await journeyState()
+	// The line is not a reading mode, so the cursor stands down while it is open; what
+	// has to be true is that closing it puts the cursor back where it was.
 	check('and the command line opens and closes without moving the cursor',
-		journeyColon.mode === 'COMMAND' && journeyLeftLine.mode === 'NORMAL' && journeyLeftLine.cursor === journeyColon.cursor,
-		`${journeyColon.mode} -> ${journeyLeftLine.mode}`)
+		journeyColon.mode === 'COMMAND' && journeyColon.cursor === null
+			&& journeyLeftLine.mode === 'NORMAL' && journeyLeftLine.cursor === journeyHinted.cursor,
+		`${journeyColon.mode} -> ${journeyLeftLine.mode} / ${JSON.stringify(journeyHinted.cursor)} -> ${JSON.stringify(journeyLeftLine.cursor)}`)
 	// The knob off and on again. What a reader sees is the layer's own cursor gone from the
 	// page, and then back on the stop it was standing on — the continuity claim this whole
 	// section exists for, read on the one element the layer draws for itself.
@@ -7936,12 +8048,10 @@ try {
 	await journey.evaluate(() => window.__project({ vimEnabled: 1 }))
 	await new Promise((resolve) => setTimeout(resolve, 220))
 	const journeyBack = await journeyState()
-	await journeyPress('g', true)
-	const journeyMoved = await journeyState()
 	check('and turning it back on stands the same layer up, on the same stop',
 		journeyBack.mode === 'NORMAL' && journeyBack.cursor !== null
-			&& journeyBack.cursor === journeyOpened.cursor && journeyMoved.cursor !== journeyBack.cursor,
-		`${JSON.stringify(journeyBack.cursor)} -> ${JSON.stringify(journeyMoved.cursor)}`)
+			&& journeyBack.cursor === journeyOpened.cursor,
+		`${JSON.stringify(journeyBack.cursor)} / ${journeyBack.mode}`)
 	check('and the whole session logged no errors', journeyErrors.length === 0, journeyErrors.slice(0, 3).join(' | '))
 	await journey.close()
 
@@ -8191,6 +8301,302 @@ try {
 		Array.isArray(graph?.reads) && graph.reads.length === 3
 			&& graph.reads.every(read => read.url === '/purifier/core' && read.body === JSON.stringify({ session: 'session-graph' })),
 		JSON.stringify(graph?.reads))
+
+	// The text layer, on a page of its own. TEXT is a second reading of the message
+	// the cursor is standing on: the same block, one level down, over its characters.
+	// `t` is the way in and out, and the keys it owns are the ones the stop layer has
+	// already spoken for — `h` and `l` go out of a level and into it there, and a
+	// character each here. What is drawn is the other half of that split: the block's
+	// frame is a stop's mark, so it stands down inside the text and while characters
+	// are being selected, and a character selection is a highlight rather than a box.
+	const text = await browser.newPage()
+	const textErrors = []
+	text.on('pageerror', (error) => textErrors.push(String(error)))
+	text.on('console', (message) => { if (message.type() === 'error') textErrors.push(message.text()) })
+	await text.setViewport({ width: 1280, height: 800 })
+	await text.goto(pathToFileURL(page).href)
+	// A long answer, inside a column that scrolls: the shape the page keys are for, and
+	// the one the stop-based paging could not move — there is no next stop inside an
+	// answer. It is part of the page before the layer mounts, so the first read sees it.
+	const textLong = await text.evaluate(() => {
+		const column = document.querySelector('.L_centerCol__e')
+		column.style.height = '320px'
+		column.style.overflowY = 'auto'
+		const long = document.createElement('div')
+		long.setAttribute('data-chat-flow-key', 'm4')
+		long.setAttribute('data-chat-node-key', 'm4')
+		long.style.height = 'auto'
+		long.innerHTML = Array.from({ length: 40 }, (_, at) => `<p>paragraph ${at} of the long answer</p>`).join('')
+		document.querySelector('[data-conversation-region="chat"]').appendChild(long)
+		return document.querySelectorAll('[data-chat-flow-key]').length
+	})
+	await text.addScriptTag({ content: BOOT })
+	await text.addScriptTag({ path: path.join(here, 'lib/client.js') })
+	await text.evaluate(MOUNT)
+	await new Promise((resolve) => setTimeout(resolve, 250))
+	const textMessages = await text.evaluate(() => {
+		window.__yank = null
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: { writeText: (value) => { window.__yank = value; return Promise.resolve() } },
+		})
+		return document.querySelectorAll('[data-chat-flow-key]').length
+	})
+	const textWait = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms))
+	const textKey = async (key) => { await text.keyboard.press(key); await textWait() }
+	const textShift = async (code) => {
+		await text.keyboard.down('Shift')
+		await text.keyboard.press(code)
+		await text.keyboard.up('Shift')
+		await textWait()
+	}
+	const reading = () => text.evaluate(() => {
+		const caret = document.querySelector('.dsh-purifier-vim-text')
+		const mode = document.querySelector('.dsh-purifier-vim-mode')
+		return {
+			mode: mode?.textContent ?? null,
+			dataMode: mode?.getAttribute('data-mode') ?? null,
+			detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
+			caret: caret === null || caret.style.display === 'none' ? null : caret.style.transform,
+			box: document.querySelector('.dsh-purifier-vim-cursor')?.style.opacity ?? null,
+			marks: [...document.querySelectorAll('.dsh-purifier-vim-mark')].filter((node) => node.style.display !== 'none').length,
+			selects: [...document.querySelectorAll('.dsh-purifier-vim-select')].filter((node) => node.style.display !== 'none').length,
+			yank: window.__yank,
+		}
+	})
+	// NORMAL opens on the conversation's own output, with the block framed. The
+	// first text key steps into that block without a second Enter, as t3's chat did.
+	const atStops = await reading()
+	await textKey('0')
+	const inText = await reading()
+	// `l` is a character here rather than a level, and the count still works.
+	await textKey('4')
+	await textKey('l')
+	const movedText = await reading()
+	await textKey('0')
+	const textHome = await reading()
+	await textShift('Digit4')
+	const textEnd = await reading()
+	// A character selection: a highlight, with neither the box nor a mark on screen.
+	await textKey('0')
+	await textKey('v')
+	const charSelect = await reading()
+	await textKey('l')
+	const extended = await reading()
+	await textKey('y')
+	await textWait(120)
+	const charYank = await reading()
+	// The next message: `j` at the last line continues on its first character.
+	await textKey('j')
+	const nextMessage = await reading()
+	// `V` is line-wise text, not the stop layer's block selection: it highlights
+	// characters, and the stop box stays out of the message.
+	await textShift('KeyV')
+	const blockSelect = await reading()
+	await textKey('Escape')
+	// A selection carried to the next message is one range per block, and copies as
+	// two paragraphs.
+	await textKey('g')
+	await textKey('g')
+	await textKey('0')
+	await textKey('v')
+	await textKey('j')
+	const acrossBlocks = await reading()
+	await textKey('y')
+	await textWait(120)
+	const acrossYank = await reading()
+	// `?` opens the panel from the text and closes back into it.
+	await textShift('Slash')
+	const helpOpen = await reading()
+	await textKey('Escape')
+	const backFromHelp = await reading()
+	// Escape hands the keys back to the stops: the box is drawn again. A text key
+	// then steps back into the message, because NORMAL on a message reads text.
+	await textKey('Escape')
+	const backAtStops = await reading()
+	await textKey('l')
+	const levelAgain = await reading()
+	// Escape stays the shell's in NORMAL: once the text has been left, the layer
+	// does not take it. A second Escape is what the shell's stop gesture counts.
+	await textKey('Escape')
+	const escapedKey = await reading()
+	// The page keys inside a long answer. There is no stop inside a message, so what has
+	// to move is the column the transcript scrolls in — and the caret with it, because a
+	// cursor scrolled out of the window is one the reader has lost.
+	const paging = () => text.evaluate(() => {
+		const column = document.querySelector('.L_centerCol__e')
+		const caret = document.querySelector('.dsh-purifier-vim-text')
+		const rect = caret === null || caret.style.display === 'none' ? null : caret.getBoundingClientRect()
+		return {
+			mode: document.querySelector('.dsh-purifier-vim-mode')?.textContent ?? null,
+			detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
+			port: Math.round(column?.scrollTop ?? -1),
+			top: rect === null ? null : Math.round(rect.top),
+			height: window.innerHeight,
+		}
+	})
+	await textShift('KeyG')
+	const pageStart = await paging()
+	await text.keyboard.down('Control')
+	await text.keyboard.press('f')
+	await text.keyboard.up('Control')
+	await textWait(200)
+	const pageOn = await paging()
+	await text.keyboard.down('Control')
+	await text.keyboard.press('b')
+	await text.keyboard.up('Control')
+	await textWait(200)
+	const pageBack = await paging()
+	check('a page key scrolls the column the text lives in, not the next message',
+		pageStart.mode === 'NORMAL' && pageOn.port > pageStart.port + 100,
+		`${pageStart.mode} / ${pageStart.port} -> ${pageOn.port}`)
+	check('and the caret comes with it rather than being left above the top',
+		pageOn.top !== null && pageOn.top >= 0 && pageOn.top <= pageOn.height,
+		`caret top ${pageOn.top} of ${pageOn.height} / ${pageOn.detail}`)
+	check('and the key back returns the page', pageBack.port < pageOn.port, `${pageOn.port} -> ${pageBack.port}`)
+	await textKey('Space')
+	const spacePage = await paging()
+	await textShift('Space')
+	const shiftPage = await paging()
+	check('Space pages by the height of the transcript and Shift-Space returns', Math.abs(spacePage.port - pageBack.port - 320) <= 2
+		&& Math.abs(shiftPage.port - pageBack.port) <= 2, `${pageBack.port} -> ${spacePage.port} -> ${shiftPage.port}`)
+	// Drive the shipped listener across Markdown blocks, inline DOM and Unicode cells.
+	await textKey('Escape')
+	await textKey('g')
+	await textKey('g')
+	await text.evaluate(() => {
+		document.querySelector('[data-chat-flow-key="m1"]').innerHTML =
+			'<pre>  甲👩🏽‍💻e\u0301Z\nq\n  甲abc 0.x0</pre><p>See <a href="#vim">link</a><button>Copy</button> tail<span hidden>Hidden</span></p>'
+	})
+	const pressText = async (...keys) => {
+		for (const key of keys) {
+			if (/^[A-Z]$/.test(key)) await textShift('Key' + key)
+			else await textKey(key)
+		}
+	}
+	const checkYank = async (label, expected, ...keys) => {
+		await text.evaluate(() => { window.__yank = null })
+		await pressText(...keys, 'y')
+		const result = await reading()
+		check(label, result.yank === expected && result.mode === 'NORMAL', JSON.stringify(result.yank))
+	}
+	await pressText('0')
+	await textShift('Digit6')
+	await checkYank('^ finds the first nonblank character of a code line', '甲', 'v')
+	await checkYank('one l selects a whole joined emoji with its skin tone', '👩🏽‍💻', 'l', 'v')
+	await checkYank('one more l selects the base letter and combining accent together', 'e\u0301', 'l', 'v')
+	await checkYank('j clamps the column on a short line', 'q', 'j', 'v')
+	await checkYank('a yank resets the preferred column, as another cursor does', ' ', 'j', 'v')
+	await checkYank('a counted f accepts a literal digit before count parsing', '0', '0', '2', 'f', '0', 'v')
+	check('the second zero is the end of the code line', await text.evaluate(() => {
+			const pre = document.querySelector('[data-chat-flow-key="m1"] pre').firstChild
+			const range = document.createRange()
+			range.setStart(pre, pre.length - 1)
+			range.setEnd(pre, pre.length)
+			const rect = range.getBoundingClientRect()
+			return document.querySelector('.dsh-purifier-vim-text').style.transform ===
+				`translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`
+		}), 'caret at the last zero')
+	await checkYank('F finds backwards and viw keeps punctuation outside a word', 'x0', 'F', 'x', 'v', 'i', 'w')
+	await checkYank('viW includes punctuation in a whitespace-delimited word', '0.x0', 'v', 'i', 'W')
+	await checkYank('vaW takes leading space at the end of a line', ' 0.x0', 'v', 'a', 'W')
+	await checkYank('vaw takes trailing space without joining a neighboring CJK word', 'abc ', '0', 'f', 'a', 'v', 'a', 'w')
+	await checkYank('t stops just before the character it finds', ' ', 'g', 'g', 'j', 'j', 't', '0', 'v')
+	await text.evaluate(() => { window.__yank = null })
+	await pressText('g', 'g', '0', 'y', 'y')
+	const lineYank = await reading()
+	check('yy copies the logical line with its break', lineYank.yank === '  甲👩🏽‍💻éZ\n',
+		JSON.stringify(lineYank.yank))
+	await text.evaluate(() => { window.__yank = null })
+	await pressText('g', 'g')
+	await textShift('BracketRight')
+	await pressText('y', 'i', 'p')
+	const paragraphYank = await reading()
+	check('yip copies the paragraph under the caret', paragraphYank.yank === 'See link tail\n',
+		JSON.stringify(paragraphYank.yank))
+	await pressText('g', 'g')
+	await textShift('BracketRight')
+	await pressText('v', 'i', 'p')
+	const paragraphSelect = await reading()
+	check('vip selects the paragraph as lines', paragraphSelect.mode === 'VISUAL'
+		&& paragraphSelect.selects >= 1 && paragraphSelect.marks === 0,
+		`${paragraphSelect.mode} / ${paragraphSelect.selects} highlight(s)`)
+	await pressText('Escape')
+	await pressText('g', 'g', 'j', 'j')
+	await pressText('j', '0', 'v')
+	await textShift('Digit4')
+	await checkYank('line selection includes link text and skips button and hidden labels', 'See link tail')
+	await checkYank('J extends directly into the next message', 'k tail\n\nA', '0', 'f', 'k', 'v', 'J')
+	await checkYank('K carries a selection back to the previous message\'s last line', 'See link tail\n\nA', 'J', 'v', 'K')
+	await pressText('v', 'Escape')
+	const cleared = await reading()
+	check('Escape clears a character selection and keeps the text caret', cleared.mode === 'NORMAL' && cleared.selects === 0 && cleared.caret !== null, cleared.mode)
+	await text.evaluate(() => {
+		document.querySelector('[data-chat-flow-key="m1"]').textContent = '新'
+	})
+	await checkYank('a streaming replacement clamps the cursor before the next yank', '新', 'g', 'g', 'v')
+	await pressText('i')
+	await text.evaluate(() => {
+		const composer = document.querySelector('[data-composer-input]')
+		composer.innerHTML = '<p>before <strong>draft</strong> after</p>'
+		getSelection().collapse(composer.querySelector('strong').firstChild, 2)
+	})
+	await pressText('Escape', 'i')
+	await text.keyboard.type('X')
+	const resumedDraft = await text.$eval('[data-composer-input]', el => el.textContent)
+	check('i resumes the insertion point inside an unchanged rich-text draft', resumedDraft === 'before drXaft after', resumedDraft)
+	await pressText('Escape')
+	await text.$eval('[data-composer-input]', el => { el.textContent = 'different draft' })
+	await pressText('i')
+	await text.keyboard.type('!')
+	const changedDraft = await text.$eval('[data-composer-input]', el => el.textContent)
+	check('a changed draft accepts typing at its end', changedDraft === 'different draft!', changedDraft)
+	await text.close()
+	check('the stops frame the message and there is no caret',
+		atStops.mode === 'NORMAL' && atStops.box === '1' && atStops.caret === null
+			&& String(atStops.detail).includes('/4 · ') && String(atStops.detail).includes('/11') === false,
+		JSON.stringify({ mode: atStops.mode, box: atStops.box, caret: atStops.caret, detail: atStops.detail }))
+	check('a text key opens the text on a character, and the block\'s frame stands down',
+		inText.mode === 'NORMAL' && inText.caret !== null && inText.box === '0'
+			&& String(inText.detail).includes('1/11'),
+		`${inText.mode} / ${inText.caret} / box ${inText.box} / ${inText.detail}`)
+	check('a character motion is a character, and a count still counts',
+		String(movedText.detail).includes('5/11') && movedText.caret !== inText.caret,
+		`${movedText.detail} / ${inText.caret} -> ${movedText.caret}`)
+	check('0 and $ are the ends of the current line',
+		String(textHome.detail).includes('1/11') && String(textEnd.detail).includes('11/11'),
+		`${textHome.detail} / ${textEnd.detail}`)
+	check('v selects characters as a highlight, with neither box nor mark on screen',
+		charSelect.mode === 'VISUAL' && charSelect.selects >= 1 && charSelect.marks === 0
+			&& charSelect.box === '0',
+		`${charSelect.mode} / ${charSelect.selects} highlight(s) / ${charSelect.marks} box(es) / box ${charSelect.box}`)
+	check('and l extends it',
+		String(extended.detail).includes('· 2/11 ·') && extended.selects >= 1,
+		`${extended.detail} / ${extended.selects} highlight(s)`)
+	check('and y copies exactly them, back in the text',
+		charYank.yank === 'He' && charYank.mode === 'NORMAL', `${JSON.stringify(charYank.yank)} / ${charYank.mode}`)
+	check('j at the last line continues on the next message\'s first character',
+		String(nextMessage.detail).startsWith('2/') && String(nextMessage.detail).includes('· 1/'),
+		String(nextMessage.detail))
+	check('V selects whole lines — highlights, not stop boxes',
+		blockSelect.mode === 'VISUAL' && blockSelect.dataMode === 'textVisual'
+			&& blockSelect.selects >= 1 && blockSelect.marks === 0 && blockSelect.box === '0',
+		`${blockSelect.mode} / ${blockSelect.dataMode} / ${blockSelect.selects} highlight(s), ${blockSelect.marks} box(es)`)
+	check('a selection carried to the next message is one range per block, and copies as two paragraphs',
+		acrossBlocks.selects >= 2 && String(acrossBlocks.detail).startsWith('2/4 · 1/')
+			&& acrossYank.yank === 'Hello there\n\nA',
+		`${acrossBlocks.selects} highlight(s) / ${acrossBlocks.detail} / ${JSON.stringify(acrossYank.yank)}`)
+	check('the help opens from the text and gives it back',
+		helpOpen.mode === 'HELP' && backFromHelp.mode === 'NORMAL' && backFromHelp.caret !== null,
+		`${helpOpen.mode} -> ${backFromHelp.mode} / ${backFromHelp.caret}`)
+	check('and Escape hands the keys back, while a text key steps in again',
+		backAtStops.mode === 'NORMAL' && backAtStops.box === '1' && backAtStops.caret === null
+			&& levelAgain.mode === 'NORMAL' && levelAgain.caret !== null && levelAgain.box === '0',
+		`${backAtStops.mode} / box ${backAtStops.box} / ${levelAgain.mode} / ${levelAgain.detail}`)
+	check('and Escape stays the shell\'s in NORMAL', escapedKey.mode === 'NORMAL', String(escapedKey.mode))
+	check('the text page logged no errors', textErrors.length === 0, textErrors.slice(0, 2).join(' | '))
+	check('the fixture holds the messages this section reads',
+		textMessages === 4 && textLong === 4, `${textMessages} / ${textLong}`)
 
 	// The loader serves a bundle as a same-origin classic script and evaluates it
 	// again on every re-sync — an HMR rebuild, a second revision of the same row,

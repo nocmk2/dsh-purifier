@@ -1,5 +1,6 @@
 {
   "name": "Purifier core · Protoss",
   "description": "The single-agent core: one loop, no delegation, no orchestration.",
-  "icon": "./icon.svg"
+  "icon": "./icon.svg",
+  "type": "module"
 }

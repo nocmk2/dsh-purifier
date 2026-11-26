@@ -1,0 +1,44 @@
+/* The row a side conversation stands on.
+ *
+ * A side conversation is a fork, and a fork sits in the same list as the thread it
+ * was cut from — same workspace, same level, no clue that the two are related.
+ * The script marks the rows the host half has standing declarations for, with the
+ * parent's id as the value; everything here is drawn from that mark.
+ *
+ * The indent takes the row in from the list's own leading edge: the hover surface
+ * narrows with it, which is what makes the row read as belonging to the one above
+ * rather than as another top-level entry. The connector is a single quarter-elbow
+ * — a vertical run out of the parent's line, turned into the row — drawn from the
+ * row's own box rather than from a wrapper, so a list that reorders or re-renders
+ * carries it along. Its ink is the shell's hairline, the same one the frame's
+ * column seam uses, at the strength the list's own dividers carry.
+ *
+ * A margin rather than padding because the row is a flex box: padding would move
+ * the label and the trailing controls inward without narrowing the highlight, and
+ * the point is the narrowed box. The inline start is taken from the shell's own
+ * row inset where it declares one, so the elbow lands on the glyph column rather
+ * than on a number this sheet invented. */
+html [data-row-key^='session:'][data-purifier-side] {
+  position: relative;
+  margin-inline-start: 14px;
+}
+
+html [data-row-key^='session:'][data-purifier-side]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -9px;
+  top: -6px;
+  bottom: 50%;
+  width: 9px;
+  border-inline-start: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  border-end-start-radius: 6px;
+  pointer-events: none;
+}
+
+/* The mark is on the row, but the highlight is the shell's own: a side row that is
+   also the open one keeps the shell's selected surface, narrowed by the indent. */
+html [data-row-key^='session:'][data-purifier-side][aria-current='page']::before,
+html [data-row-key^='session:'][data-purifier-side][aria-selected='true']::before {
+  border-color: var(--dsw-alias-label-tertiary, #8a8a8a);
+}

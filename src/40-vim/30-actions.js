@@ -55,22 +55,43 @@
 				return draft.trimStart().startsWith('!')
 			}
 
+			// Remember a collapsed insertion point independently of the live DOM Selection.
+			// A contenteditable can rebuild its children when the composer regains focus.
+			let draftCaret = null
+			const rememberDraftCaret = () => {
+				draftCaret = null
+				const composer = document.activeElement?.closest?.(VIM_COMPOSER)
+				const selection = window.getSelection?.()
+				const node = selection?.focusNode
+				if (!composer || !node || !composer.contains(node)) return
+				const path = []
+				for (let child = node; child !== composer; child = child.parentNode) {
+					path.push(Array.prototype.indexOf.call(child.parentNode.childNodes, child))
+				}
+				draftCaret = { composer, url: window.location?.href, markup: composer.innerHTML, path: path.reverse(), offset: selection.focusOffset }
+			}
+
 			/** `i` and `a`: the composer, and the mode that types into it. */
 			const insertAtComposer = () => {
 				const composer = pick([VIM_COMPOSER])
 				if (composer === null) { setMode('insert'); flash('no composer on screen'); return }
+				const saved = draftCaret
+				draftCaret = null
 				focusWithoutScroll(composer)
 				setMode('insert')
-				// The caret belongs at the end of what is already written, which is
-				// what a contenteditable does not do on focus. A composition in flight
-				// is left alone: the range would be collapsed out of the pre-edit the
-				// input method is still building.
 				if (composing) return
 				const selection = window.getSelection?.()
-				if (selection !== undefined && typeof document.createRange === 'function') {
+				if (selection != null && typeof document.createRange === 'function') {
 					const range = document.createRange()
 					range.selectNodeContents(composer)
 					range.collapse(false)
+					if (saved?.composer === composer && saved.url === window.location?.href && saved.markup === composer.innerHTML) {
+						const node = saved.path.reduce((parent, at) => parent?.childNodes[at], composer)
+						if (node && saved.offset <= (node.nodeType === 3 ? node.length : node.childNodes.length)) {
+							range.setStart(node, saved.offset)
+							range.collapse(true)
+						}
+					}
 					selection.removeAllRanges()
 					selection.addRange(range)
 				}
@@ -99,9 +120,9 @@
 			 * @param text - what to copy.
 			 * @param what - what to call it in the status line.
 			 */
-			const writeClipboard = (text, what) => {
+			const writeClipboard = (text, what, characters = text.length) => {
 				if (text === '') { flash('nothing to yank'); return }
-				const done = () => flash(`yanked ${text.length} characters of ${what}`)
+				const done = () => flash(`yanked ${characters} characters of ${what}`)
 				const clipboard = window.navigator?.clipboard
 				if (clipboard?.writeText !== undefined) {
 					clipboard.writeText(text).then(done, () => { fallbackCopy(text) ? done() : flash('the clipboard refused') })

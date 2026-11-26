@@ -168,11 +168,16 @@ function checkGroupRunSheet(css) {
 	// The scoping the sheet's own prose promises: `_folder` is a local name other
 	// packages declare, so every rule here that names it has to stand behind the row
 	// this sheet owns. An unscoped one would reach the other packages' folders.
-	const looseSelectors = [...bare.matchAll(/([^{}]+)\{/g)]
+	const sharedSelectors = [...bare.matchAll(/([^{}]+)\{/g)]
 		.map((match) => match[1].replace(/\s+/g, ' ').trim())
-		.filter((selector) => /_folder|_chevron/.test(selector) && !/_projectRow/.test(selector))
+		.filter((selector) => /_folder|_chevron/.test(selector))
+	const looseSelectors = sharedSelectors.filter((selector) => !/_projectRow/.test(selector))
+	// Both halves are asserted: that nothing loose exists, and that there is something
+	// scoped for nothing loose to be measured against. An empty `loose` over an empty
+	// `shared` would be the sheet having stopped naming the glyphs at all.
 	check('and every rule naming the shared folder or chevron is scoped to the row that owns it',
-		looseSelectors.length === 0, looseSelectors.join(' | '))
+		sharedSelectors.length > looseSelectors.length && looseSelectors.length === 0,
+		`${looseSelectors.length} loose of ${sharedSelectors.length}: ${looseSelectors.join(' | ')}`)
 }
 
 /**
@@ -483,12 +488,16 @@ function checkChromeSeat(css) {
 	// browser served by a macOS host both wear it. Scoping by it is what keeps
 	// the seat off the Windows caption, where the shell already pins its own
 	// toggle at the window's left edge.
+	// The set is read once and counted: an `every` over nothing passes, and the rule
+	// it filters for is the same one the seat's own check above needs — so the count
+	// is stated here rather than borrowed from that check's subject.
+	const pinned = all.filter(text => text.includes("[class*='_toggle']") && text.includes('position: fixed'))
 	check('the toggle is only ever taken out of the column behind the window strip',
-		all.filter(text => text.includes("[class*='_toggle']") && text.includes('position: fixed'))
-			.every(text => text.slice(0, text.indexOf('{')).includes("[class*='_topStrip']")),
-		all.filter(text => text.includes("[class*='_toggle']") && text.includes('position: fixed'))
+		pinned.length > 0
+		&& pinned.every(text => text.slice(0, text.indexOf('{')).includes("[class*='_topStrip']")),
+		`${pinned.length} pinned rule(s)` + (pinned
 			.filter(text => !text.slice(0, text.indexOf('{')).includes("[class*='_topStrip']"))
-			.map(text => text.slice(0, text.indexOf('{')).replace(/\s+/g, ' ')).join(' | '))
+			.map(text => text.slice(0, text.indexOf('{')).replace(/\s+/g, ' ')).join(' | ') || ''))
 }
 
 /**
@@ -691,7 +700,8 @@ function checkNewSessionRow(css) {
 	// narrowed column, and they carry the stage attribute instead.
 	check('the bar is reached through the column that owns it', bar.includes(`[class*='_sidebarCol']`))
 	check('every rule on the bar is scoped to the expanded label or the rail',
-		rules.every(rule => rule.includes(':has(') || rule.includes("data-purifier-rail='mini'")), `${rules.length} rule(s)`)
+		rules.length > 0 && rules.every(rule => rule.includes(':has(') || rule.includes("data-purifier-rail='mini'")),
+		`${rules.length} rule(s)`)
 	check('the bar drops its fill and its border', bar.includes('background: transparent') && bar.includes('border: none'))
 	check('the bar takes the panel rows\' box', bar.includes('height: auto') && bar.includes('min-height: 36px') && bar.includes('padding: 7px 8px'))
 	// The list keeps 4px between its entries, and the bar is the first of them,
@@ -723,7 +733,7 @@ function checkComposerCard(css) {
 	check('the stylesheet re-rounds the composer card', rules.length === 2, `${rules.length} rule(s)`)
 	check('both of the card\'s arcs take the conversation\'s step', rules.every(([, body]) => body.includes('border-radius: var(--dsw-radius-xl)')))
 	check('one rule is the card, the other the outline drawn on it', rules.some(([prelude]) => prelude.endsWith('::after')) && rules.some(([prelude]) => !prelude.endsWith('::after')))
-	check('the panel step is left to the dialogs that own it', bare.includes('--dsw-radius-panel') === false)
+	check('the composer card leaves the panel step to the dialogs that own it', rules.every(([, body]) => body.includes('--dsw-radius-panel') === false))
 }
 
 /**
@@ -822,6 +832,39 @@ function checkVimStatus(css) {
 }
 
 /**
+ * Assert the cursor's own mark on a message: the caret is a position in the text,
+ * and the box it draws is the size of one character. The stop cursor frames a
+ * whole block, which is no help at all inside one — an answer is many lines — so
+ * the layer draws a bar at the character's own rect instead, two pixels wide and
+ * in the layer's ink. Its selection borrows the stop layer's mark rather than
+ * inventing a second surface, and the mode that selects wears the warning ink the
+ * stop layer's visual mode already wears.
+ * @param css - the stylesheet text the browser receives.
+ */
+function checkVimText(css) {
+	const caret = /\.dsh-purifier-vim-text\s*\{([^}]*)\}/.exec(css)?.[1]?.replace(/\s+/g, ' ') ?? ''
+	check('the text caret is a bar the layer places itself',
+		caret.includes('position: absolute') && caret.includes('width: 2px')
+			&& caret.includes('background: currentColor') && caret.includes('border-radius'),
+		caret.slice(0, 160))
+	// Two marks, and the difference is what they mean: a stop is a box the cursor
+	// frames, and a character selection is a highlight over the text itself — no
+	// frame, because a frame around a line of text reads as a block that was picked.
+	const select = /\.dsh-purifier-vim-select\s*\{([^}]*)\}/.exec(css)?.[1]?.replace(/\s+/g, ' ') ?? ''
+	const stopMark = /\.dsh-purifier-vim-mark\s*\{([^}]*)\}/.exec(css)?.[1]?.replace(/\s+/g, ' ') ?? ''
+	check('a character selection is a highlight rather than a frame',
+		select.includes('background: color-mix') && select.includes('border-radius: 2px')
+			&& select.includes('border:') === false,
+		select.slice(0, 160))
+	check('and a selection of stops is still the box it always was',
+		stopMark.includes('border: 1px solid') && stopMark.includes('background:'), stopMark.slice(0, 160))
+	check('the selecting mode wears the warning ink',
+		/\.dsh-purifier-vim-mode\[data-mode='textVisual'\]/.test(css)
+			&& /\.dsh-purifier-vim-mode\[data-mode='visual'\][\s\S]{0,120}textVisual/.test(css),
+		String(css.match(/\.dsh-purifier-vim-mode\[data-mode='textVisual'\]/) !== null))
+}
+
+/**
  * Assert the composer folded outside INSERT: the one thing in the frame that
  * looks like it takes text must stop looking like it when it does not. The fold
  * is a rule keyed on the layer's own `data-typing` attribute — the layer writes
@@ -844,7 +887,7 @@ function checkVimTyping(css) {
 	const field = of('[data-composer-input] {')
 	const row = of("[class*='_row']")
 	const placeholder = of('[data-composer-placeholder]')
-	const hint = of('::before')
+	const hint = folded.find(text => text.includes('[data-composer-input]::before')) ?? ''
 	const caret = of('.dsh-purifier-caret')
 	const flow = of('.dsh-purifier-flow')
 	const nextKey = of('.dsh-purifier-next-key')
@@ -857,9 +900,15 @@ function checkVimTyping(css) {
 			&& /overflow: hidden/.test(field) && /white-space: nowrap/.test(field),
 		field.slice(0, 160))
 	check('the controls row stands down rather than moving', /display: none/.test(row), row.slice(0, 120))
-	check('an empty shelf says how to get back',
-		hint.includes("content: 'Press i to type'") && hint.includes('--dsw-alias-label-caption'),
-		hint.slice(0, 140))
+	// The empty shelf holds nothing where the draft would be. The sentence that used
+	// to stand there was painted inside the field's own one-line scrollport — a root
+	// whose content is that line plus the draft's paragraph — so the box scrolled to
+	// the caret and the sentence came out as the top half of its letters. The
+	// shell's placeholder is the invitation the fold exists to take back, and
+	// nothing is printed in its place.
+	check('an empty shelf prints nothing in the draft\'s place',
+		hint === '' && placeholder.includes('visibility: hidden'),
+		`${hint} / ${placeholder.slice(0, 100)}`)
 	// The light on the card's top edge answers "would a key land in the field?".
 	// Outside INSERT it would not, and the shell focuses the composer on its own,
 	// so the light has to stand down with the fold rather than stay lit over a
@@ -870,9 +919,13 @@ function checkVimTyping(css) {
 	// The word the dock says is put on the card itself, where the reader looks
 	// before typing, and the draft begins after it rather than under it.
 	const word = folded.find(text => text.includes("content: 'NORMAL'")) ?? ''
+	// The gate is the layer's own attribute rather than the status line's chip: the
+	// composer dock adopts the status line the moment a seat exists, and the chip
+	// then lives outside this layer for good — a rule that asked for it as a
+	// descendant kept the fold and lost the word on every real session.
 	check('the shelf names its mode where the reader is looking',
-		word.includes('.dsh-purifier-vim-mode[data-mode=\'normal\']') && word.includes('::after')
-			&& word.includes("data-typing='off'") && word.includes('pointer-events: none'), word.slice(0, 200))
+		word.includes("[data-typing='off'][data-mode='normal']") && word.includes('::after')
+			&& word.includes('pointer-events: none') && !word.includes('dsh-purifier-vim-mode'), word.slice(0, 200))
 	const gutter = folded.find(text => text.includes('[data-composer-input]') && text.includes('padding-left: 78px')) ?? ''
 	check('and the draft starts after the word, not under it',
 		gutter.includes('aria-haspopup') && gutter.includes('aria-disabled'), gutter.slice(0, 160))
@@ -882,9 +935,12 @@ function checkVimTyping(css) {
 	check('a workspace picker keeps its own shape',
 		folding.length >= 4 && folding.every(text => text.includes("aria-haspopup='menu'")),
 		String(folding.length))
+	// A locked field cannot keep the promise a shelf makes — that a character would
+	// land in it — so the fold leaves its own placeholder alone and the mode word
+	// does not stand on it either.
 	check('a locked field keeps the placeholder it cannot stand behind',
-		placeholder.includes("aria-disabled='true'") && hint.includes("aria-disabled='true'"),
-		placeholder.slice(0, 140))
+		placeholder.includes("aria-disabled='true'") && word.includes("aria-disabled='true'"),
+		`${placeholder.slice(0, 100)} / ${word.slice(0, 60)}`)
 	check('the drawn caret stands down in the composer', caret.includes('visibility: hidden'), caret.slice(0, 140))
 	check('the run edge keeps its place in the bar', /padding: 0/.test(flow), flow.slice(0, 120))
 	check('the next tab loses the key it cannot keep and keeps its label',
@@ -1006,21 +1062,22 @@ function checkComposerButton(css) {
 
 	// The mark. The shell's arrow on this button is one filled path, drawn for a
 	// white arrow on a blue disc, which is heavier than the microphone's stroke
-	// beside it, so it is hidden and the shell's own outline send arrow is masked
-	// in behind it — in the shape's own alpha, so the ink still comes from the
-	// theme.
+	// beside it, so it is hidden and a hollow right-pointing triangle is masked in
+	// behind it — in the shape's own alpha, so the ink still comes from the theme.
 	check('the shipped arrow is hidden, not restyled',
 		send.includes(`:not(:has(> svg > rect)) > svg`) && send.includes('display: none'))
 	const mark = dresses.find(rule => rule.includes('--dsh-purifier-send-mark')) ?? ''
 	check('the mark is drawn as a mask, so it takes the theme\'s ink',
 		mark.includes('--dsh-purifier-send-mark: url("data:image/svg+xml,') && mark.includes('stroke-width='),
 		mark.replace(/\s+/g, ' ').slice(0, 90))
-	// The shell's `IconSendOutline` artwork, at `ICON_REGULAR_STROKE`: the stem is
-	// the path that carries the stroke, and the svg's own width is the regular one.
-	check('the mark is the shell\'s own outline send arrow, at the icon set\'s regular stroke',
-		mark.includes("stroke-width='1'") && mark.includes("d='M7.97571 14.5732L8.02421 2.34139' stroke='%23000'")
-			&& mark.includes("d='M6.97211 1.94476C7.55785 1.35914"),
-		mark.replace(/\s+/g, ' ').slice(0, 160))
+	// A hollow triangle rather than the shell's arrow: both send marks agree on the
+	// 16-unit grid, the right-pointing path, and the round joins that keep its three
+	// points from reading as a media glyph's hard corners.
+	check('the mark is a hollow right-pointing triangle with rounded points',
+		mark.includes("fill='none'") && mark.includes("d='M3.6 3.4L12.4 8L3.6 12.6Z'")
+			&& mark.includes("stroke-width='1.4'") && mark.includes("stroke-linejoin='round'")
+			&& mark.includes("stroke-linecap='round'"),
+		mark.replace(/\s+/g, ' ').slice(0, 180))
 	check('the mark is painted in currentColor through the mask',
 		send.includes('background: currentColor') && send.includes('mask: var(--dsh-purifier-send-mark)'))
 
@@ -1130,10 +1187,18 @@ function checkFlowSheet(css) {
 	check('and the controls row stands against it rather than short of it',
 		/\[data-composer-card\]:has\(\.dsh-purifier-flow\)\s*\[class\*='_row'\]\s*\{[^}]*padding-right: 8px/.test(css))
 	// The pointer's answer, which is the whole of what says "this is the button":
-	// the corner box steps, on the same 28px shape rather than on the whole edge.
-	check('the pointer is answered on the corner box, not on the edge behind it',
-		/\.dsh-purifier-flow:hover::after\s*\{[^}]*interactive-bg-hover/.test(css.replace(/\s+/g, ' '))
-		&& /\.dsh-purifier-flow:active::after\s*\{[^}]*interactive-bg-active/.test(css.replace(/\s+/g, ' ')))
+	// the corner box raises the same ghost fill the microphone's button does, on
+	// the same 28px compact-cornered surface, rather than painting a ribbon or a
+	// gradient across the edge behind it.
+	const ghostHover = rules.filter(rule => rule.includes('.dsh-purifier-flow:hover::after'))
+	const ghostActive = rules.filter(rule => rule.includes('.dsh-purifier-flow:active::after'))
+	check('the pointer raises the microphone\'s ghost surface on the corner box, not a gradient',
+		ghostHover.length > 0
+		&& ghostHover.some(rule => rule.includes('background: var(--dsw-alias-interactive-bg-hover)'))
+		&& ghostHover.every(rule => rule.includes('gradient') === false)
+		&& ghostActive.some(rule => rule.includes('background: var(--dsw-alias-interactive-bg-active)'))
+		&& ghostActive.every(rule => rule.includes('gradient') === false),
+		ghostHover.map(rule => rule.replace(/\s+/g, ' ')).join(' | ').slice(0, 180))
 	// The edge is drawn only while a turn is out, so it has no idle state to dress:
 	// a rule for one would be the idle edge coming back.
 	check('the sheet dresses no idle edge',
@@ -1182,13 +1247,13 @@ function checkFlowSheet(css) {
 	check('and the mark gives under the same press',
 		/:active \.dsh-purifier-flow-stop,/.test(css.replace(/\s+/g, ' '))
 		&& /transform: scale\(0\.9\)/.test(css))
-	// The glyph that says what the press does — the arrow that sends, or the square
-	// that stops. It is in the strip and is not a control of its own.
+	// The glyph that says what the press does — the triangle that sends, or the
+	// square that stops. It is in the strip and is not a control of its own.
 	const stop = rules.filter(rule => rule.includes('-stop')).join('\n')
-	// The strip itself declares the mark the arrow paints, so the arrow's own rule is
-	// told apart by its selector rather than by a mention.
+	// The strip itself declares the mark the triangle paints, so the triangle's own
+	// rule is told apart by its selector rather than by a mention.
 	const send = rules.filter(rule => rule.slice(0, rule.indexOf('{')).includes('-send')).join('\n')
-	check('the arrow that sends is the composer\'s own mark, painted in currentColor',
+	check('the triangle that sends is the composer\'s own mark, painted in currentColor',
 		/--dsh-purifier-flow-send-mark:\s*url/.test(send) === false
 		&& send.includes('mask: var(--dsh-purifier-flow-send-mark)')
 		&& send.includes('background: currentColor')
@@ -1200,7 +1265,7 @@ function checkFlowSheet(css) {
 	// it is only true while their artwork is the same bytes: an arrow redrawn in
 	// one sheet would otherwise leave the edge drawing the old one.
 	const artwork = (name) => new RegExp(`${name}:\\s*(url\\("[^"]*"\\))`).exec(css)?.[1] ?? null
-	check('and the edge\'s arrow is the very artwork the composer\'s corner prints',
+	check('and the edge\'s triangle is the very artwork the composer\'s corner prints',
 		artwork('--dsh-purifier-flow-send-mark') !== null
 			&& artwork('--dsh-purifier-flow-send-mark') === artwork('--dsh-purifier-send-mark'))
 	// No clock: the light says the turn is still going, and nothing on the edge is
@@ -1337,5 +1402,5 @@ function checkCommandSheet(css) {
 }
 
 
-return { checkRunningEdge, checkWordmarkSheet, checkFooterScope, checkGroupRunSheet, checkMiniRail, checkChromeSeat, checkViewRail, checkDragBeam, checkMobileEntry, checkNewSessionRow, checkComposerCard, checkComposerFocus, checkVimStatus, checkVimTyping, readRules, checkComposerButton, checkFlowSheet, checkCommandSheet, checkEffortSlider }
+return { checkRunningEdge, checkWordmarkSheet, checkFooterScope, checkGroupRunSheet, checkMiniRail, checkChromeSeat, checkViewRail, checkDragBeam, checkMobileEntry, checkNewSessionRow, checkComposerCard, checkComposerFocus, checkVimStatus, checkVimTyping, checkVimText, readRules, checkComposerButton, checkFlowSheet, checkCommandSheet, checkEffortSlider }
 }

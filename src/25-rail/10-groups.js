@@ -26,8 +26,17 @@
 		 * fight reconciliation.
 		 */
 		const RAIL_LIST_CLASS = 'dsh-purifier-rail-list'
-		/** The empty box the shell leaves under the region's two controls, and the region itself. */
-		const RAIL_LIST_AREA = `${RAIL_COLUMN} [class*='_regionArea'] [class*='_listArea']`
+		/**
+		 * The empty box the shell leaves under the region's two controls, and the
+		 * region itself.
+		 *
+		 * The list area answers to a data attribute of its own (`data-sidebar-list-area`),
+		 * which is one hop instead of two and does not depend on two packages' local
+		 * class names agreeing; it is asked for first, and the older shells that
+		 * predate the attribute still answer through the class chain — both are
+		 * scoped to the sidebar column, so neither can pick up another column's list.
+		 */
+		const RAIL_LIST_AREA = `${RAIL_COLUMN} [data-sidebar-list-area], ${RAIL_COLUMN} [class*='_regionArea'] [class*='_listArea']`
 		const RAIL_LIST_REGION = `${RAIL_COLUMN} [class*='_regionArea']`
 
 		/** One folder: the Workspace key, and the three states a folder can wear. */

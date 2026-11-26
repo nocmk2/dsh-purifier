@@ -133,6 +133,13 @@ html [data-composer-card][data-dsh-purifier-cmd] [data-composer-input] {
 	font-size: 13px;
 	line-height: 1;
 	cursor: pointer;
+	transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease), color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
+}
+
+.dsh-purifier-cmd-close:active,
+.dsh-purifier-cmd-hand:active {
+	background: var(--dsw-alias-interactive-bg-active);
+	color: var(--dsw-alias-label-primary);
 }
 
 .dsh-purifier-cmd-close:hover {
@@ -154,6 +161,7 @@ html [data-composer-card][data-dsh-purifier-cmd] [data-composer-input] {
 	line-height: 16px;
 	cursor: pointer;
 	white-space: nowrap;
+	transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease), color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .dsh-purifier-cmd-hand:hover {

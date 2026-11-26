@@ -95,6 +95,23 @@ for (const node of document.querySelectorAll('[data-row-key], .S_newSession__d')
 }
 
 /**
+ * The same frame with an empty conversation: not one flow item in it. This is
+ * the page a real shell stands on twice — at a boot, whose transcript is still
+ * on its way back from the host, and at a new session, which has none at all
+ * until its first answer renders — and the answers are put in after the layer
+ * has mounted, which is the order the running app does it in. The stylesheet's
+ * own rule for a flow item stays: it is what the blocks the checks append are
+ * laid out by.
+ * @returns the HTML.
+ */
+function lateFixture() {
+	return fixture()
+		.split('\n')
+		.filter((line) => line.trimStart().startsWith('<div data-chat-flow-key') === false)
+		.join('\n')
+}
+
+/**
  * The fixture rail: the collapsed column as the sidebar renders it, with the
  * shell's own numbers for everything the seam is measured against — the root's
  * collapsed padding, the window strip, the brand row and the New Session bar,
@@ -466,6 +483,182 @@ body { margin: 0; background: #101014; color: #e8eaed; }
 }
 
 /**
+ * A page for the command deck: the shell's Session tree, a few navigation
+ * controls, a scrolling conversation and a composer. The titles are deliberately
+ * mixed in language and length, because the deck's claim is that it ranks what
+ * the sidebar already drew rather than a tidy fixture vocabulary.
+ * @returns the HTML.
+ */
+function deckFixture() {
+const rows = [
+['deck', 'Redesign the command deck', 'ongoing'],
+['flaky', 'Fix the flaky test', ''],
+['zh', '重写命令面板', ''],
+['landing', 'Landing page review', 'waiting'],
+['notes', 'Release notes', ''],
+['import', 'Workspace import', ''],
+['untitled', 'Untitled session', ''],
+].map(([id, title, state], at) => `    <div class="W_sessionRow__a" role="treeitem" data-row-key="session:${id}" tabindex="0" aria-label="${title}"${at === 0 ? ' aria-current="page"' : ''} style="height:36px">
+      <span class="W_state__b"${state === '' ? '' : ` data-state="${state}"`}></span><span class="W_title__c">${title}</span><span class="W_age__d">${at === 0 ? 'now' : `${at + 1}m`}</span>
+    </div>`).join('\n')
+const messages = Array.from({ length: 18 }, (_, at) => `    <div data-chat-node-key="m${at}" style="height:34px;margin:5px 0">Message ${at}: a line of the conversation.</div>`).join('\n')
+return `<!doctype html>
+<html data-platform="darwin" lang="en"><head><meta charset="utf-8"><title>deck</title>
+<style>
+/* The shell's own token sheet, at the values its light and dark themes
+   actually publish. The fixture is a real reading surface rather than a dark
+   mock: the deck under test must come out looking like a dialog of this app in
+   both themes, not like a skin of its own. */
+:root {
+  --dsw-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+  --ds-font-family-code: 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+  --dsw-radius-xs: 4px; --dsw-radius-sm: 8px; --dsw-radius-md: 12px;
+  --dsw-radius-lg: 16px; --dsw-radius-xl: 20px; --dsw-radius-panel: 28px;
+  --dsw-alias-bg-base: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-1: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-2: rgb(255, 255, 255);
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.24);
+  --dsw-mask-blur: none;
+  --dsw-alias-border-l1: rgba(0, 0, 0, 0.04);
+  --dsw-alias-border-l2: rgba(0, 0, 0, 0.1);
+  --dsw-alias-border-l3: rgba(0, 0, 0, 0.12);
+  --dsw-alias-border-l4: rgba(0, 0, 0, 0.16);
+  --dsw-alias-label-primary: rgb(15, 17, 21);
+  --dsw-alias-label-secondary: rgb(97, 102, 107);
+  --dsw-alias-label-tertiary: rgb(129, 133, 140);
+  --dsw-alias-label-caption: rgb(173, 178, 184);
+  --dsw-alias-interactive-bg-hover: rgba(38, 49, 72, 0.06);
+  --dsw-alias-interactive-bg-active: rgba(38, 49, 72, 0.1);
+  --dsw-alias-state-business-primary: rgb(65, 118, 230);
+  --dsw-specific-sidebar-fill: rgb(249, 250, 251);
+  --dsw-specific-sidebar-nav-item-active: rgb(235, 238, 242);
+  --dsw-alias-menu-group-header-fill: rgba(248, 249, 250, 0.94);
+  --dsw-alias-scrollbar-bg-l2: rgba(0, 0, 0, 0.18);
+  --dsw-elevation-prominent: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 3px 8px 0 rgba(0, 0, 0, 0.04), 0 0 20px 0 rgba(0, 0, 0, 0.05);
+  --dsw-elevation-soft: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 4px 16px 0 rgba(0, 0, 0, 0.03), 0 0 24px 0 rgba(0, 0, 0, 0.03);
+  --dsw-focus-ring-width: 2px;
+  --dsw-focus-ring-color: rgb(65, 118, 230);
+  --ds-transition-duration: 0.2s;
+  --ds-transition-duration-fast: 0.1s;
+  --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+body[data-ds-dark-theme] {
+  --dsw-alias-bg-base: rgb(21, 21, 23);
+  --dsw-alias-bg-layer-1: rgb(35, 35, 36);
+  --dsw-alias-bg-layer-2: rgb(44, 44, 46);
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);
+  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l2: rgba(255, 255, 255, 0.1);
+  --dsw-alias-border-l3: rgba(255, 255, 255, 0.14);
+  --dsw-alias-border-l4: rgba(255, 255, 255, 0.18);
+  --dsw-alias-label-primary: rgb(255, 255, 255);
+  --dsw-alias-label-secondary: rgb(207, 211, 214);
+  --dsw-alias-label-tertiary: rgb(151, 157, 166);
+  --dsw-alias-label-caption: rgb(129, 133, 140);
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.07);
+  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.11);
+  --dsw-specific-sidebar-fill: rgb(27, 27, 28);
+  --dsw-specific-sidebar-nav-item-active: rgb(44, 44, 46);
+  --dsw-alias-menu-group-header-fill: rgba(48, 49, 54, 0.94);
+  --dsw-alias-scrollbar-bg-l2: rgba(255, 255, 255, 0.16);
+  --dsw-elevation-prominent: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 3px 8px 0 rgba(0, 0, 0, 0.4), 0 0 20px 0 rgba(0, 0, 0, 0.3);
+  --dsw-elevation-soft: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 4px 16px 0 rgba(0, 0, 0, 0.3), 0 0 24px 0 rgba(0, 0, 0, 0.2);
+}
+body { margin: 0; overflow: hidden; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: 13px/20px var(--dsw-font-family); -webkit-font-smoothing: antialiased; }
+.L_frame__a { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100vh; }
+.L_sidebarCol__b { border-right: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-specific-sidebar-fill); padding: 16px 10px; }
+.W_brand__e { display: flex; align-items: center; gap: 8px; padding: 0 8px 18px; color: var(--dsw-alias-label-primary); font-weight: 600; font-size: 13px; letter-spacing: .04em; }
+.W_brand__e::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--dsw-alias-label-primary); opacity: .88; }
+.W_nav__f { display: flex; gap: 6px; margin: 0 0 12px; }
+.W_navButton__g { flex: 1; height: 30px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font: inherit; font-size: 11px; cursor: pointer; }
+.W_navButton__g:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.W_tree__h { display: flex; flex-direction: column; gap: 1px; }
+.W_sessionRow__a { position: relative; display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.W_sessionRow__a[aria-current] { background: var(--dsw-specific-sidebar-nav-item-active); color: var(--dsw-alias-label-primary); }
+.W_sessionRow__a:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.W_state__b { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-label-caption); opacity: .5; }
+.W_state__b[data-state="ongoing"] { background: var(--dsw-alias-state-business-primary); opacity: 1; }
+.W_state__b[data-state="waiting"] { background: var(--dsw-alias-state-warn-primary, rgb(217, 150, 56)); opacity: 1; }
+.W_title__c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.W_age__d { color: var(--dsw-alias-label-caption); font-size: 10px; }
+.L_centerCol__e { position: relative; padding: 24px 28px; overflow: hidden; background: var(--dsw-alias-bg-base); }
+.W_head__i { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.W_head__i strong { color: var(--dsw-alias-label-primary); font-size: 14px; font-weight: 600; }
+[data-conversation-region] { height: 54vh; overflow-y: auto; padding: 4px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); }
+[data-chat-node-key] { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+[data-composer-card] { position: absolute; right: 28px; bottom: 24px; left: 28px; height: 92px; padding: 14px; border: 0; border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-bg-layer-1); box-shadow: var(--dsw-elevation-soft); }
+[data-composer-input] { color: var(--dsw-alias-label-caption); font-size: 13px; }
+[data-composer-card] button { position: absolute; right: 12px; bottom: 12px; width: 28px; height: 28px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary); }
+</style>
+</head>
+<body>
+<div class="L_frame__a">
+  <aside class="L_sidebarCol__b">
+    <div class="W_brand__e">PURIFIER</div>
+    <div class="W_nav__f">
+      <button type="button" class="W_navButton__g" data-action="New session" aria-label="New session" aria-keyshortcuts="Meta+N">New session</button>
+      <button type="button" class="W_navButton__g" data-action="Open sidebar" aria-label="Open sidebar">Sidebar</button>
+    </div>
+    <div class="W_tree__h" role="tree" aria-label="Sessions">
+${rows}
+    </div>
+    <div class="W_nav__f" style="margin-top:14px">
+      <button type="button" class="W_navButton__g" data-action="Plugins" aria-label="Plugins">Plugins</button>
+      <button type="button" class="W_navButton__g" data-action="Settings" aria-label="Settings">Settings</button>
+      <button type="button" class="W_navButton__g" data-action="Delete conversation" aria-label="Delete conversation">Delete</button>
+    </div>
+  </aside>
+  <main class="L_centerCol__e">
+    <div class="W_head__i"><strong>Redesign the command deck</strong><span>Purifier workspace</span></div>
+    <div data-conversation-region="chat">
+${messages}
+    </div>
+    <div data-composer-card>
+      <div data-composer-input contenteditable="true" role="textbox" aria-multiline="true"><p>Ask for the next change</p></div>
+      <button type="button" aria-label="Send message">↑</button>
+    </div>
+  </main>
+</div>
+<script>
+window.__clicks = []
+for (const node of document.querySelectorAll('[data-row-key], [data-action]')) {
+  node.addEventListener('click', () => window.__clicks.push(node.getAttribute('data-row-key') ?? node.getAttribute('data-action')))
+}
+window.__deckCommands = []
+window.__commandUi = {
+  register: (contribution) => {
+    window.__deckCommands.push(contribution)
+    return () => {
+      const at = window.__deckCommands.indexOf(contribution)
+      if (at >= 0) window.__deckCommands.splice(at, 1)
+    }
+  },
+}
+window.__localeActive = 'en'
+window.__localeListeners = []
+window.__locale = {
+  getSnapshot: () => ({ active: window.__localeActive }),
+  subscribe: (listener) => {
+    window.__localeListeners.push(listener)
+    return () => {
+      const at = window.__localeListeners.indexOf(listener)
+      if (at >= 0) window.__localeListeners.splice(at, 1)
+    }
+  },
+}
+window.__setLocale = (language) => {
+  window.__localeActive = language
+  for (const listener of [...window.__localeListeners]) listener()
+}
+window.__setTheme = (dark) => {
+  if (dark) document.body.setAttribute('data-ds-dark-theme', '')
+  else document.body.removeAttribute('data-ds-dark-theme')
+}
+</script>
+</body></html>`
+}
+
+/**
  * The page the mark is read on: nothing but a body. The bot is this bundle's own
  * mark rather than a dress on the shell's, so what it needs from a page is a
  * place to stand — and what it is read against is its own drawing, rasterized.
@@ -724,4 +917,4 @@ const MOUNT = `(() => {
 	return true
 })()`
 
-export { fixture, railFixture, seatFixture, scrollFixture, orbFixture, longFixture, threeFixture, gazeFixture, BOOT, MOUNT }
+export { fixture, lateFixture, railFixture, seatFixture, scrollFixture, orbFixture, longFixture, threeFixture, gazeFixture, deckFixture, BOOT, MOUNT }

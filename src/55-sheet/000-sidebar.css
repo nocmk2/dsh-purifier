@@ -1,3 +1,22 @@
+/* The bundle's state feedback, in one place.
+ *
+ * Everything this skin draws that answers the pointer — a hover, a press, a
+ * selected row — eases in on the same length and the same curve, because the
+ * shell's own surfaces do: its rail and its buttons run 90–150ms on
+ * --ds-ease-in-out. The values live here rather than in thirty rules so a
+ * surface cannot drift a tenth of a second away from its neighbour without
+ * someone deciding to.
+ *
+ * Only state feedback follows this pair. Movement keeps its own lengths: a
+ * panel rising into place, a track sliding between two widths and a pointer-
+ * chasing cursor are not the same job, and flattening them would make the
+ * bundle feel slower rather than more coherent.
+ */
+:root {
+  --purifier-feedback-ms: 120ms;
+  --purifier-feedback-ease: var(--ds-ease-in-out, ease);
+}
+
 /* Sidebar column: no fill of its own, so whatever the frame paints behind it —
    on macOS the window's vibrancy material — is the surface the sidebar sits on. */
 html [class*='_sidebarCol'] {

@@ -82,7 +82,7 @@ html [data-composer-card] .dsh-purifier-next-tab {
   appearance: none;
   /* The pointer's answer, and the whole of what says this is a control: the fill
      steps toward the label ink, so the tab does not move under the hand. */
-  transition: background-color 0.14s ease;
+  transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 /* The raised segment of the card's focus light. The card's line stops at the
@@ -115,7 +115,7 @@ html [data-composer-card] .dsh-purifier-next-tab::after {
   opacity: 0;
   filter: drop-shadow(0 -3px 8px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent));
   pointer-events: none;
-  transition: opacity 0.2s var(--ds-ease-in-out, ease);
+  transition: opacity var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 /* The gate is the card's own: the line is the field's focus, so the raised
@@ -260,7 +260,7 @@ html [data-composer-card] .dsh-purifier-next-panel {
   transform: translateY(6px) scale(0.995);
   transform-origin: bottom left;
   pointer-events: none;
-  transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.18s;
+  transition: opacity var(--purifier-feedback-ms) var(--purifier-feedback-ease), transform 0.18s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.18s;
 }
 
 html [data-composer-card] .dsh-purifier-next[data-open='true'] .dsh-purifier-next-panel {
@@ -270,7 +270,7 @@ html [data-composer-card] .dsh-purifier-next[data-open='true'] .dsh-purifier-nex
   pointer-events: auto;
   /* Open, the panel is visible from the first frame: only the closing transition
      waits for the fade it is leaving behind. */
-  transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0, 0, 1), visibility 0s;
+  transition: opacity var(--purifier-feedback-ms) var(--purifier-feedback-ease), transform 0.18s cubic-bezier(0.2, 0, 0, 1), visibility 0s;
 }
 
 /* A reader who asked for less motion gets the panel without the rise: the fade is
@@ -298,7 +298,7 @@ html [data-composer-card] .dsh-purifier-next-row {
   padding: 7px 8px 8px 10px;
   border-radius: var(--dsw-radius-md, 12px);
   cursor: pointer;
-  transition: background-color 0.1s ease;
+  transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 html [data-composer-card] .dsh-purifier-next-row[data-active='true'] {
@@ -439,7 +439,7 @@ html [data-composer-card] .dsh-purifier-next-again {
   line-height: 16px;
   cursor: pointer;
   appearance: none;
-  transition: background-color 0.1s ease, color 0.1s ease;
+  transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease), color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 html [data-composer-card] .dsh-purifier-next-again:hover {

@@ -139,6 +139,7 @@
 			const refresh = (force = false) => {
 				if (!force && !stale) return
 				const was = stops[index]?.el
+				const had = hasContent()
 				stops = readStops()
 				stale = false
 				// A level is only re-read when the page changed, so this is the other
@@ -149,13 +150,34 @@
 				const again = was === undefined ? -1 : stops.findIndex((stop) => stop.el === was)
 				index = stops.length === 0 ? 0 : again >= 0 ? again : Math.min(index, stops.length - 1)
 				if (mode === 'visual') anchor = Math.min(anchor, Math.max(0, stops.length - 1))
-				// The reading list is where NORMAL opens — the first time and only the
-				// first time. Settling on every rebuild would undo the jump the reader
-				// just made: `[` lands in the sidebar, and the next rebuild would put
-				// the cursor back on the first message.
-				if (!seeded) {
+				const content = hasContent()
+				awaitingOutput = !content
+				// The reading list is where NORMAL opens — and this is where it says
+				// when: the first read that actually holds output, not the first read.
+				// A page read before its transcript arrived — the shell booting onto a
+				// session, a new session's blank hero — is not that read, and seeding
+				// it put the cursor on a session row in the column beside the
+				// conversation; `j` then walked the shell's controls and stopped dead
+				// at the last of them, with the answer out of reach until a jump named
+				// it. Output appearing in a level that had none is the same moment, so
+				// it enters the list the same way.
+				//
+				// Entered, not resumed: the index carried over from a level with no
+				// output is the last one the cursor stood on, which on a boot is a
+				// session row and on a session switch is wherever the previous page's
+				// cut landed, so the list opens at its first stop — the first message,
+				// which is the promise this whole split is for. `gc` and `gv` are the
+				// other way round on purpose: there the cursor is being carried between
+				// two lists on one page, and `settle` keeps its place.
+				//
+				// The gate is output *appearing*, not every rebuild: a reader who has
+				// gone somewhere else on the page keeps that place when a later block
+				// streams in, and a jump into the sidebar is not undone by the next
+				// answer.
+				if (content && (!seeded || !had)) {
 					seeded = true
-					settle()
+					const walk = list()
+					if (walk.length > 0) index = walk[0]
 				}
 			}
 
@@ -180,6 +202,23 @@
 			const readModal = () => { modalUp = document.querySelector(VIM_MODAL) !== null }
 
 			/**
+			 * Whether a batch added a block of the conversation's own output. Only
+			 * asked while the page is still waiting for one, which is the state a
+			 * boot and a blank session share: the answer is read off the added nodes
+			 * rather than the page, so a page that is not waiting pays nothing.
+			 * @param records - the batch.
+			 * @returns whether an output block came in with it.
+			 */
+			const outputArrived = (records) => records.some((record) => {
+				for (const node of record.addedNodes) {
+					if (node.nodeType !== 1) continue
+					if (node.matches?.(VIM_CONTENT) === true) return true
+					if (node.querySelector?.(VIM_CONTENT) !== null) return true
+				}
+				return false
+			})
+
+			/**
 			 * Whether a key opens the command line. The line is kept while a modal is
 			 * up, because it is how a menu or a dialog is dismissed.
 			 * @param event - the keydown.
@@ -201,20 +240,35 @@
 				return modalUp
 			}
 
-			/** Any DOM change invalidates the level; so does a resize, which moves
-			 * every rect the cursor was placed from. Only structure is watched —
-			 * watching attributes would make the layer's own cursor rewrite the
-			 * level on every frame it paints — and the layer's own records are read
-			 * out of the batch as well, because the status line is rewritten by every
-			 * paint and a modal can open between two keys. */
+			/** Invalidate cached text when its contents or readability change.
+			 * Geometry styles from the shell and our own overlay do not affect the buffer. */
 			const observer = typeof MutationObserver === 'function'
 				? new MutationObserver((records) => {
 					// An empty batch is not a browser's: it is a hand-fired "something
 					// changed", and it is read as one rather than as the layer's own.
 					if (records.length !== 0 && records.every((record) => ownNode(record.target))) return
 					stale = true
+					let readingChanged = false
+					for (const record of records) {
+						const element = record.target.nodeType === 1 ? record.target : record.target.parentElement
+						const message = element?.closest?.(VIM_CONTENT)
+						if (message && messageBuffers.delete(message)) readingChanged = true
+					}
+					if (readingChanged && (mode === 'text' || mode === 'textVisual')) paint()
 					readModal()
+					// The one change acted on before a key: a page that had no output
+					// gaining some. NORMAL opens on the output, and that opening is the
+					// seed; leaving it to the next key would both keep the box standing
+					// on a session row while the answer streams in and spend that key's
+					// step on the seed rather than on the message it names.
+					if (awaitingOutput && outputArrived(records)) {
+						refresh()
+						paint()
+					}
 				})
 				: null
-			observer?.observe(document.documentElement ?? host, { childList: true, subtree: true, characterData: true })
+			observer?.observe(document.documentElement ?? host, {
+				childList: true, subtree: true, characterData: true,
+				attributeFilter: ['hidden', 'aria-hidden', 'role', 'contenteditable'],
+			})
 

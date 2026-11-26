@@ -6,6 +6,7 @@ dsh-purifier/
 │   ├── 00-banner.js           Loader registration and shared factory scope
 │   ├── 05-features.js         Feature registration
 │   ├── 25-rail/               Layout → groups → cards → flyout → directory
+│   ├── 39-deck.js            Lazy Cmd/Ctrl+K command deck over the rendered shell
 │   ├── 40-vim/                Setup → page → movement → actions → command
 │   │                          → painting → keyboard → lifecycle
 │   ├── 55-sheet/              Ordered CSS template fragments
@@ -14,11 +15,12 @@ dsh-purifier/
 ├── lib/
 │   ├── client.js              GENERATED from src/, committed for the DSH loader
 │   ├── index.js               Handwritten host plugin, Config and routes
+│   ├── pet-manifest.js        Handwritten clip naming rule, pools and URLs
 │   ├── core/                  Handwritten orchestration engine
 │   ├── import/                Handwritten readers and session import
 │   ├── cindy/                 Handwritten external-agent bridge
 │   ├── workspace-order.js     Handwritten workspace bundle adaptation
-│   └── presets/               Runtime presets
+│   └── presets/, pet/         Runtime presets and assets
 ├── *.test.mjs                 Existing host suite entrypoints (kept compatible)
 ├── *.browser.mjs              Existing browser suite entrypoints
 ├── verify.mjs                 Static, stub-runtime and host-contract orchestration
@@ -32,6 +34,7 @@ dsh-purifier/
 │   └── *harness.js            Plugins loaded by explicit live DSH tests
 ├── scripts/check.mjs          Filtered serial runner, deadlines, logs and cancellation
 ├── CONTRIBUTING.md            Setup, commands, path overrides and safety boundaries
+├── docs/roadmap.md            What the bundle still owes, and the evidence for each item
 └── .github/workflows/         Portable checks + independent browser job
 ```
 
@@ -46,9 +49,9 @@ dsh-purifier/
    stubs. Installed-shell contracts and profile-boot probes have separate scopes.
 4. **The assertion recorder is per suite.** Extracted verification modules take
    the recorder explicitly, so state does not leak between independently run tests.
-5. **Fixtures must say what they fake.** File-based browser fixtures supply the
-   requests they need and leave unrelated HTTP requests to their own
-   handlers/errors.
+5. **Fixtures must say what they fake.** File-based browser fixtures supply an
+   empty pet manifest to avoid unrelated media loads. Other HTTP requests retain
+   their own handlers/errors. This is not pet-media coverage.
 
 The two legacy verification drivers still contain long, stateful interaction
 journeys. This change extracts independent fixtures and stylesheet contracts, not

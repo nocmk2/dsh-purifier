@@ -1,5 +1,6 @@
 {
   "name": "Purifier core · Zerg",
   "description": "The swarm core: independent shards run at once, each in a fresh worker context.",
-  "icon": "./icon.svg"
+  "icon": "./icon.svg",
+  "type": "module"
 }

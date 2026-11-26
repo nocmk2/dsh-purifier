@@ -58,17 +58,34 @@
 		const COPY_LANGUAGE = 'zh'
 
 		/**
+		 * The session header's read-only preset label — the one surface here whose
+		 * local name the rest of the shell also uses. `_label` is drawn by twenty-five
+		 * different components (the goal panel, the agent roster, the settings rows,
+		 * the usage stats), so a page-wide sweep of that name reaches every one of
+		 * them; only the exact preset strings were ever rewritten, which is why this
+		 * has been a silence rather than a wrong answer.
+		 *
+		 * The container is what says which `_label` this overlay means: the shell
+		 * writes `data-slot` on every slot's outlet — one attribute, the slot's own
+		 * key, on an anchor that is `display: contents` — and the header's label is
+		 * registered into `conversation.session.header.actions`, the same seat this
+		 * bundle's core board takes. So the selector asks for the label inside that
+		 * one seating, and no other `_label` in the document is a candidate.
+		 */
+		const COPY_HEADER_LABEL = '[data-slot="conversation.session.header.actions"] [class*="_label"]'
+
+		/**
 		 * Where preset copy is rendered, by the stable half of each class name: the
 		 * hash in front of the underscore is per build, the local name after it is
-		 * not. `_label` is the session header's read-only label, whose text sits
-		 * beside its icon; the others are the new-task chip, the picker's menu rows
-		 * and the roster cards in Settings.
+		 * not. The others are the new-task chip, the picker's menu rows and the
+		 * roster cards in Settings, whose local names are each drawn by one
+		 * component; the header's is the scoped one above.
 		 */
 		const COPY_SURFACES = [
 			'[class*="_seatLabel"]',
 			'[class*="_itemName"]',
 			'[class*="_itemDesc"]',
-			'[class*="_label"]',
+			COPY_HEADER_LABEL,
 			'[class*="_cardName"]',
 			'[class*="_cardDesc"]',
 		]

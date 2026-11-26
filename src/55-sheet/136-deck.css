@@ -1,0 +1,463 @@
+/* The command deck: the palette that opens on Cmd/Ctrl+K.
+
+   It is a modal surface, so it speaks the shell's own modal and menu language
+   rather than inventing a skin beside it. The card takes the dialog's surface
+   (--dsw-alias-bg-layer-2), its elevation (--dsw-elevation-prominent) and its
+   panel corner; the mask takes the blocking mask token, which the theme keeps
+   unblurred. Inside, rows are menu rows: 13px type, --dsw-radius-md, and the
+   same interactive fill a menu item gets under the pointer or the arrow keys.
+   No accent layer, no glow, no moving light: the palette's job is to be found
+   and read, and the shell already has one vocabulary for that.
+
+   Theme changes need no second rule here. Every paint is a semantic token, so
+   the light and dark readings are the shell's readings. The only local custom
+   properties are the sizes the layout needs. */
+
+html body.dsh-purifier-deck-lock {
+overflow: hidden !important;
+}
+
+.dsh-purifier-deck {
+position: fixed;
+inset: 0;
+z-index: 2147483000;
+display: flex;
+align-items: flex-start;
+justify-content: center;
+box-sizing: border-box;
+padding: clamp(64px, 11vh, 120px) 24px 24px;
+visibility: hidden;
+opacity: 0;
+pointer-events: none;
+color: var(--dsw-alias-label-primary);
+font-family: var(--dsw-font-family);
+font-size: 13px;
+line-height: 20px;
+-webkit-font-smoothing: antialiased;
+transition:
+	opacity var(--ds-transition-duration, 0.2s) var(--ds-ease-in-out, ease),
+	visibility 0s linear var(--ds-transition-duration, 0.2s);
+}
+
+.dsh-purifier-deck[data-open] {
+visibility: visible;
+opacity: 1;
+pointer-events: auto;
+transition-delay: 0s;
+}
+
+.dsh-purifier-deck *,
+.dsh-purifier-deck *::before,
+.dsh-purifier-deck *::after {
+box-sizing: border-box;
+}
+
+/* The blocking mask, in the token the shell's dialogs use. The theme owns
+   whether that mask blurs; this sheet does not override it. */
+.dsh-purifier-deck-veil {
+position: absolute;
+inset: 0;
+background: var(--dsw-alias-bg-mask-1);
+backdrop-filter: var(--dsw-mask-blur);
+-webkit-backdrop-filter: var(--dsw-mask-blur);
+opacity: 0;
+transition: opacity var(--ds-transition-duration, 0.2s) var(--ds-ease-in-out, ease);
+}
+
+.dsh-purifier-deck[data-open] .dsh-purifier-deck-veil {
+opacity: 1;
+}
+
+/* The card. A dialog is an elevated surface, so it carries no real border:
+   the hairline is the first layer of the elevation token, per the shell's
+   styling contract. */
+.dsh-purifier-deck-card {
+position: relative;
+z-index: 1;
+display: flex;
+flex-direction: column;
+width: min(640px, 100%);
+max-height: min(76vh, 720px);
+overflow: hidden;
+border: 0;
+border-radius: var(--dsw-radius-panel);
+background: var(--dsw-alias-bg-layer-2);
+box-shadow: var(--dsw-elevation-prominent);
+color: var(--dsw-alias-label-primary);
+}
+
+/* The search head. The field is the only thing in the card that takes focus;
+   the count and the close sit beside it as quiet metadata. */
+.dsh-purifier-deck-head {
+display: grid;
+grid-template-columns: 20px minmax(0, 1fr) auto 28px;
+align-items: center;
+gap: 10px;
+flex: none;
+padding: 18px 16px 14px 20px;
+}
+
+.dsh-purifier-deck-search-glyph {
+display: grid;
+place-items: center;
+width: 20px;
+height: 20px;
+color: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-purifier-deck-input {
+width: 100%;
+min-width: 0;
+height: 28px;
+margin: 0;
+padding: 0;
+border: 0;
+border-radius: 0;
+outline: 0;
+background: transparent;
+color: var(--dsw-alias-label-primary);
+font-family: inherit;
+font-size: 15px;
+font-weight: 400;
+line-height: 24px;
+letter-spacing: -0.006em;
+caret-color: var(--dsw-alias-state-business-primary);
+}
+
+.dsh-purifier-deck-input::placeholder {
+color: var(--dsw-alias-label-caption);
+opacity: 1;
+}
+
+.dsh-purifier-deck-input::selection {
+background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
+color: var(--dsw-alias-label-primary);
+}
+
+.dsh-purifier-deck-count {
+flex: none;
+color: var(--dsw-alias-label-tertiary);
+font-size: 11px;
+line-height: 16px;
+white-space: nowrap;
+font-variant-numeric: tabular-nums;
+}
+
+/* An icon button in the shell's own 28px box: transparent until the pointer
+   or the keyboard reaches it, then the same hover fill as every menu row. */
+.dsh-purifier-deck-close {
+display: grid;
+place-items: center;
+width: 28px;
+height: 28px;
+padding: 0;
+border: 0;
+border-radius: var(--dsw-radius-sm);
+background: transparent;
+color: var(--dsw-alias-label-tertiary);
+cursor: pointer;
+transition: background-color var(--ds-transition-duration-fast, 0.1s) linear,
+color var(--ds-transition-duration-fast, 0.1s) linear;
+}
+
+.dsh-purifier-deck-close:hover {
+background: var(--dsw-alias-interactive-bg-hover);
+color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-purifier-deck-close:active {
+background: var(--dsw-alias-interactive-bg-active);
+}
+
+.dsh-purifier-deck-close:focus-visible {
+outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+outline-offset: 1px;
+}
+
+/* The hairline between the head and the results, and above the foot. These
+   are inner dividers, not the card's own border. */
+.dsh-purifier-deck-rule {
+flex: none;
+height: 0;
+margin: 0 8px;
+border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.dsh-purifier-deck-list {
+flex: 1 1 auto;
+min-height: 0;
+padding: 4px;
+overflow-x: hidden;
+overflow-y: auto;
+overscroll-behavior: contain;
+scrollbar-width: thin;
+scrollbar-color: var(--dsw-alias-scrollbar-bg-l2, var(--dsw-alias-border-l3)) transparent;
+}
+
+.dsh-purifier-deck-list::-webkit-scrollbar {
+width: 10px;
+}
+
+.dsh-purifier-deck-list::-webkit-scrollbar-thumb {
+border: 3px solid transparent;
+border-radius: var(--dsw-radius-sm);
+background: var(--dsw-alias-scrollbar-bg-l2, var(--dsw-alias-border-l3));
+background-clip: padding-box;
+}
+
+/* A menu group heading, in the shell's menu-group type: 11px, medium, the
+   tertiary ink, its own row above the items it names. */
+.dsh-purifier-deck-group {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 12px;
+padding: 6px 8px 4px;
+color: var(--dsw-alias-label-tertiary);
+font-size: 11px;
+font-weight: 500;
+line-height: 16px;
+}
+
+.dsh-purifier-deck-group-count {
+color: var(--dsw-alias-label-caption);
+font-variant-numeric: tabular-nums;
+}
+
+/* One result: a menu cell with a mark, two lines of type and the shortcut it
+   inherits. The pointer and the arrow keys land on the same fill, because
+   both mean "this is the row that will run". */
+.dsh-purifier-deck-result {
+display: grid;
+grid-template-columns: 16px minmax(0, 1fr) auto;
+align-items: center;
+gap: 10px;
+min-height: 44px;
+padding: 6px 8px;
+border-radius: var(--dsw-radius-md);
+cursor: pointer;
+transition: background-color var(--ds-transition-duration-fast, 0.1s) linear;
+}
+
+.dsh-purifier-deck-result:hover,
+.dsh-purifier-deck-result.is-selected {
+background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dsh-purifier-deck-glyph {
+display: grid;
+place-items: center;
+width: 16px;
+height: 16px;
+color: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-purifier-deck-result.is-selected .dsh-purifier-deck-glyph,
+.dsh-purifier-deck-result:hover .dsh-purifier-deck-glyph {
+color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-purifier-deck-words {
+display: flex;
+flex-direction: column;
+gap: 1px;
+min-width: 0;
+}
+
+.dsh-purifier-deck-title {
+overflow: hidden;
+color: var(--dsw-alias-label-primary);
+font-size: 13px;
+font-weight: 500;
+line-height: 20px;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+
+.dsh-purifier-deck-title mark {
+margin: 0 -2px;
+padding: 0 2px;
+border-radius: 3px;
+/* The one accent in the card: the matched span, at a fill quiet enough to
+   read as a highlight rather than a second surface. */
+background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
+color: inherit;
+font-weight: 600;
+}
+
+.dsh-purifier-deck-meta {
+overflow: hidden;
+color: var(--dsw-alias-label-tertiary);
+font-size: 11px;
+line-height: 16px;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+
+.dsh-purifier-deck-trail {
+display: flex;
+align-items: center;
+gap: 6px;
+padding-left: 8px;
+color: var(--dsw-alias-label-caption);
+}
+
+/* A keycap, at the shell's small-control scale. The border is a real inner
+   border: a keycap is not an elevated surface. */
+/* Shortcut hints are text, not chips. The shell's own menu rows print their
+   shortcuts in the caption ink at 11px with no box around them, and the deck
+   follows that reading: the keys are guidance, not controls. */
+.dsh-purifier-deck-key {
+display: inline;
+color: var(--dsw-alias-label-caption);
+font-family: var(--ds-font-family-code);
+font-size: 11px;
+line-height: 16px;
+white-space: nowrap;
+}
+
+/* The return mark belongs to the selected row only: it is the promise of
+   what Enter does, not a permanent ornament on every line. */
+.dsh-purifier-deck-enter {
+width: 0;
+overflow: hidden;
+opacity: 0;
+color: var(--dsw-alias-label-tertiary);
+font-family: var(--ds-font-family-code);
+font-size: 12px;
+line-height: 1;
+transition: width var(--ds-transition-duration-fast, 0.1s) linear,
+opacity var(--ds-transition-duration-fast, 0.1s) linear;
+}
+
+.dsh-purifier-deck-result.is-selected .dsh-purifier-deck-enter {
+width: 12px;
+opacity: 1;
+}
+
+/* The empty state says what happened and how the two scopes work, in the same
+   tertiary ink as the headings. */
+.dsh-purifier-deck-empty {
+display: flex;
+flex-direction: column;
+align-items: center;
+padding: 40px 24px 46px;
+text-align: center;
+}
+
+.dsh-purifier-deck-empty-mark {
+display: grid;
+place-items: center;
+width: 32px;
+height: 32px;
+margin-bottom: 10px;
+color: var(--dsw-alias-label-caption);
+}
+
+.dsh-purifier-deck-empty-title {
+color: var(--dsw-alias-label-secondary);
+font-size: 13px;
+font-weight: 500;
+line-height: 20px;
+}
+
+.dsh-purifier-deck-empty-hint {
+max-width: 360px;
+margin-top: 4px;
+color: var(--dsw-alias-label-tertiary);
+font-size: 12px;
+line-height: 18px;
+}
+
+/* The foot: the keyboard legend on the left, the two scope marks on the
+   right. It is a quiet strip, not a second control surface. */
+.dsh-purifier-deck-foot {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 16px;
+flex: none;
+padding: 8px 16px;
+border-top: 0.5px solid var(--dsw-alias-border-l2);
+color: var(--dsw-alias-label-tertiary);
+font-size: 11px;
+line-height: 16px;
+}
+
+.dsh-purifier-deck-hints {
+display: flex;
+align-items: center;
+gap: 4px;
+flex-wrap: wrap;
+min-width: 0;
+}
+
+.dsh-purifier-deck-hint {
+margin-right: 6px;
+}
+
+.dsh-purifier-deck-foot .dsh-purifier-deck-key {
+color: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-purifier-deck-scopes {
+display: flex;
+align-items: center;
+gap: 12px;
+flex: none;
+color: var(--dsw-alias-label-caption);
+white-space: nowrap;
+}
+
+.dsh-purifier-deck:focus {
+outline: 0;
+}
+
+@media (max-width: 640px) {
+.dsh-purifier-deck {
+padding: max(34px, 6vh) 12px 12px;
+}
+
+.dsh-purifier-deck-card {
+max-height: min(80vh, 720px);
+border-radius: var(--dsw-radius-lg);
+}
+
+.dsh-purifier-deck-head {
+grid-template-columns: 18px minmax(0, 1fr) 28px;
+gap: 8px;
+padding: 14px 12px 12px 16px;
+}
+
+.dsh-purifier-deck-search-glyph {
+width: 18px;
+height: 18px;
+}
+
+.dsh-purifier-deck-input {
+font-size: 15px;
+}
+
+.dsh-purifier-deck-count {
+display: none;
+}
+
+.dsh-purifier-deck-scopes {
+display: none;
+}
+
+.dsh-purifier-deck-foot {
+justify-content: flex-start;
+padding: 8px 12px;
+}
+}
+
+@media (prefers-reduced-motion: reduce) {
+.dsh-purifier-deck,
+.dsh-purifier-deck-veil,
+.dsh-purifier-deck-close,
+.dsh-purifier-deck-result,
+.dsh-purifier-deck-enter {
+transition: none;
+}
+}

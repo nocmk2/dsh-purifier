@@ -7,6 +7,12 @@
 				if (pendingTimer !== 0) { window.clearTimeout(pendingTimer); pendingTimer = 0 }
 			}
 
+			const waitForKey = (prefix) => {
+				pending = prefix
+				pendingTimer = window.setTimeout(() => { clearSequence(); paint() }, sequenceMs)
+				paint()
+			}
+
 			/**
 			 * The keys the layer answers to, in one table: the physical codes, the
 			 * action, and the line the help panel shows. The dispatcher and the help
@@ -32,14 +38,16 @@
 				{ key: 'KeyF', control: true, help: 'ctrl-f', about: 'A screen on', run: (n) => scrollPage(1, n) },
 				{ key: 'KeyB', control: true, help: 'ctrl-b', about: 'A screen back', run: (n) => scrollPage(-1, n) },
 				{ key: 'Space', help: 'space', about: 'A screen on', run: (n) => scrollPage(1, n) },
+				{ key: 'Space', shift: true, help: 'shift-space', about: 'A screen back', run: (n) => scrollPage(-1, n) },
 				{ key: 'PageDown', help: 'page-down', about: 'A screen on', run: (n) => scrollPage(1, n) },
 				{ key: 'PageUp', help: 'page-up', about: 'A screen back', run: (n) => scrollPage(-1, n) },
 				{ key: 'Semicolon', shift: true, help: ':', about: 'Run a command', run: () => openLine() },
 				{ key: 'KeyF', help: 'f', about: 'Hint: activate', run: () => openHints(false) },
 				{ key: 'KeyF', shift: true, help: 'F', about: 'Hint: go into', run: () => openHints(true) },
 				{ key: 'Slash', shift: true, help: '?', about: 'This help', run: () => openHelp() },
-				{ key: 'KeyV', help: 'v', about: 'Select stops', run: () => setMode('visual') },
-				{ key: 'KeyY', help: 'y', about: 'Yank the stop', run: () => yankStop() },
+				{ key: 'KeyV', help: 'v', about: 'Select characters in the message, or the stop', run: () => { if (!selectText()) setMode('visual') } },
+				{ key: 'KeyV', shift: true, help: 'V', about: 'Select whole lines in the message, or the stops', run: () => { if (!startTextVisual(true)) setMode('visual') } },
+				{ key: 'KeyY', help: 'y', about: 'Yank a motion or line in the message, or the stop', run: () => yankStop() },
 				{ key: 'KeyY', shift: true, help: 'Y', about: 'Yank the conversation', run: () => yankConversation() },
 				{ key: 'KeyI', help: 'i', about: 'Insert at the composer', run: () => insertAtComposer() },
 				{ key: 'KeyA', help: 'a', about: 'Insert at the composer', run: () => insertAtComposer() },
@@ -63,6 +71,8 @@
 				{ prefix: 'KeyG', key: 'KeyB', help: 'gb', about: 'Toggle the sidebar', run: () => runShell('sidebar.left.toggle') },
 				{ prefix: 'KeyG', key: 'KeyR', shift: true, help: 'gR', about: 'Toggle the right pane', run: () => runShell('sidebar.right.toggle') },
 				{ prefix: 'KeyG', key: 'KeyD', help: 'gd', about: 'The sidebar', run: () => goToPane(0) },
+				{ prefix: 'KeyG', key: 'KeyF', help: 'gf', about: 'Hint: activate a stop', run: () => openHints(false) },
+				{ prefix: 'KeyG', key: 'KeyF', shift: true, help: 'gF', about: 'Hint: go into a stop', run: () => openHints(true) },
 				{ prefix: 'KeyG', key: 'KeyM', help: 'gm', about: 'The conversation', run: () => goToPane(1) },
 				{ prefix: 'KeyG', key: 'KeyR', help: 'gr', about: 'The right pane', run: () => goToPane(2) },
 				{ prefix: 'KeyG', key: 'KeyY', help: 'gy', about: 'Yank the conversation', run: () => yankConversation() },
@@ -101,15 +111,59 @@
 				// them until the observer stopped believing its own records.
 				refresh()
 				const code = event.code
+				let inText = mode === 'text' || mode === 'textVisual'
+				// The keys that need a second literal — a character to find, an object
+				// after `i` or `a`, or the motion after `y` — are read before the count
+				// parser so a digit after `f` is the character, not a repeat.
+				if (inText && ['f', 'F', 't', 'T', 'i', 'a', 'y', 'yi', 'ya'].includes(pending)) {
+					const prefix = pending
+					const repeats = Number(count) || 1
+					clearSequence()
+					if (event.ctrlKey || event.altKey || event.metaKey) return false
+					if (code !== 'Escape') {
+						if (prefix === 'f' || prefix === 'F' || prefix === 't' || prefix === 'T') {
+							findTextCharacter(prefix, event, repeats)
+						} else if (prefix === 'i' || prefix === 'a') {
+							const key = textObjectKey(event)
+							if (key !== null) selectTextObject(prefix === 'a', key)
+						} else if (prefix === 'y') {
+							if (code === 'KeyY' && !event.shiftKey) yankLine()
+							else if (!event.shiftKey && (code === 'KeyI' || code === 'KeyA')) {
+								waitForKey(code === 'KeyI' ? 'yi' : 'ya')
+								return true
+							} else {
+								const motion = yankMotionFor(event)
+								if (motion !== null) yankMotion(motion)
+							}
+						} else {
+							const key = textObjectKey(event)
+							if (key !== null) yankObject(prefix === 'ya', key)
+						}
+					}
+					paint()
+					return true
+				}
 				// A count is digits; a leading zero is not, which is how `0` keeps
 				// its own binding, and a shifted digit is punctuation.
-				if (/^Digit[0-9]$/.test(code) && !event.shiftKey && !(code === 'Digit0' && count === '')) {
+				if (/^Digit[0-9]$/.test(code) && !event.ctrlKey && !event.altKey && !event.shiftKey && !(code === 'Digit0' && count === '')) {
 					count = (count + code.slice(5)).replace(/^0+(?=\d)/, '').slice(0, 4)
 					return true
 				}
 				const counted = count !== ''
 				const amount = counted ? Math.max(1, Number(count)) : 1
 				if (mode === 'visual' && visualKey(event, amount)) { clearSequence(); paint(); return true }
+				// `gg` is the one two-key sequence whose first key is also a stop
+				// opener. On a message it must seed TEXT before it jumps, or the stop
+				// layer's first message would answer while the caret stayed behind.
+				if ((mode === 'text' || (mode === 'normal' && here()?.content === true))
+					&& pending === 'KeyG' && code === 'KeyG'
+					&& !event.shiftKey && !event.ctrlKey && !event.altKey) {
+					if (mode === 'normal') enterText()
+					clearSequence()
+					goToTextEnd('first')
+					paint()
+					return true
+				}
 				if (pending !== '') {
 					// Escape belongs to the shell — the layer does not take it in
 					// NORMAL — and a prefix waiting for its second key is no reason to
@@ -122,17 +176,47 @@
 					paint()
 					return true
 				}
+
+				// NORMAL on a message is the character reader, as it is in t3: the
+				// first text key enters TEXT and performs itself. The stop layer still
+				// owns the same keys on a control, where there is no text to move over.
+				// A prefix already open has first claim — `g` then `v` is the stop
+				// layer's `gv`, not a `v` that abandons the `g`.
+				if (mode === 'normal' && messageStartsText(event)) {
+					enterText()
+					inText = mode === 'text' || mode === 'textVisual'
+				}
+				// The text layer's keys come before the stop table and after a prefix
+				// waiting for its second key: a `g` that is halfway through `gg` must
+				// finish its own sequence rather than be read as a text motion, and
+				// everything the text does not claim (`?`, `:`, `[`, `]`, a screen of
+				// `d`, a hint) is still the stop layer's.
+				if (inText && !event.ctrlKey && !event.altKey) {
+					if (code === 'KeyF') { waitForKey(event.shiftKey ? 'F' : 'f'); return true }
+					if (code === 'KeyT') { waitForKey(event.shiftKey ? 'T' : 't'); return true }
+					if (mode === 'textVisual' && !event.shiftKey && (code === 'KeyI' || code === 'KeyA')) {
+						waitForKey(code === 'KeyI' ? 'i' : 'a')
+						return true
+					}
+				}
+				if (inText && textKey(event, amount)) {
+					// `y` opens an operator and waits for its motion. Emptying the
+					// sequence here would take that second key away; only a text key
+					// that completed an operation retires the prefix and count.
+					if (pending !== '') count = ''
+					else clearSequence()
+					paint()
+					return true
+				}
 				const opener = VIM_BINDINGS.find((binding) => binding.prefix === code && binding.key === undefined && matchModifiers(binding, event))
 				if (opener !== undefined) {
 					count = ''
-					pending = code
-					paint()
-					pendingTimer = window.setTimeout(() => { pending = ''; pendingTimer = 0; paint() }, sequenceMs)
+					waitForKey(code)
 					return true
 				}
 				const row = VIM_BINDINGS.find((binding) => binding.key === code && binding.prefix === undefined && matchModifiers(binding, event))
 					?? (event.code === 'ArrowDown' || event.code === 'ArrowUp'
-						? VIM_BINDINGS.find((binding) => binding.alt === code)
+						? VIM_BINDINGS.find((binding) => binding.alt === code && matchModifiers(binding, event))
 						: undefined)
 				clearSequence()
 				if (row?.run === undefined || row.run === null) {
@@ -315,7 +399,7 @@
 				// control the dialog is covering, and `j` would take the arrow key the
 				// menu itself is waiting for. `:` is kept, because the line is how a
 				// menu or a dialog is dismissed.
-				if ((mode === 'normal' || mode === 'visual') && modalHolds() && !colonKey(event)) return
+				if ((mode === 'normal' || mode === 'visual' || mode === 'text' || mode === 'textVisual') && modalHolds() && !colonKey(event)) return
 				if (event.ctrlKey && event.altKey) return
 				// NORMAL owns the keys, and the field the shell left focused — the
 				// composer, which a click deliberately does not turn into INSERT — does
@@ -355,7 +439,7 @@
 			 * @returns whether the layer took the key.
 			 */
 			const keyHelp = (event) => {
-				if (event.code === 'Escape' || (event.code === 'KeyQ' && !event.ctrlKey)) { setMode('normal'); return true }
+				if (event.code === 'Escape' || (event.code === 'KeyQ' && !event.ctrlKey)) { setMode(helpBack); return true }
 				const height = window.innerHeight
 				const step = event.code === 'KeyJ' || event.code === 'ArrowDown' ? 40
 					: event.code === 'KeyK' || event.code === 'ArrowUp' ? -40

@@ -144,6 +144,10 @@ html[data-purifier-view-rail] [data-conversation-tabs] > button + button {
   margin-top: 12px;
 }
 
+html[data-purifier-view-rail] [data-conversation-tabs] > button {
+  transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
+}
+
 html[data-purifier-view-rail] [data-conversation-tabs] > button:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }

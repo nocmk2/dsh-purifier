@@ -312,7 +312,7 @@
   corner-shape: round;
   background: var(--dsw-alias-border-l3);
   cursor: pointer;
-  transition: background 120ms var(--ds-ease-in-out, ease);
+  transition:background var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .${CONFIG_CLASS}-switch[aria-checked='true'] {
@@ -396,7 +396,7 @@
   white-space: nowrap;
   overflow: hidden;
   cursor: pointer;
-  transition: color 120ms var(--ds-ease-in-out, ease);
+  transition:color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .${CONFIG_CLASS}-segment:hover:not(:disabled),
@@ -466,7 +466,7 @@
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
-  transition: border-color 120ms var(--ds-ease-in-out, ease);
+  transition:border-color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .${CONFIG_CLASS}-searchField:focus-within {
@@ -526,7 +526,7 @@
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
-  transition: background 120ms var(--ds-ease-in-out, ease);
+  transition:background var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .${CONFIG_CLASS}-searchClear:hover {
@@ -573,11 +573,11 @@
   cursor: pointer;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
-  transition: background 120ms var(--ds-ease-in-out, ease);
+  transition:background var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .${CONFIG_CLASS}-button:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-active);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .${CONFIG_CLASS}-save {

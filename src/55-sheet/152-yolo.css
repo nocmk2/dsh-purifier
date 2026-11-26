@@ -31,7 +31,7 @@
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+  transition: color var(--purifier-feedback-ms) var(--purifier-feedback-ease), border-color var(--purifier-feedback-ms) var(--purifier-feedback-ease), background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .dsh-purifier-yolo:hover {

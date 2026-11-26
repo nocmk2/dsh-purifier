@@ -11,16 +11,20 @@
     "build": "node assemble.mjs",
     "check": "node scripts/check.mjs",
     "check:all": "node scripts/check.mjs --all",
+    "host": "node scripts/host-contract.mjs",
     "test": "node scripts/check.mjs --group portable --strict",
     "test:browser": "node scripts/check.mjs --group browser --strict",
     "test:unit": "node scripts/check.mjs --suite unit",
     "lint": "node assemble.mjs --check && eslint . --max-warnings 0",
     "typecheck": "tsc --project tsconfig.json",
-    "ci": "npm run lint && npm run typecheck && npm test",
+    "ci": "npm run lint && npm run typecheck && npm test && npm run host",
     "cindy": "node cindy.test.mjs",
     "command": "node command.test.mjs",
     "complete": "node complete.test.mjs",
     "core": "node core.test.mjs",
+    "contrast": "node scripts/contrast.mjs",
+    "deck": "node deck.browser.mjs",
+    "effort": "node effort-slider.browser.mjs",
     "explain": "node explain.test.mjs",
     "form": "node form.browser.mjs",
     "head": "node head.browser.mjs",
@@ -31,6 +35,7 @@
     "marks": "node mark-table.mjs && node assemble.mjs",
     "next": "node next.test.mjs",
     "order": "node order.test.mjs",
+    "pet": "node pet.browser.mjs",
     "probe": "node probe.mjs",
     "side": "node side.test.mjs",
     "wordmark": "node wordmark.browser.mjs",
@@ -68,12 +73,24 @@
     "./import-probe": {
       "default": "./lib/import-probe.js"
     },
-    "./preset-*": {
-      "default": "./lib/presets/*/index.js"
+    "./preset-protoss": {
+      "default": "./lib/presets/protoss/index.js"
     },
-    "./preset-*/package.json": "./lib/presets/*/package.json",
-    "./preset-*/locale/en.json": "./lib/presets/*/locale/en.json",
-    "./preset-*/locale/zh.json": "./lib/presets/*/locale/zh.json",
+    "./preset-protoss/package.json": "./lib/presets/protoss/package.json",
+    "./preset-protoss/locale/en.json": "./lib/presets/protoss/locale/en.json",
+    "./preset-protoss/locale/zh.json": "./lib/presets/protoss/locale/zh.json",
+    "./preset-zerg": {
+      "default": "./lib/presets/zerg/index.js"
+    },
+    "./preset-zerg/package.json": "./lib/presets/zerg/package.json",
+    "./preset-zerg/locale/en.json": "./lib/presets/zerg/locale/en.json",
+    "./preset-zerg/locale/zh.json": "./lib/presets/zerg/locale/zh.json",
+    "./preset-terran": {
+      "default": "./lib/presets/terran/index.js"
+    },
+    "./preset-terran/package.json": "./lib/presets/terran/package.json",
+    "./preset-terran/locale/en.json": "./lib/presets/terran/locale/en.json",
+    "./preset-terran/locale/zh.json": "./lib/presets/terran/locale/zh.json",
     "./test/harness": {
       "default": "./test/core-harness.js"
     },
@@ -87,9 +104,9 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",
-    "@deepseek-ai/dsh-tools": "*",
-    "@deepseek-ai/dsh-agent-preset": "*",
-    "@deepseek-ai/dsh-session": "*"
+    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-agent-preset": ">=0.2.0-rc.2 <0.3.0",
+    "@deepseek-ai/dsh-session": ">=0.2.0-rc.2 <0.3.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {

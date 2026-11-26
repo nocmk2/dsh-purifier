@@ -18,6 +18,8 @@ html [class*='_sidebarCol'] button[class*='_newSession']:has([class*='_newSessio
   border: none;
   background: transparent;
   font-weight: 400;
+  /* The row's hover is this bundle's; its easing is the bundle's too. */
+  transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 html [class*='_sidebarCol'] button[class*='_newSession']:has([class*='_newSessionContent'] > [class*='_newSessionLabel']):hover {

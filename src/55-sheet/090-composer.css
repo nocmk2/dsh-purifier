@@ -153,12 +153,11 @@ html [data-composer-card] [class*='_row'] {
    The button is still the shell's: its slot order, its handler, its label and
    its focus are untouched. Only its dress is. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'] {
-  /* The shell's own outline send arrow — the artwork its icon set draws for a
-     send on the queue's rows — on its 16-unit grid at the regular stroke, in an
-     SVG mask so it takes currentColor. The shell already draws its own marks
-     this way — the composer's chevron is the same kind of data URI in its
-     stylesheet. */
-  --dsh-purifier-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke-width='1'%3E%3Cpath d='M6.97211 1.94476C7.55785 1.35914 8.50767 1.35919 9.09343 1.94476L13.921 6.77228L13.2138 7.47939L8.38632 2.65187C8.19108 2.45682 7.87443 2.45677 7.67922 2.65187L2.74397 7.58711L2.03687 6.88L6.97211 1.94476Z' fill='%23000'/%3E%3Cpath d='M7.97571 14.5732L8.02421 2.34139' stroke='%23000'/%3E%3C/svg%3E");
+  /* A hollow right-pointing triangle, on the same 16-unit grid as the shell's
+     other composer marks, in an SVG mask so it takes currentColor. Its three
+     corners are stroked with round joins: the glyph is a send control, not a
+     play button with the hard points of a shipped media glyph. */
+  --dsh-purifier-send-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M3.6 3.4L12.4 8L3.6 12.6Z' stroke='%23000' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
   position: absolute;
   inset: auto 8px 6px auto;
   margin: 0;
@@ -195,7 +194,7 @@ html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:dis
    shell's arrow on this button is one filled path — a stem and a chevron welded
    together at a solid glyph's weight, drawn for a white arrow on a blue disc —
    and printed on the card in its own ink, that fill reads heavier than the
-   microphone's stroke beside it. The replacement is the outline arrow above at
+   microphone's stroke beside it. The replacement is the hollow triangle above at
    the microphone's 18px. It takes currentColor through a mask, so the state rules
    above are what colour it, and the shipped svg keeps its place in the tree for
    the label that names it. */
@@ -213,19 +212,31 @@ html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary']:not
   mask: var(--dsh-purifier-send-mark) center / 18px 18px no-repeat;
 }
 
-/* The stop is the one state that keeps a surface at rest. A bare mark would be
-   the wrong signal while a run is going: interrupting has to be findable, so the
-   disc comes back at the ghost-active weight the shell gives an engaged
-   control, with the square in the label's ink. The local name is carried twice
-   so that these rules outrank every rule written on the button's own selector,
-   whatever state the send's rules come to match. */
+/* The stop is flat, like the send beside it.
+ *
+ * It used to keep the shell's engaged-control surface at rest — the ghost-active
+ * fill, with the square in the label's ink — on the argument that interrupting
+ * had to be findable. On the card's own margin that fill is the light theme's
+ * light grey, and it lands on the run edge's graphite: a white pill standing in
+ * the middle of the strip, which is the one control on the card whose shape was
+ * never meant to be a surface. The findability is carried by the strip instead —
+ * a lit edge and a moving light are not things a reader misses — so the button
+ * itself is the bare mark, and the pointer's answer is the same ghost step the
+ * send takes.
+ *
+ * The local name is carried twice so that these rules outrank every rule written
+ * on the button's own selector, whatever state the send's rules come to match. */
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect) {
-  background: var(--dsw-alias-button-ghost-active-fill, #43454a);
+  background: transparent;
   color: var(--dsw-alias-label-primary, #f9fafb);
 }
 
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect):hover:not(:disabled) {
-  background: var(--dsw-alias-button-ghost-active-hover, #61666b);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect):active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 /* The stop glyph is redrawn rather than restyled: the shipped rect fills 10 of
@@ -242,8 +253,14 @@ html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][cla
 html [data-composer-card] [class*='_standardControls'] ~ [class*='_primary'][class*='_primary']:has(> svg > rect)::before {
   content: '';
   display: block;
-  width: 9px;
-  height: 9px;
-  border-radius: 2.5px;
-  background: currentColor;
+  /* The shipped glyph's own size — 10 of 16 units — drawn as an outline at the
+     1.2px the composer sheet's arrow uses, not as a filled square. Beside a hairline
+     arrow a filled mark reads as a blob; the outline is the same icon in the same
+     hand, and it is what the run edge's own strip draws while a turn is out. */
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1.2px solid currentColor;
+  border-radius: 3px;
+  background: transparent;
 }

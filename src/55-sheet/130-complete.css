@@ -46,8 +46,14 @@
 	cursor: pointer;
 	/* The one part of the ghost the pointer may reach. */
 	pointer-events: auto;
+	/* The hover below is this bundle's own surface, so its easing is too. */
+	transition: background-color var(--purifier-feedback-ms) var(--purifier-feedback-ease);
 }
 
 .dsh-purifier-complete-key:hover {
+	background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dsh-purifier-complete-key:active {
 	background: var(--dsw-alias-interactive-bg-active);
 }
