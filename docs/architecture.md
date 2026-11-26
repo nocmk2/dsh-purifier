@@ -15,12 +15,11 @@ dsh-purifier/
 ├── lib/
 │   ├── client.js              GENERATED from src/, committed for the DSH loader
 │   ├── index.js               Handwritten host plugin, Config and routes
-│   ├── pet-manifest.js        Handwritten clip naming rule, pools and URLs
 │   ├── core/                  Handwritten orchestration engine
 │   ├── import/                Handwritten readers and session import
 │   ├── cindy/                 Handwritten external-agent bridge
 │   ├── workspace-order.js     Handwritten workspace bundle adaptation
-│   └── presets/, pet/         Runtime presets and assets
+│   └── presets/               Runtime preset modules and assets
 ├── *.test.mjs                 Existing host suite entrypoints (kept compatible)
 ├── *.browser.mjs              Existing browser suite entrypoints
 ├── verify.mjs                 Static, stub-runtime and host-contract orchestration
@@ -49,9 +48,9 @@ dsh-purifier/
    stubs. Installed-shell contracts and profile-boot probes have separate scopes.
 4. **The assertion recorder is per suite.** Extracted verification modules take
    the recorder explicitly, so state does not leak between independently run tests.
-5. **Fixtures must say what they fake.** File-based browser fixtures supply an
-   empty pet manifest to avoid unrelated media loads. Other HTTP requests retain
-   their own handlers/errors. This is not pet-media coverage.
+5. **Fixtures must say what they fake.** File-based browser fixtures stub the
+   routes a `file://` page cannot serve, and every other HTTP request retains its
+   own handler or error.
 
 The two legacy verification drivers still contain long, stateful interaction
 journeys. This change extracts independent fixtures and stylesheet contracts, not

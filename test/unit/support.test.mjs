@@ -120,17 +120,17 @@ test('runner cancellation terminates a running suite and rejects no work as a pa
 	assert.equal(already.code, null)
 })
 
-test('browser boot serves only the pet asset route and delegates every other request', async () => {
-	const calls = []
-	const window = { fetch: async (url, init) => { calls.push({ url, init }); return { status: 503 } } }
-	vm.runInNewContext(BOOT, { window })
-	const response = await window.fetch('/purifier/pet/manifest.json')
-	assert.equal(response.ok, true)
-	assert.equal(JSON.stringify(await response.json()), '{"idle":[],"action":[],"click":[]}')
-	assert.equal(window.__petManifestReads, 1)
-	const init = { method: 'POST' }
-	assert.equal((await window.fetch('/purifier/side', init)).status, 503)
-	assert.deepEqual(calls, [{ url: '/purifier/side', init }])
+test('browser boot serves the side declaration route and delegates every other request', async () => {
+const calls = []
+const window = { fetch: async (url, init) => { calls.push({ url, init }); return { status: 503 } } }
+vm.runInNewContext(BOOT, { window })
+const response = await window.fetch('/purifier/side')
+assert.equal(response.ok, true)
+assert.equal(JSON.stringify(await response.json()), '{"ok":true,"pairs":[]}')
+const init = { method: 'POST' }
+assert.equal((await window.fetch('/purifier/side', init)).status, 503)
+assert.equal((await window.fetch('/purifier/other')).status, 503)
+assert.deepEqual(calls, [{ url: '/purifier/side', init }, { url: '/purifier/other', init: undefined }])
 })
 
 test('asar reads packed UTF-8 entries without cached content and rejects invalid ranges', t => {

@@ -2,7 +2,7 @@
   "name": "dsh-purifier",
   "version": "0.0.1",
   "private": true,
-  "description": "DSH Web profile bundle: command deck, sidebar rail, vim layer, pet, caret, composer flow edge, completion, and the Purifier core orchestration engine",
+  "description": "DSH Web profile bundle: command deck, sidebar rail, vim layer, caret, composer flow edge, completion, and the Purifier core orchestration engine",
   "icon": "./icon.svg",
   "type": "module",
   "main": "./lib/index.js",
@@ -37,7 +37,6 @@
     "marks": "node mark-table.mjs && node assemble.mjs",
     "next": "node next.test.mjs",
     "order": "node order.test.mjs",
-    "pet": "node pet.browser.mjs",
     "probe": "node probe.mjs",
     "side": "node side.test.mjs",
     "wordmark": "node wordmark.browser.mjs",
@@ -161,7 +160,6 @@
     "profile-bundle",
     "command-palette",
     "vim",
-    "desktop-pet",
     "orchestration"
   ]
 }

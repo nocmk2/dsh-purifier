@@ -169,7 +169,6 @@ try {
 
 	let seen = await state()
 	check('the bundle installs its stylesheet', seen.styles === 1, String(seen.styles))
-	check('the pet manifest is served by the fixture without loading media', await tab.evaluate(() => window.__petManifestReads === 1))
 	check('apply adds one overlay and no more', seen.overlays === 1, String(seen.overlays))
 	check('the layer starts in NORMAL', seen.mode === 'NORMAL', String(seen.mode))
 

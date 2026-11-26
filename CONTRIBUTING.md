@@ -49,7 +49,7 @@ host modules out of `lib/` without updating their callers and package consumers.
 | --- | --- |
 | `npm test` | Artifact freshness, tooling unit tests, portable static/stub verification, and ten host-without-host suites |
 | `npm run test:unit` | `node:test` tests for assembly, environment resolution, reporting, ASAR reads, browser boot and runner lifecycle |
-| `npm run test:browser` | Main browser drive, conversation head, effort slider, pet, blank Session, preset icons and package icon pixels |
+| `npm run test:browser` | Main browser drive, conversation head, effort slider, command deck, blank Session, preset icons and package icon pixels |
 | `npm run check` | Existing default integration checks plus tooling unit tests; reads an installed DSH |
 | `npm run check:all` | Default checks plus live core/probe/import checks, form and icons |
 | `npm run host` | The host contract: `dsh --profile <probe> --dump-config-schema`, judged on `unsupported` rows and unexpected error paths; skips when no DSH or probe profile is installed |
@@ -78,7 +78,7 @@ automatic retries hide intermittent failures.
 **One browser suite at a time.** The runner is serial, but starting two suites by
 hand — or a suite next to another Chromium job — starves the keyboard journeys
 and produces timing failures that vanish on a re-run. Run `npm run test:browser`,
-`npm run form`, `npm run pet` and `npm run effort` sequentially.
+`npm run form` and `npm run effort` sequentially.
 
 `--strict` (and CI) rejects skipped prerequisites instead of reporting them as a
 pass. Portable mode explicitly does **not** verify installed DSH service names,

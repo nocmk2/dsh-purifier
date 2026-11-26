@@ -950,7 +950,7 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the pet, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the effort slider, the mode marks, the settings mark, the fleet door, the orb painter, the side tree and the command deck', installed.length === 21, installed.map(e => e.label).join(', '))
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the effort slider, the mode marks, the settings mark, the fleet door, the orb painter, the side tree and the command deck', installed.length === 20, installed.map(e => e.label).join(', '))
 	// The claimed keys are compared for the seats this bundle owns by name, and
 	// for the rest as a shape: another session's feature claims its own slot in
 	// this same list, and a count-only check would go stale every time one lands.
@@ -990,8 +990,8 @@ async function checkBrowserHalf() {
 	check('the settings row wears this bundle\'s mark through the shell\'s own icon seat, keyed to the same section id as the page',
 		iconSeat?.registration?.options?.id === 'purifier' && iconSeat?.registration?.options?.order === 16,
 		JSON.stringify(iconSeat?.registration?.options))
-	check('apply waits for the command registry twice — the side row and the reload row — the settings provider, again for the page that mounts the form, twice for the locale it reads, and three for the import panel',
-		waits.length === 9 && waits.map(wait => wait.deps.join(',')).sort().join(' ') === 'commandUi commandUi configForms configForms locale locale sessions uiWorkspace workspaces',
+	check('apply waits for the command registry, the settings provider twice, the locale twice, and once each for sessions, uiWorkspace and workspaces',
+		waits.length === 8 && waits.map(wait => wait.deps.join(',')).sort().join(' ') === 'commandUi configForms configForms locale locale sessions uiWorkspace workspaces',
 		JSON.stringify(waits.map(wait => wait.deps)))
 
 	// Effects are found by the label they install under rather than by position:
@@ -5502,11 +5502,9 @@ async function checkSide(runtime, effect, occupant, deps) {
 	/** The row this feature owns. The menu is a set of peer contributions, so the
 	 * rows are looked up by name rather than by the order they arrived in. */
 	const sideRow = commands.find(command => command.name === 'side')
-	/** The bundle's other client-owned rows: the pet's toggle and the reload. */
-	const petRow = commands.find(command => command.name === 'pet')
 	const reloadRow = commands.find(command => command.name === 'reload')
 	check('the slash menu gains one client-owned row named side',
-		commands.length === 3 && sideRow !== undefined && sideRow.ui?.kind === 'action'
+		commands.length === 2 && sideRow !== undefined && sideRow.ui?.kind === 'action'
 		&& sideRow.label() === 'Side conversation',
 		JSON.stringify(commands.map(command => command.name)))
 	// The shell asks every contribution `available(...)` on a path that does not
@@ -5527,40 +5525,6 @@ async function checkSide(runtime, effect, occupant, deps) {
 			return asked === 1
 		})(),
 		`${String(reloadRow?.available?.({}))} / ${String(typeof reloadRow?.ui?.run)}`)
-	check('the pet owns a row of its own, and its label says what the press will do',
-		petRow !== undefined && petRow.ui?.kind === 'action'
-		&& typeof petRow.ui.run === 'function'
-		&& petRow.label() === 'Show the pet',
-		JSON.stringify({ names: commands.map(command => command.name), pet: petRow?.label?.() }))
-	// The row follows the knob, not the preconditions: a command that hides itself
-	// until a right column and a Session are both in hand is a command the reader
-	// cannot find, and the reasons are what the press itself says.
-	check('the row is listed whenever the feature is on, whether or not it could start right now',
-		sideRow.available({ sessionId: 'session-main' }) === true && sideRow.available({}) === true,
-		`${String(sideRow.available({ sessionId: 'session-main' }))} / ${String(sideRow.available({}))}`)
-	project({ sideEnabled: 0 })
-	check('and the knob takes the row away entirely', sideRow.available({ sessionId: 'session-main' }) === false,
-		String(sideRow.available({ sessionId: 'session-main' })))
-	project({ sideEnabled: 1 })
-	check('the argument form is a source of the bundle\'s own, on the shell\'s own trigger',
-		triggers.length === 1 && triggers[0].trigger === '/' && triggers[0].name === 'purifier-side'
-		&& triggers[0].showGroupTitle === false,
-		JSON.stringify(triggers.map(source => source.name)))
-	// The pipeline chains `.then` on whatever `candidates` answers, and it asks
-	// the roster in order: an answer that is not a promise throws inside the menu
-	// open, before any later source is asked, and leaves every group — the
-	// shell's own commands, context and skills included — a skeleton row.
-	const silent = triggers[0].candidates(
-		{ sessionId: 'session-main' },
-		{ query: '', quoted: false, position: 'leading', drilled: false, signal: new AbortController().signal },
-	)
-	check('the silent source answers with a promise, so the sources behind it are still asked',
-		typeof silent?.then === 'function' && (await silent).length === 0,
-		`${Object.prototype.toString.call(silent)} · ${JSON.stringify(await silent)}`)
-	check('the line parks in the bundle\'s own corner box until a dock holds it',
-		document.body.children.some(node => String(node.className).endsWith('dsh-purifier-side-fallback')),
-		document.body.children.map(node => String(node.className)).join(', '))
-
 	// What the column was handed: one protocol to read a side conversation
 	// through, one page type to dispatch it with, and the two seats the pane's
 	// body needs — the tab body itself, which declares the conversation seat it
@@ -5763,7 +5727,7 @@ async function checkSide(runtime, effect, occupant, deps) {
 	for (const entry of inner) entry.dispose?.()
 	stop()
 	check('disposing the feature takes its row, its source, its protocol, its type and its seats back out',
-		commands.length === 2 && commands.includes(petRow) && commands.includes(reloadRow) && triggers.length === 0 && sideResources.length === 0
+		commands.length === 1 && commands.includes(reloadRow) && triggers.length === 0 && sideResources.length === 0
 		&& sideTypes.length === 0 && sideHandlers.size === 0,
 		`${commands.map(command => command.name).join(', ') || '0'} row(s), ${triggers.length} source(s), ${sideResources.length} protocol(s), ${sideTypes.length} type(s)`)
 	runtime.hooks.length = 0

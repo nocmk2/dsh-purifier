@@ -6,6 +6,11 @@ that had drifted from the code, a feature that shipped in `lib/client.js` but no
 in Git, a documentation section that did not exist, two engine tools that answered
 with an error.
 
+> **Split:** the pet — its overlay, `/pet` command, media, tests and documentation —
+> now lives in the independent `../cindy-pet/dsh-plugin` bundle. Items 1–3 and the
+> pet part of item 8 below describe the round as it stood in this bundle before
+> that split; `dsh-purifier` no longer ships the feature or its knobs.
+
 The state this plan was written against (measured in this checkout, before the
 work below):
 
@@ -29,9 +34,9 @@ work below):
 | 3 | **The pet, corrected** | Four faults found while documenting and testing it: the idle chain still played under `prefers-reduced-motion: reduce`; a cancelled pointer left the box where the half-drag put it; `data-tap` was written for every reaction with nothing reading it; and the overlay only heard a knob through the form's own write path, so a projection that said `petEnabled: 0` never reached it | Each is fixed at its cause and pinned by the pet suite |
 | 4 | **The form fixture reads today's shell** | The installed theme bundle no longer ships `var tokens = "…"`; it ships template literals. `parseTheme` returned 0 bytes, so the token-dependent half of the form suite was measuring a page with no design tokens | `parseTheme` collects the token payloads in both literal shapes, and the suite is green |
 | 5 | **The clipped hint** | `vimEnabled`'s 86-character hint looked like a copy defect and the last census called it a known failure | Closed by 4, not by a copy change: with the tokens present the card measures its real width and the hint fits. Shortening good copy would have hidden the actual fault |
-| 6 | **The knob table, guarded** | The table said forty-one values and omitted `flowEnabled`/`flowDrift`; the form drew forty-three. The existing check read the rows that were there, never whether the set was complete | The table carries all forty-three plus the wordmark, the section's spelled count matches, and `verify.mjs` fails on a missing row or a stale count |
+| 6 | **The knob table, guarded** | The table said forty-one values and omitted `flowEnabled`/`flowDrift`; the form drew forty-three. The existing check read the rows that were there, never whether the set was complete | The table carried every knob of that round plus the wordmark, the section's spelled count matched, and `verify.mjs` fails on a missing row or a stale count. After the pet split the bundle declares forty-one |
 | 7 | **Doc assets, guarded** | A screenshot referenced by a section can be renamed or left untracked and nothing notices; `docs/effort-slider.png` was exactly that | `verify.mjs` resolves every local image/link in `README.md` and `docs/*.md` against the tree |
-| 8 | **Track what ships** | The effort slider's source, the pet's `/pet` command, `effort-slider.browser.mjs`, `scripts/contrast.mjs` and `docs/effort-slider.png` were untracked although the assembled client and the README depended on them. Two scratch images sat at the repository root | Those files are tracked, the scratch images are out of the tree, and the suites stay green |
+| 8 | **Track what ships** | The effort slider's source, the pet's `/pet` command (since moved to `../cindy-pet/dsh-plugin`), `effort-slider.browser.mjs`, `scripts/contrast.mjs` and `docs/effort-slider.png` were untracked although the assembled client and the README depended on them. Two scratch images sat at the repository root | Those files are tracked, the scratch images are out of the tree, and the suites stay green |
 | 9 | **CONTRIBUTING tells the truth** | Its *Known baseline failures* block described three failures that no longer existed, and said `check:all` was not claimed green | The block is a *Baseline* section: the current state, what the old reds actually were, the one-browser-at-a-time rule, and — added at the end — the one red the installed build still has |
 | 10 | **This file, kept** | A plan is worth reading next month only if it says what happened | The status table below carries the evidence each item closed on |
 | 11 | **The engine's child schema** | `core_run` could not start a single child: the installed workflow runtime rejects a schema whose property carries `enum` without `type` (`schema.properties.status.enum requires type or oneOf`) | Both report schemas declare their type beside the enum, and a portable unit test pins the subset rule |
@@ -53,19 +58,19 @@ work below):
 - **Reloading the running profile.** Items 11, 12 and 15 are fixed in the
   repository, but this session's already-loaded copy of the plugin still holds
   the old code. The engine's tools and the order patch take effect when the app
-  reloads the profile (⌘Q and reopen, as the pet's own notes say); the portable
+  reloads the profile (⌘Q and reopen, as the plugin's own notes say); the portable
   tests do not depend on that reload.
 
 ## Status
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
-| 1 | The pet, documented | **done** | `README.md` §*The pet*, the *What it is* bullet, the host-needs sentence, and `docs/pet-preview.png` — which the docs-asset guard now resolves |
-| 2 | The pet, tested | **done** | `pet.browser.mjs` — all 26 checks pass; `test/unit/pet-media.test.mjs` — 4 tests, including 640×360/24fps/VP9+alpha read from all ten clips with ffprobe; registered in `test/suites.mjs` (`default`, `browser`) and `package.json` (`pet`) |
-| 3 | The pet, corrected | **done** | `src/33-pet.js`: the still frame under reduce, the cancelled drag's restore, the removed `data-tap`, and `watchTuning` instead of a bare `LIVE` entry. The suite checks the first three; the fourth is what made the knob-off check fail before the fix |
+| 1 | The pet, documented | **moved** | Now `../cindy-pet/dsh-plugin/README.md` and `docs/pet-preview.png`; `dsh-purifier` no longer documents a pet |
+| 2 | The pet, tested | **moved** | Now `../cindy-pet/dsh-plugin/test/pet.browser.mjs` (29 checks) and `test/pet-manifest.test.mjs` (4 tests, including 640×360/24fps/VP9+alpha read from all ten clips with ffprobe) |
+| 3 | The pet, corrected | **moved** | Now `../cindy-pet/dsh-plugin/src/10-pet.js`: the still frame under reduce, the cancelled drag's restore, and `watchTuning` instead of a bare `LIVE` entry. The independent suite covers the first two; the knob watcher is what the knob-off check exercises |
 | 4 | The form fixture reads today's shell | **done** | `parseTheme` reads quoted and template-literal payloads; `npm run form` → `all 47 checks passed` (was 5 red) |
 | 5 | The clipped hint | **closed by 4** | No copy change. The form suite's `every hint fits the two lines its card gives it` passes with the real tokens, which is what the "clip" was measuring |
-| 6 | The knob table, guarded | **done** | `flowEnabled`/`flowDrift` rows added, `Forty-three`; `verify.mjs` gains "a row for every knob" and "the count it opens with". A doctored README (row deleted, count changed) produced exactly those two failures plus the docs one, and was restored |
+| 6 | The knob table, guarded | **done** | `flowEnabled`/`flowDrift` rows added, the count updated; after the split the table says `Forty-one`; `verify.mjs` gains "a row for every knob" and "the count it opens with". A doctored README (row deleted, count changed) produced exactly those two failures plus the docs one, and was restored |
 | 7 | Doc assets, guarded | **done** | `checkDocsAssets` in `verify.mjs`: 38 targets resolved, 1 outside the tree (`../bloub`). A doctored image path failed it |
 | 8 | Track what ships | **done** | The feature sources and the docs still are staged with `git add`; the two root scratch images moved to `.tmp/root-scratch/`. `assemble --check`, lint and the suites stay green |
 | 9 | CONTRIBUTING tells the truth | **done** | `CONTRIBUTING.md` §*Baseline* replaces the old block, the one-browser-at-a-time rule sits next to the runner's description, and the `order` suite's known red is recorded there with its cause |

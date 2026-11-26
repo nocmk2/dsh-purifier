@@ -4,8 +4,7 @@
 
 Profile bundle for DSH Web: clears the sidebar's background, gives the brand
 row a custom wordmark and a pointer-following bot, and adds a keyboard-first
-command deck (`⌘⇧K` / `Ctrl+Shift+K`), a vim layer, a draggable pet and a
-composer flow edge. It also carries **purifier core** — an orchestration engine
+command deck (`⌘⇧K` / `Ctrl+Shift+K`), a vim layer and a composer flow edge. It also carries **purifier core** — an orchestration engine
 with three agent modes, Protoss, Zerg and Terran, that appear in the mode picker
 beside Standard and Creator.
 
@@ -40,14 +39,6 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   carries a ball with two eyes punched through it, aimed at the pointer. It
   ranks below the official occupant's default, so that registration stays and
   yields the cell.
-- **A pet in the corner.** A character of the bundle's own — carried as
-  transparent clips rather than drawn in CSS — stands in the page's bottom-right
-  corner: 190px wide by default, idling on a loop, stepping into a short action
-  now and then, and answering a press with a reaction. Two `<video>` elements
-  take turns, so a clip boundary is an opacity change rather than a blink; the
-  corner stays the page's everywhere but her body; she can be dragged and is
-  remembered where she was left; and `/pet` in the composer stands her down or
-  back up. She ships off; the switch is opt-in. See [The pet](#the-pet).
 - **`/reload`.** One press fetches the page again. The shell hot-swaps this
   bundle's client half over a long-lived event stream, and that stream is the
   part that goes quiet — a machine that slept, a tunnel that reconnected, a host
@@ -274,7 +265,7 @@ occupant, and a vim layer that drives the whole shell from the keyboard:
   Session is written through the persistence seam the agent loop itself uses, and
   the panel reports what landed and opens it. See [The import](#the-import).
 
-Everything except the bot, the pet, the rail, the notices, the vim layer, the
+Everything except the bot, the rail, the notices, the vim layer, the
 completion, the approval note, the side conversation, the command line, the
 command deck, the core board, the import panel and the order patch is pure CSS
 and applies to whatever mounts later. The bot shadows one cell, by the priority
@@ -294,10 +285,7 @@ of its own rather than an effect on the shell. The approval note takes the
 approval card's detail cell and asks the host for one sentence, the completion's
 call about a different text; the core board takes a seat in the session head and
 reads what the engine posted, the one route here whose answer another row of this
-package wrote. The pet asks the host for its own media and nothing else: the node
-half lists `lib/pet/` as a manifest and streams one clip per file, so adding an
-action is dropping a clip into that directory, not teaching either half a name.
-The notices and the command deck ask nothing of the host at all: the notices
+package wrote. The notices and the command deck ask nothing of the host at all: the notices
 follow the shell's own Session status and speak through the platform's
 notifications, while the deck reads the page the shell has already rendered and
 presses the nodes it found there. The order
@@ -2565,73 +2553,6 @@ crossing it when the pointer does; leave them at the measured 28.49°/28.62° an
 the reference's own look is what ships, which is what `docs/preview.png` was
 drawn from.
 
-## The pet
-
-`petEnabled` ships at `0`: the overlay is mounted and the manifest is read, but
-she stays out of the page until the form's switch or `/pet` stands her up.
-
-![The character at her own 190px, standing in the page's bottom-right corner](docs/pet-preview.png)
-
-`src/33-pet.js` mounts one overlay — a `div` carrying two `<video>` elements and
-the single ellipse that answers a pointer — and `src/55-sheet/033-pet.css`
-dresses it. It stands outside the reconciler like the rest of this bundle's
-paint: the elements are created once, live for the life of the window, and
-change only when a knob moves or a clip ends.
-
-**The clips belong to the host, and the page names none of them.** The node half
-lists `lib/pet/` and groups each file by the first word of its name — `idle-…`
-for the loop, `action-…` for what she does on her own, `click-…` for what a
-press does — then serves the grouped lists at `/purifier/pet/manifest.json`,
-each entry carrying the URL the browser half loads. Adding a clip is dropping a
-file into `lib/pet/`; neither half learns its name. The manifest is read with
-`cache: 'no-store'`, because the file list is what the bundle on disk ships and
-a cached copy would outlive an edit.
-
-**Two elements, because one would blink.** A `<video>` that swaps its `src`
-unmounts its decoder around the file, and the character leaves the page for a
-frame at every clip boundary. Two elements take turns instead: while the front
-one plays, the one behind is handed the next clip and preloads it, and promotion
-is an opacity change under a 180ms transition on an element that is already
-decoded. A clip that has not decoded within four seconds is played anyway rather
-than freezing the chain; the `canplay` that then lands still moves it on.
-
-| | |
-|---|---|
-| Stands | fixed in the bottom-right corner, 18px in from both edges, above the composer in `z-index`, `aria-hidden`, muted, `playsinline`, no picture-in-picture, out of the tab order |
-| Size | `petSize` wide, 96–384px; the clip's own 16:9 frame gives the height, so one number sets the whole box |
-| Chain | the first clip is an idle when the bundle ships one; after an idle, 45% of the time an action, after an action 15% — a departure, not a slideshow; a bundle with no idles runs its actions, and one with no clips draws nothing |
-| Press | a pointer down begins a drag; released under 4px of travel it is a press, which plays one `click` clip and hands the frame back to what was already queued |
-| Drag | the box follows the pointer, clamped wholly on screen with 8px to every edge; a cancelled pointer puts it back where the drag began rather than leaving the half-drag standing |
-| Remembered | a dragged box is written to `localStorage` under `purifier:pet-pos` and wins over the corner in the next window; a box the window can no longer hold is pulled back on screen, on a window resize and when the width knob grows |
-| Hit area | only a centred ellipse, 58% by 72% of the box, answers a pointer: the rest of the overlay is `pointer-events: none`, so the page under the corner keeps its clicks |
-| Still | under `prefers-reduced-motion: reduce` the first frame is loaded and stood in front but never played, and no second clip is fetched — a press starts nothing. Turning the preference back on starts the frame already in front |
-| Hidden tab | a tab that is not in front pauses its clips; coming back starts the front one again rather than resuming a decoded backlog |
-| Off | `petEnabled` off pauses the clips and takes the box out of the page without asking for a clip. The manifest is still read, so the switch is not a request to the host |
-| Unmount | the sources are dropped and the elements removed, so a remount requests the clips again instead of holding decoded megabytes |
-
-**`/pet` is the knob, said from the composer.** The slash menu's row is a
-client-owned command registered through `ctx.commandUi`: a label that says which
-way the next press goes — *Show the pet* or *Hide the pet* — a description, and
-one action. Its write goes through the same path the form's own switch takes, so
-the pet follows in the same frame and the host is told the value a reload should
-come back with. Nothing about it becomes a model message, for the reason `/side`
-is bare: the command's answer is the pet appearing or leaving, not a line in the
-transcript.
-
-**What it costs.** Two elements, one manifest read per window, and clips only
-while she is on and the document is visible. A hidden tab pauses them; a reader
-who asked for less motion never gets a loop at all. Nothing here re-renders
-React, and a drag is two style writes and a clamp against the window's size on
-each pointer event — no read per frame.
-
-`pet.browser.mjs` drives the player against a stub page: the manifest read and
-the first clip arriving as an idle, a synthetic `ended` handing the frame to the
-clip preloaded behind it, a press playing a `click` clip and returning to the
-chain, a drag writing its corner to storage and a second window mounting there,
-the knob off taking the box away and pausing the media, the corners passing a
-pointer through while the body does not, and reduced motion holding the first
-frame without fetching a second clip.
-
 ## The wordmark
 
 The brand row's second cell is `sidebar.brand.name`, the slot the shipped
@@ -4199,7 +4120,7 @@ the working directory afterwards holds whatever the workers claim to have done.
 
 ## Knobs
 
-Forty-three values are configurable, plus the wordmark; nothing else needs
+Forty-one values are configurable, plus the wordmark; nothing else needs
 editing. They live in the host half's `Config` and reach the browser through the
 settings projection, so the same fields are editable three ways, in this order
 of precedence:
@@ -4267,8 +4188,6 @@ trip, and its own three declarations are compared instead.
 | `flowEnabled` | 1 | 0–1 | The composer's right-hand edge while a turn runs: the shell's neutral laid down from the card's outline, a sheen sweeping it, a white wire on the outline itself, and the whole margin as the control that stops the turn. 1 draws the edge and stands the shell's stop disc down while it is up, 0 leaves the shell's own send and stop buttons |
 | `flowDrift` | 2.4 | 0–12 | Seconds for that edge's sheen to travel it once; 0 holds the light still while a turn runs |
 | `fleetEnabled` | 1 | 0–1 | The Fleet door in the right sidebar's start page: the Fleet view `dsh-context` registers in the conversation, mounted as a panel of that column. 1 lists it and opens it; 0 leaves the column the doors the shell ships. The door needs that plugin — with no Fleet tab of its own to mount, nothing is listed |
-| `petEnabled` | 0 | 0–1 | The IP pet in the page's bottom-right corner: a transparent clip that idles, steps into a short action, and answers a press. 1 stands her there; 0 leaves the page without her and asks for no clip. `/pet` in the composer flips this switch from the keyboard, and its row says which way the next press goes |
-| `petSize` | 190 | 96–384 | How wide the pet is drawn, in pixels. The height follows the clip's own 16:9 frame, so this one number sets the whole size; she starts 18px in from the corner's edges and can be dragged from there |
 | `logoText` | `PURIFIER` | 32 characters | The wordmark beside the sidebar's mark — the one string field, edited in place on the sidebar rather than in this form |
 
 ### The form
@@ -4340,9 +4259,9 @@ The control is chosen from the range the host declares rather than from taste:
 
 | Range | Control | Knobs |
 |---|---|---|
-| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `nextEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled`, `petEnabled` |
+| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `nextEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled` |
 | a few named stops | a segmented control, each stop named and — for the caret — drawn | `railMarks`, `caretStyle`, `viewRail` |
-| anything else | a slider, with a box beside it for a typed value | the other twenty-three |
+| anything else | a slider, with a box beside it for a typed value | the other twenty-two |
 
 The box beside a slider is a text field rather than a number box, because the
 caret this bundle draws can only be placed where a script can read the caret's

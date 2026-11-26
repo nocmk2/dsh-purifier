@@ -12,7 +12,6 @@ export const suites = [
 	{ id: 'browser', args: ['verify.browser.mjs'], timeout: 300_000 },
 	{ id: 'head', args: ['head.browser.mjs'] },
 	{ id: 'effort-slider', args: ['effort-slider.browser.mjs'] },
-	{ id: 'pet', args: ['pet.browser.mjs'] },
 	{ id: 'deck', args: ['deck.browser.mjs'] },
 	{ id: 'home', args: ['home.browser.mjs'] },
 	{ id: 'wordmark', args: ['wordmark.browser.mjs'] },
@@ -30,8 +29,8 @@ const host = ['complete', 'next', 'side', 'todo', 'last', 'command', 'board', 'e
 /** @type {Record<string, string[]>} */
 export const groups = {
 	portable: ['artifact', 'unit', 'portable-verify', ...host],
-	default: ['artifact', 'unit', 'verify', 'browser', 'head', 'effort-slider', 'pet', 'deck', 'home', 'wordmark', ...host.slice(0, 5), 'order', ...host.slice(5)],
-	browser: ['artifact', 'browser', 'head', 'effort-slider', 'pet', 'deck', 'home', 'icons', 'logo'],
+	default: ['artifact', 'unit', 'verify', 'browser', 'head', 'effort-slider', 'deck', 'home', 'wordmark', ...host.slice(0, 5), 'order', ...host.slice(5)],
+	browser: ['artifact', 'browser', 'head', 'effort-slider', 'deck', 'home', 'icons', 'logo'],
 	live: ['core', 'probe', 'imports'],
 }
 groups.all = [...groups.default, ...groups.live, 'form', 'icons', 'logo']

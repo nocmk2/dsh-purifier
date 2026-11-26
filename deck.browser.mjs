@@ -49,11 +49,6 @@ const server = http.createServer((request, response) => {
 		response.end(JSON.stringify({ ok: true, pairs: [] }))
 		return
 	}
-	if (url.pathname === '/purifier/pet/manifest.json') {
-		response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' })
-		response.end(JSON.stringify({ idle: [], action: [], click: [] }))
-		return
-	}
 	if (url.pathname === '/favicon.ico') {
 		response.writeHead(204)
 		response.end()
