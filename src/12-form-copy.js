@@ -115,6 +115,11 @@
 				en: { title: 'Fleet door', note: 'The agent family in the right sidebar: the Fleet view dsh-context draws, opened as a panel beside the chat.' },
 				zh: { title: '编队入口', note: '右栏里的 Agent 家族：把 dsh-context 画的编队视图开在对话旁边。' },
 			},
+			{
+				id: 'snow',
+				en: { title: 'Snowfall', note: 'Falling snow across the window, thin caps on every card and button, and frost creeping across card corners.' },
+				zh: { title: '落雪与霜冻', note: '窗内飘落雪花，卡片与按钮顶缘积起薄雪，卡片角落凝结冰霜。' },
+			},
 		]
 
 		/**
@@ -168,6 +173,8 @@
 			{ key: 'flowEnabled', group: 'flow', control: 'switch' },
 			{ key: 'flowDrift', group: 'flow', control: 'slider', step: 0.1 },
 			{ key: 'fleetEnabled', group: 'fleet', control: 'switch' },
+			{ key: 'snowEnabled', group: 'snow', control: 'switch' },
+			{ key: 'snowFrost', group: 'snow', control: 'slider', step: 5 },
 		]
 
 		/**
@@ -222,6 +229,8 @@
 				flowEnabled: { label: 'Composer flow edge', unit: '', hint: 'On: a lit right edge on the composer stops a running turn when pressed. Off: the shell’s own send and stop buttons.' },
 				flowDrift: { label: 'Light travel', unit: 's', hint: 'Seconds for the gradient to sweep the edge once; 0 holds the light still while a turn runs.' },
 				fleetEnabled: { label: 'Show the Fleet door', unit: '', hint: 'On: the right sidebar’s start page lists Fleet beside Context, and picking it opens dsh-context’s own Fleet view as a panel of that column. Off: the column keeps the doors the shell ships. The door needs that plugin: with no Fleet tab of its own to mount, there is nothing to list.' },
+				snowEnabled: { label: 'Snowfall', unit: '', hint: 'On: snow falls, every card and button gathers a thin cap, and cards frost at the corners. Off: clear.' },
+				snowFrost: { label: 'Card frost', unit: '%', hint: 'How densely ice crystals and rime coat every card’s corners; 0 keeps only the snow caps.' },
 			},
 			zh: {
 				orbSpin: { label: '自转速度', unit: '弧度/秒', hint: '每秒转过的弧度，转一圈需要 2π ÷ 该值。4.6 约合 1.4 秒一圈，0 表示停住不转。' },
@@ -265,6 +274,8 @@
 				flowEnabled: { label: '输入框流光条', unit: '', hint: '开：运行时输入框右缘亮起流光，点它停止。关：恢复自带的发送/停止按钮与运行提示。' },
 				flowDrift: { label: '流光速度', unit: '秒', hint: '光沿竖边扫过一次所需秒数。0 表示运行时常亮不动。' },
 				fleetEnabled: { label: '显示编队入口', unit: '', hint: '开：右栏起始页在“上下文”旁列出“编队”，点开就是 dsh-context 自己的编队视图，作为这一栏的一个面板。关：右栏只保留系统自带的入口。这个入口依赖那个插件：它自己没有编队标签页时，这里就没有可挂的视图，也就不会列出。' },
+				snowEnabled: { label: '飘雪与积雪', unit: '', hint: '开：窗口飘雪，卡片和按钮顶缘积雪，卡片角落结霜。关：恢复干净界面。' },
+				snowFrost: { label: '卡片冰霜', unit: '%', hint: '每张卡片角落冰晶与霜粒的浓淡；0 只保留积雪。' },
 			},
 		}
 

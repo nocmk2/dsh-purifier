@@ -135,6 +135,12 @@
         # leaves the column the doors the shell ships. The door needs that
         # plugin — with no Fleet tab of its own to mount, nothing is listed.
         fleetEnabled: 1
+        # Snowfall across the window with a thin snow cap on every card and button
+        # and frozen frost crystals in every card's corners; 1 on, 0 off.
+        snowEnabled: 1
+        # Intensity of every card's frozen frost crystals and rime (0-100%);
+        # 0 keeps only falling snow and the snow caps.
+        snowFrost: 100
         # The wordmark drawn beside the sidebar mark. It is typed in place on
         # the sidebar — double-click the text — and stored here, at most 32
         # characters; emptying it clears the wordmark.

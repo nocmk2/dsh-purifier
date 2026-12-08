@@ -1,0 +1,13 @@
+/* Full-viewport snowfall, card/button snow drift, and frozen card-corner frost.
+   Lives in the body at z-index 8 — above the docked composer seat (7), below an
+   open trigger menu (9), the shell's floating menus (100), the caret (30), the
+   rail flyouts and cards (12-14), and modals — and takes neither pointer events
+   nor layout. */
+.dsh-purifier-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

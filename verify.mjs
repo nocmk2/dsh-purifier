@@ -950,7 +950,7 @@ async function checkBrowserHalf() {
 		}
 	}
 	api.apply(ctx)
-	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the effort slider, the mode marks, the settings mark, the fleet door, the orb painter, the side tree and the command deck', installed.length === 20, installed.map(e => e.label).join(', '))
+	check('apply installs the stylesheet, the wordmark watch, the sidebar rail, the view rail, the running groups, the notices, the vim layer, the caret, the next prompts, the side conversation, the command line, the core board, the run edge, the effort slider, the mode marks, the settings mark, the fleet door, the orb painter, the side tree, the snowfall and the command deck', installed.length === 21, installed.map(e => e.label).join(', '))
 	// The claimed keys are compared for the seats this bundle owns by name, and
 	// for the rest as a shape: another session's feature claims its own slot in
 	// this same list, and a count-only check would go stale every time one lands.
@@ -1000,11 +1000,12 @@ async function checkBrowserHalf() {
 	const noop = () => () => {}
 	const stylesheetEffect = installed.find(entry => entry.label === 'purifier: stylesheet') ?? { label: 'purifier: stylesheet (missing)', callback: noop }
 	const orbEffect = installed.find(entry => entry.label === 'purifier: loader orbs') ?? { label: 'purifier: loader orbs (missing)', callback: noop }
+	const snowEffect = installed.find(entry => entry.label === 'purifier: snowfall') ?? { label: 'purifier: snowfall (missing)', callback: noop }
 	// The caret's own effect is driven last, after the form: it points the stub's
 	// focus and its selection at a field of its own.
 	const caretEffect = installed.find(entry => entry.label === 'purifier: caret') ?? { label: 'purifier: caret (missing)', callback: noop }
-	check('the sheet, the orb painter and the caret install as effects',
-		stylesheetEffect.callback !== noop && orbEffect.callback !== noop && caretEffect.callback !== noop, installed.map(entry => entry.label).join(', '))
+	check('the sheet, the orb painter, the snowfall and the caret install as effects',
+		stylesheetEffect.callback !== noop && orbEffect.callback !== noop && snowEffect.callback !== noop && caretEffect.callback !== noop, installed.map(entry => entry.label).join(', '))
 
 	const disposeStylesheet = run(stylesheetEffect)
 	const head = runtime.document.head
@@ -1031,6 +1032,7 @@ async function checkBrowserHalf() {
 	checkWordmarkSheet(tag?.textContent ?? '')
 	checkTuning(tag, runtime, projected, subscribers)
 	checkOrb(tag?.textContent ?? '', orbEffect.callback, runtime, projected, subscribers)
+	checkSnow(tag?.textContent ?? '', snowEffect.callback, runtime, projected, subscribers, serve)
 	checkMobileEntry(tag?.textContent ?? '')
 	checkViewRail(tag?.textContent ?? '')
 	checkMiniRail(tag?.textContent ?? '')
@@ -2892,6 +2894,74 @@ function checkOrb(css, effect, runtime, projected, subscribers) {
 	check('unmounting removes the canvases and the animation', runtime.document.body.children.length === 0, String(runtime.document.body.children.length))
 	check('and drops the watch it took on the rows', orbWatches[0]?.targets.length === 0, String(orbWatches[0]?.targets.length))
 	delete globalThis.MutationObserver
+}
+
+/**
+ * Drive the snowfall effect on the stubbed canvas and clock: mount, paint,
+ * toggle off and back on through the settings projection, and clean up.
+ * @param css - assembled stylesheet text.
+ * @param effect - snowfall effect callback.
+ * @param runtime - stubbed window, document, canvas and clock.
+ * @param projected - settings value the checks move.
+ * @param subscribers - scope listeners, called after `projected` moves.
+ * @param serve - flushes pending `ctx.inject` waits.
+ */
+function checkSnow(css, effect, runtime, projected, subscribers, serve) {
+	check('the snowfall canvas is fixed decoration outside the pointer path',
+		css.includes('.dsh-purifier-snow') && css.includes('pointer-events: none') && css.includes('z-index: 8'))
+	const beforeListeners = runtime.windowListeners()
+	const cleanup = effect()
+	serve()
+	runtime.tick(0)
+	const canvas = runtime.document.body.children.find(el => el.className === 'dsh-purifier-snow')
+	check('snowfall mounts one aria-hidden viewport canvas',
+		canvas !== undefined && canvas.tagName === 'canvas' && canvas.attributes['aria-hidden'] === 'true',
+		String(canvas?.className))
+	check('a frame paints falling snowflakes across the viewport',
+		(canvas?.dots?.length ?? 0) >= 48, `${canvas?.dots?.length ?? 0} flake(s)`)
+	// TPS is read from the shell's activity pill. Drive three speeds through
+	// enough frames to settle the easing, and read the radius the canvas stub
+	// recorded for the same viewport.
+	const tpsPill = runtime.node('span')
+	runtime.serve('[data-composer-stat="activity"]', [tpsPill])
+	const meanFlakeRadius = () => {
+		const dots = canvas?.dots ?? []
+		return dots.length === 0 ? 0 : dots.reduce((sum, dot) => sum + dot.r, 0) / dots.length
+	}
+	const flakesAtTps = (tps, from) => {
+		tpsPill.textContent = `${tps} tok/s`
+		for (let at = 0; at < 40; at += 1) {
+			runtime.now = from + at * 50
+			runtime.tick(runtime.now)
+		}
+		return meanFlakeRadius()
+	}
+	const slowFlakes = flakesAtTps(0, 1_600)
+	const midFlakes = flakesAtTps(60, 3_600)
+	const fastFlakes = flakesAtTps(120, 5_600)
+	check('higher TPS draws larger falling snowflakes',
+		slowFlakes > 0 && midFlakes > slowFlakes && fastFlakes > midFlakes,
+		`0=${slowFlakes.toFixed(2)}px 60=${midFlakes.toFixed(2)}px 120=${fastFlakes.toFixed(2)}px`)
+	const prev = { ...projected.value }
+	projected.value = { ...prev, snowEnabled: 0 }
+	subscribers.forEach(listener => listener())
+	check('turning snowEnabled off removes the snowfall canvas',
+		runtime.document.body.children.find(el => el.className === 'dsh-purifier-snow') === undefined,
+		String(runtime.document.body.children.length))
+	projected.value = { ...prev, snowEnabled: 1, snowFrost: 80 }
+	subscribers.forEach(listener => listener())
+	runtime.tick(100)
+	const restored = runtime.document.body.children.find(el => el.className === 'dsh-purifier-snow')
+	check('turning snowEnabled back on restores the snowfall canvas',
+		restored !== undefined && (restored.dots?.length ?? 0) >= 48, `${restored?.dots?.length ?? 0} flake(s)`)
+	projected.value = prev
+	subscribers.forEach(listener => listener())
+	cleanup()
+	const afterListeners = runtime.windowListeners()
+	check('disposing snowfall removes its canvas and window listener',
+		runtime.document.body.children.find(el => el.className === 'dsh-purifier-snow') === undefined
+			&& (afterListeners.resize ?? 0) === (beforeListeners.resize ?? 0),
+		`children=${runtime.document.body.children.length} resize=${beforeListeners.resize ?? 0}->${afterListeners.resize ?? 0}`)
 }
 
 /**

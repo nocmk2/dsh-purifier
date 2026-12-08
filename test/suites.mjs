@@ -14,6 +14,7 @@ export const suites = [
 	{ id: 'effort-slider', args: ['effort-slider.browser.mjs'] },
 	{ id: 'deck', args: ['deck.browser.mjs'] },
 	{ id: 'home', args: ['home.browser.mjs'] },
+	{ id: 'snow', args: ['snow.browser.mjs'] },
 	{ id: 'wordmark', args: ['wordmark.browser.mjs'] },
 	...['complete', 'next', 'side', 'todo', 'last', 'order', 'command', 'board', 'explain', 'import', 'cindy']
 		.map(id => ({ id, args: [`${id}.test.mjs`] })),
@@ -29,8 +30,8 @@ const host = ['complete', 'next', 'side', 'todo', 'last', 'command', 'board', 'e
 /** @type {Record<string, string[]>} */
 export const groups = {
 	portable: ['artifact', 'unit', 'portable-verify', ...host],
-	default: ['artifact', 'unit', 'verify', 'browser', 'head', 'effort-slider', 'deck', 'home', 'wordmark', ...host.slice(0, 5), 'order', ...host.slice(5)],
-	browser: ['artifact', 'browser', 'head', 'effort-slider', 'deck', 'home', 'icons', 'logo'],
+	default: ['artifact', 'unit', 'verify', 'browser', 'head', 'effort-slider', 'deck', 'home', 'snow', 'wordmark', ...host.slice(0, 5), 'order', ...host.slice(5)],
+	browser: ['artifact', 'browser', 'head', 'effort-slider', 'deck', 'home', 'snow', 'icons', 'logo'],
 	live: ['core', 'probe', 'imports'],
 }
 groups.all = [...groups.default, ...groups.live, 'form', 'icons', 'logo']

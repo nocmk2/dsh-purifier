@@ -45,6 +45,7 @@
     "order": "node order.test.mjs",
     "probe": "node probe.mjs",
     "side": "node side.test.mjs",
+    "snow": "node snow.browser.mjs",
     "wordmark": "node wordmark.browser.mjs",
     "todo": "node todo.test.mjs",
     "last": "node last.test.mjs"

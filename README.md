@@ -35,7 +35,7 @@ A DeepSeek Harness (`dsh`) profile bundle that turns the Web workspace into a tr
 
 ### Cross-Agent Import & Live Settings
 - **Session importer**: pull existing conversations from Claude Code, Codex, Gemini CLI, OpenCode, Cursor CLI, Factory Droid, Grok CLI, Cline, DeepSeek CLI, and Cindy directly into DSH sessions.
-- **Searchable `Settings → Purifier` page**: 41 live-clamped knobs (`orbSpin`, `glowEnabled`, `railWidth`, `vimEnabled`, `flowEnabled`, `yoloEnabled`, and more) applied immediately without waiting for save.
+- **Searchable `Settings → Purifier` page**: 43 live-clamped knobs (`orbSpin`, `glowEnabled`, `railWidth`, `vimEnabled`, `flowEnabled`, `yoloEnabled`, `snowEnabled`, and more) applied immediately without waiting for save.
 
 ---
 

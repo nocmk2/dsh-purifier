@@ -4130,7 +4130,7 @@ the working directory afterwards holds whatever the workers claim to have done.
 
 ## Knobs
 
-Forty-one values are configurable, plus the wordmark; nothing else needs
+Forty-three values are configurable, plus the wordmark; nothing else needs
 editing. They live in the host half's `Config` and reach the browser through the
 settings projection, so the same fields are editable three ways, in this order
 of precedence:
@@ -4198,6 +4198,8 @@ trip, and its own three declarations are compared instead.
 | `flowEnabled` | 1 | 0–1 | The composer's right-hand edge while a turn runs: the shell's neutral laid down from the card's outline, a sheen sweeping it, a white wire on the outline itself, and the whole margin as the control that stops the turn. 1 draws the edge and stands the shell's stop disc down while it is up, 0 leaves the shell's own send and stop buttons |
 | `flowDrift` | 2.4 | 0–12 | Seconds for that edge's sheen to travel it once; 0 holds the light still while a turn runs |
 | `fleetEnabled` | 1 | 0–1 | The Fleet door in the right sidebar's start page: the Fleet view `dsh-context` registers in the conversation, mounted as a panel of that column. 1 lists it and opens it; 0 leaves the column the doors the shell ships. The door needs that plugin — with no Fleet tab of its own to mount, nothing is listed |
+| `snowEnabled` | 1 | 0–1 | Snowfall across the window: every visible card gathers a snow drift along its top edge and frozen crystals in its corners, while every visible button gets a thinner snow cap; 1 draws it, 0 leaves the shell clear. Falling flakes and card frost crystals follow the composer's published TPS — 0 tok/s is 0.7×, 120+ tok/s is 1.45× — easing flakes between sizes and rebuilding cached frost at each stable level; with no published speed they hold 1×. Snow drifts, frosted footprints and collision geometry never scale. If the independent Cindy pet bundle is on, flakes entering `.cindy-pet-hit` disappear and emit a throttled `purifier:snow-hit` on her overlay |
+| `snowFrost` | 100 | 0–100 | Intensity of the frozen frost crystals and rime in every card's corners, in percent; 0 keeps only falling snow and the card/button snow caps |
 | `logoText` | `PURIFIER` | 32 characters | The wordmark beside the sidebar's mark — the one string field, edited in place on the sidebar rather than in this form |
 
 ### The form
@@ -4255,11 +4257,11 @@ wore the gear for a tenth of a second on every open is a flash a reader would se
 
 ![The configuration form, in the light reading](./form-light.png)
 
-The page is seventeen sections — the orb and its glow, the bot's gaze,
+The page is eighteen sections — the orb and its glow, the bot's gaze,
 the sidebar rail, the caret, Vim, the completion, the next prompts, the side
 conversation, the command line, the session head, the notifications, the
-approval note, yolo, the core board, the import, the flow edge and the Fleet
-door — in the order the host half declares its fields, so grouping never
+approval note, yolo, the core board, the import, the flow edge, the Fleet
+door and snowfall — in the order the host half declares its fields, so grouping never
 reorders a knob. Each section carries a one-line note
 saying what its knobs are about, and each knob is a card: its name, what its
 value is counted in, the control, and one sentence about what moving it does to
@@ -4269,9 +4271,9 @@ The control is chosen from the range the host declares rather than from taste:
 
 | Range | Control | Knobs |
 |---|---|---|
-| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `nextEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled` |
+| off and on | a switch, the shell's own 36×20 capsule | `glowEnabled`, `sideEnabled`, `cmdEnabled`, `caretEnabled`, `vimEnabled`, `vimAutoInsert`, `completeEnabled`, `nextEnabled`, `notifyEnabled`, `explainEnabled`, `yoloEnabled`, `coreBoardEnabled`, `importEnabled`, `flowEnabled`, `railCardNote`, `fleetEnabled`, `snowEnabled` |
 | a few named stops | a segmented control, each stop named and — for the caret — drawn | `railMarks`, `caretStyle`, `viewRail` |
-| anything else | a slider, with a box beside it for a typed value | the other twenty-two |
+| anything else | a slider, with a box beside it for a typed value | the other twenty-three |
 
 The box beside a slider is a text field rather than a number box, because the
 caret this bundle draws can only be placed where a script can read the caret's
@@ -4281,7 +4283,7 @@ step the slider takes and held at the bound the field declares.
 
 A knob that has left the value this bundle ships says `已改` beside its name and
 offers `恢复`: one knob back to its shipped value, without touching the other
-forty. Forty-one knobs is a form where "which of these did I move?" is a
+forty-two. Forty-three knobs is a form where "which of these did I move?" is a
 question worth answering without a reload.
 
 The Settings seat is also the one that searches. `src/72-settings-page.js` mounts

@@ -47,6 +47,8 @@
 			railCardNote: 1,
 			railCardNoteMs: 8000,
 			fleetEnabled: 1,
+			snowEnabled: 1,
+			snowFrost: 100,
 		}
 		/**
 		 * The declared defaults, kept apart from the live table: the projection
@@ -105,6 +107,8 @@
 			railCardNote: [0, 1],
 			railCardNoteMs: [1000, 20000],
 			fleetEnabled: [0, 1],
+			snowEnabled: [0, 1],
+			snowFrost: [0, 100],
 		}
 		/**
 		 * The row id the bundle patch declares. It is the Loader entry's id, and
@@ -170,4 +174,6 @@
 			railCardNote: 'A line on the rail’s hover card saying what that Session is working on, read from its own recent conversation by the model the composition already selects; 1 asks for it, 0 leaves the card to the title, the state and the folder',
 			railCardNoteMs: 'Deadline for one hover-card summary, in milliseconds; the card draws without it when it is reached',
 			fleetEnabled: 'The Fleet door in the right sidebar’s start page: the Fleet view dsh-context registers in the conversation, mounted as a panel of that column and opened beside the chat; 1 lists it and opens it, 0 leaves the column the doors the shell ships',
+			snowEnabled: 'Snowfall across the window with a thin snow cap on every card and button and frost crystals in every card’s corners; 1 draws it, 0 leaves the shell clear',
+			snowFrost: 'Intensity of the frozen frost crystals and rime in every card’s corners, as a percentage; 0 leaves only falling snow and the snow caps',
 		}
