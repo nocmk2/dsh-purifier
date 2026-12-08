@@ -1,0 +1,12 @@
+{
+  "name": "dsh-purifier-film",
+  "private": true,
+  "type": "module",
+  "description": "Offline macro WebGL2 product-film renderer for dsh-purifier",
+  "scripts": {
+    "film:test": "node scripts/render-film.mjs --mode=test",
+    "film:bench": "node scripts/render-film.mjs --mode=bench",
+    "film": "node scripts/render-film.mjs --mode=full",
+    "film:encode": "node scripts/encode-film.mjs"
+  }
+}

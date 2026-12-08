@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1280, initial-scale=1.0" />
+  <title>dsh-purifier — HTML Twin</title>
+  <style>
+    :root {
+      --bg: #07090d;
+      --sidebar: #090c11;
+      --surface: #11151d;
+      --surface-elev: #171c26;
+      --surface-card: #141820;
+      --hairline: rgba(255, 255, 255, 0.085);
+      --hairline-mid: rgba(255, 255, 255, 0.16);
+      --ink-bright: #ffffff;
+      --ink-primary: #eceff4;
+      --ink-secondary: #8c95a6;
+      --ink-muted: #525c6e;
+      --accent: #4d85ff;
+      --accent-soft: rgba(77, 133, 255, 0.16);
+      --accent-border: rgba(77, 133, 255, 0.72);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html, body {
+      width: 1280px;
+      height: 800px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      position: relative;
+    }
+
+    .shell {
+      width: 1280px;
+      height: 800px;
+      display: grid;
+      grid-template-columns: 248px 1fr;
+      background:
+        radial-gradient(ellipse 840px 520px at 56% 32%, rgba(255, 255, 255, 0.018), transparent 72%),
+        var(--bg);
+      position: relative;
+    }
+
+    /* ---------------- Left Transparent Sidebar ---------------- */
+    .sidebar {
+      height: 800px;
+      padding: 16px 12px 14px;
+      background: linear-gradient(180deg, rgba(16, 20, 27, 0.62) 0%, rgba(7, 9, 13, 0.88) 100%);
+      border-right: 1px solid rgba(255, 255, 255, 0.055);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand-row {
+      height: 36px;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .bot-mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #e5e9f0;
+      position: relative;
+      flex: none;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.14);
+    }
+
+    .bot-eyes {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .bot-eye {
+      width: 3.5px;
+      height: 5.5px;
+      border-radius: 999px;
+      background: #07090d;
+    }
+
+    .wordmark {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--ink-bright);
+    }
+
+    .new-session-row {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink-primary);
+      font-size: 13.5px;
+      margin-bottom: 14px;
+    }
+
+    .ws-group-title {
+      height: 26px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-bottom: 4px;
+    }
+
+    .session-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+
+    .session-row {
+      height: 40px;
+      padding: 0 10px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border: 1px solid transparent;
+      position: relative;
+    }
+
+    .session-row.is-active {
+      background: rgba(255, 255, 255, 0.065);
+      border-color: rgba(255, 255, 255, 0.09);
+    }
+
+    .session-row.is-running {
+      box-shadow: 0 0 18px -4px rgba(255, 255, 255, 0.14);
+    }
+
+    .session-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .orb-canvas {
+      width: 14px;
+      height: 14px;
+      flex: none;
+    }
+
+    .idle-dot {
+      width: 6px;
+      height: 6px;
+      margin: 0 4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.24);
+      flex: none;
+    }
+
+    .session-name {
+      font-size: 13px;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .session-row:not(.is-active):not(.is-running) .session-name {
+      color: var(--ink-secondary);
+    }
+
+    .session-age {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      flex: none;
+    }
+
+    .sidebar-footer {
+      height: 36px;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid rgba(255, 255, 255, 0.055);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    /* ---------------- Main Workspace Column ---------------- */
+    .main {
+      position: relative;
+      height: 800px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .session-head {
+      height: 54px;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .head-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-bright);
+    }
+
+    .head-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .core-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--hairline);
+      color: var(--ink-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .core-trigger.is-accent {
+      border-color: var(--accent-border);
+      background: rgba(77, 133, 255, 0.11);
+      color: var(--ink-bright);
+    }
+
+    .core-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      background: var(--ink-secondary);
+    }
+
+    .core-trigger.is-accent .core-dot {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* Side view switcher rail */
+    .view-rail {
+      position: absolute;
+      left: 14px;
+      top: 72px;
+      width: 32px;
+      padding: 4px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .rail-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-muted);
+    }
+
+    .rail-btn.is-active {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--ink-primary);
+    }
+
+    /* Conversation background */
+    .thread {
+      flex: 1;
+      padding: 22px 96px 0 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .msg-user {
+      align-self: flex-end;
+      max-width: 620px;
+      padding: 11px 16px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 14px;
+      color: var(--ink-primary);
+      line-height: 1.5;
+    }
+
+    .msg-assistant {
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: #c5ccd8;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .code-snippet {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #0b0e14;
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #9ba5b7;
+    }
+
+    /* ---------------- Floating Overlay 1: Command Deck ---------------- */
+    .deck-backdrop {
+      position: absolute;
+      inset: 54px 0 0 0;
+      background: rgba(4, 6, 9, 0.38);
+      pointer-events: none;
+    }
+
+    .deck-modal {
+      position: absolute;
+      left: 148px;
+      top: 108px;
+      width: 540px;
+      border-radius: 16px;
+      background: #131720;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+      overflow: hidden;
+    }
+
+    .deck-search {
+      height: 54px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .deck-search-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 17px;
+      font-weight: 500;
+      color: var(--ink-bright);
+    }
+
+    .deck-caret {
+      display: inline-block;
+      width: 2px;
+      height: 19px;
+      background: var(--ink-bright);
+      vertical-align: middle;
+      margin-left: 1px;
+    }
+
+    .deck-search-right {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .deck-body {
+      padding: 10px 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .deck-group-label {
+      padding: 6px 10px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    .deck-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid transparent;
+    }
+
+    .deck-item.is-selected {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .deck-item.is-accent {
+      background: rgba(77, 133, 255, 0.12);
+      border-color: rgba(77, 133, 255, 0.62);
+    }
+
+    .deck-item-title {
+      font-size: 15.5px;
+      font-weight: 500;
+      color: var(--ink-bright);
+    }
+
+    .deck-item-sub {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .deck-match {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .deck-enter {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .deck-foot {
+      height: 36px;
+      padding: 0 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.075);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    /* ---------------- Floating Overlay 2: Purifier Core Board ---------------- */
+    .core-board {
+      position: absolute;
+      right: 36px;
+      top: 62px;
+      width: 508px;
+      border-radius: 16px;
+      background: #12161e;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+      padding: 15px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .core-board-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .core-board-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--ink-secondary);
+    }
+
+    .core-phase-badge {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--ink-primary);
+    }
+
+    .core-phase-badge.is-accent {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      color: #dce8ff;
+    }
+
+    .core-objective {
+      font-size: 15.5px;
+      font-weight: 600;
+      color: var(--ink-bright);
+      letter-spacing: -0.01em;
+    }
+
+    .core-nodes {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .core-node {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .core-node.is-accent {
+      background: rgba(77, 133, 255, 0.12);
+      border-color: rgba(77, 133, 255, 0.70);
+    }
+
+    .core-node-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .core-node-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.42);
+      flex: none;
+    }
+
+    .core-node.is-done .core-node-dot {
+      background: #ffffff;
+    }
+
+    .core-node.is-accent .core-node-dot {
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .core-node-name {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-bright);
+      width: 68px;
+      flex: none;
+    }
+
+    .core-node-desc {
+      font-size: 13px;
+      color: #c5ccd8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .core-node-state {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      flex: none;
+    }
+
+    .core-node.is-accent .core-node-state {
+      color: #dbe8ff;
+      font-weight: 600;
+    }
+
+    .core-board-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+    }
+
+    /* ---------------- Composer Anchor Area ---------------- */
+    .composer-wrap {
+      position: absolute;
+      left: 96px;
+      right: 96px;
+      bottom: 42px;
+    }
+
+    /* Inline ! console above composer */
+    .cmd-console {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 168px;
+      border-radius: 14px;
+      background: #10141c;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      font-family: var(--font-mono);
+    }
+
+    .cmd-head {
+      height: 36px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .cmd-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .cmd-body {
+      padding: 11px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13.5px;
+      line-height: 1.48;
+      color: #d6dce6;
+    }
+
+    .cmd-line-bright {
+      color: var(--ink-bright);
+    }
+
+    .cmd-foot {
+      height: 32px;
+      padding: 0 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.075);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      background: rgba(0, 0, 0, 0.24);
+    }
+
+    /* Next-prompt tab + menu */
+    .next-layer {
+      position: absolute;
+      left: 18px;
+      right: 0;
+      bottom: 155px;
+      pointer-events: none;
+    }
+
+    .next-menu {
+      width: 472px;
+      margin-bottom: 10px;
+      border-radius: 14px;
+      background: #131720;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .next-row {
+      padding: 9px 11px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border: 1px solid transparent;
+    }
+
+    .next-row.is-accent {
+      background: rgba(77, 133, 255, 0.14);
+      border-color: rgba(77, 133, 255, 0.68);
+    }
+
+    .next-row-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .next-kind {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--ink-secondary);
+      flex: none;
+    }
+
+    .next-row.is-accent .next-kind {
+      background: var(--accent-soft);
+      color: #dce8ff;
+    }
+
+    .next-text {
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--ink-bright);
+    }
+
+    .next-key {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+    }
+
+    .next-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 22px;
+      padding: 0 9px;
+      border-radius: 8px 8px 0 0;
+      background: #141820;
+      border-top: 1px solid var(--accent-border);
+      border-left: 1px solid var(--accent-border);
+      border-right: 1px solid var(--accent-border);
+      color: #dbe8ff;
+      font-size: 11.5px;
+      font-weight: 500;
+      box-shadow: 0 -4px 12px -2px rgba(77, 133, 255, 0.35);
+    }
+
+    /* Composer Card (20px radius) */
+    .composer-card {
+      position: relative;
+      height: 156px;
+      border-radius: 20px;
+      background: #141820;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      padding: 18px 20px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .composer-focus-line {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent 0%, var(--accent) 18%, var(--accent) 82%, transparent 100%);
+      box-shadow: 0 2px 14px 1px rgba(77, 133, 255, 0.55);
+      pointer-events: none;
+    }
+
+    .composer-input-line {
+      font-size: 16.5px;
+      line-height: 1.45;
+      color: var(--ink-bright);
+      padding-right: 76px;
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      white-space: pre;
+    }
+
+    .composer-input-line.is-cmd {
+      font-family: var(--font-mono);
+      font-size: 15.5px;
+    }
+
+    .composer-caret {
+      display: inline-block;
+      width: 2px;
+      height: 20px;
+      background: var(--ink-bright);
+      margin-left: 1px;
+    }
+
+    .ghost-text {
+      color: #7d8696;
+    }
+
+    .tab-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 7px;
+      margin-left: 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: #e3ecff;
+    }
+
+    .vim-inline-badge {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 7px;
+      margin-right: 10px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: #e3ecff;
+    }
+
+    .composer-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-right: 72px;
+      color: var(--ink-secondary);
+      font-size: 13px;
+    }
+
+    .composer-controls-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .ctrl-plus {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-primary);
+      font-size: 16px;
+    }
+
+    .composer-send-btn {
+      position: absolute;
+      right: 16px;
+      bottom: 14px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-primary);
+      font-size: 16px;
+    }
+
+    /* Graphite Run Edge */
+    .flow-edge {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 68px;
+      border-radius: 0 20px 20px 0;
+      background: linear-gradient(90deg, rgba(20, 24, 32, 0) 0%, rgba(44, 49, 58, 0.72) 48%, rgba(62, 68, 79, 0.94) 100%);
+      border-right: 1.5px solid rgba(255, 255, 255, 0.65);
+      box-shadow: inset -1px 0 12px rgba(255, 255, 255, 0.20);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .flow-sheen {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 84px;
+      background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.24) 50%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .flow-stop {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 1;
+    }
+
+    .flow-stop-square {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      background: #ffffff;
+    }
+
+    /* Composer dock */
+    .composer-dock {
+      position: absolute;
+      left: 96px;
+      right: 96px;
+      bottom: 12px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      padding: 0 8px;
+    }
+
+    .vim-dock-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--ink-secondary);
+    }
+
+    .vim-dock-pill.is-accent {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      color: #dce8ff;
+    }
+
+    /* Simulated macOS pointer */
+    #cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+      z-index: 200;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+      transform-origin: 4px 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Left transparent sidebar -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <div class="bot-mark">
+          <div class="bot-eyes" id="bot-eyes">
+            <span class="bot-eye"></span>
+            <span class="bot-eye"></span>
+          </div>
+        </div>
+        <span class="wordmark">PURIFIER</span>
+      </div>
+
+      <div class="new-session-row">
+        <span>+</span>
+        <span>New Session</span>
+      </div>
+
+      <div class="ws-group-title">
+        <span>dsh-purifier</span>
+        <span>5</span>
+      </div>
+
+      <div class="session-list">
+        <div class="session-row is-active is-running">
+          <div class="session-left">
+            <canvas class="orb-canvas" id="orb-0" width="28" height="28"></canvas>
+            <span class="session-name">Ship Terran core board</span>
+          </div>
+          <span class="session-age">now</span>
+        </div>
+        <div class="session-row is-running">
+          <div class="session-left">
+            <canvas class="orb-canvas" id="orb-1" width="28" height="28"></canvas>
+            <span class="session-name">Fix command deck focus</span>
+          </div>
+          <span class="session-age">1m</span>
+        </div>
+        <div class="session-row">
+          <div class="session-left">
+            <span class="idle-dot"></span>
+            <span class="session-name">Redesign the composer edge</span>
+          </div>
+          <span class="session-age">4m</span>
+        </div>
+        <div class="session-row">
+          <div class="session-left">
+            <span class="idle-dot"></span>
+            <span class="session-name">Vim modal text layer</span>
+          </div>
+          <span class="session-age">12m</span>
+        </div>
+        <div class="session-row">
+          <div class="session-left">
+            <span class="idle-dot"></span>
+            <span class="session-name">Streamline product README</span>
+          </div>
+          <span class="session-age">35m</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>Plugins</span>
+        <span>Settings</span>
+        <span>📱</span>
+      </div>
+    </aside>
+
+    <!-- Main workspace -->
+    <main class="main">
+      <header class="session-head">
+        <div class="head-title">Ship Terran core board</div>
+        <div class="head-right">
+          <div class="core-trigger" id="core-trigger">
+            <span class="core-dot"></span>
+            <span id="core-trigger-label">core 3/4</span>
+            <span>⌄</span>
+          </div>
+          <span>Purifier · Terran</span>
+          <span>dsh-purifier</span>
+        </div>
+      </header>
+
+      <div class="view-rail">
+        <div class="rail-btn is-active">≡</div>
+        <div class="rail-btn">±</div>
+        <div class="rail-btn">◫</div>
+      </div>
+
+      <section class="thread">
+        <div class="msg-user">
+          Audit the composer edge, wire the Terran verifier gate, and confirm portable CI passes.
+        </div>
+        <div class="msg-assistant">
+          <div>
+            Assembling the Terran node graph across <strong>src/49-core-board.js</strong> and verifying the 20px composer card contract.
+          </div>
+          <div class="code-snippet">
+            <div>core_run(mode: "terran", nodes: ["plan", "patch", "verify", "summary"])</div>
+            <div>&nbsp;&nbsp;├─ plan&nbsp;&nbsp;&nbsp;&nbsp;✓ architecture &amp; 4-beat contract locked</div>
+            <div>&nbsp;&nbsp;├─ patch&nbsp;&nbsp;&nbsp;✓ compositor RGBA16F mipmap pipeline updated</div>
+            <div>&nbsp;&nbsp;└─ verify&nbsp;&nbsp;● running lint, typecheck &amp; 14 portable suites</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Overlay 1: Command Deck -->
+      <div class="deck-backdrop" id="deck-backdrop"></div>
+      <section class="deck-modal" id="deck-modal">
+        <div class="deck-search">
+          <div class="deck-search-left">
+            <span style="opacity:0.65;">⌘K</span>
+            <span id="deck-query-text"></span><span class="deck-caret"></span>
+          </div>
+          <div class="deck-search-right">5 results</div>
+        </div>
+        <div class="deck-body">
+          <div class="deck-group-label"><span>Sessions</span><span>3</span></div>
+          <div class="deck-item is-selected" id="deck-row-0">
+            <div>
+              <div class="deck-item-title" id="deck-title-0">Redesign the command deck</div>
+              <div class="deck-item-sub">Current · Session · Running</div>
+            </div>
+            <div class="deck-enter">↵</div>
+          </div>
+          <div class="deck-item">
+            <div>
+              <div class="deck-item-title" id="deck-title-1">Fix command deck focus</div>
+              <div class="deck-item-sub">Session · Running</div>
+            </div>
+          </div>
+          <div class="deck-item">
+            <div>
+              <div class="deck-item-title">Ship Terran core board</div>
+              <div class="deck-item-sub">Session · Waiting</div>
+            </div>
+          </div>
+          <div class="deck-group-label"><span>Actions</span><span>2</span></div>
+          <div class="deck-item">
+            <div>
+              <div class="deck-item-title">Reload this window</div>
+              <div class="deck-item-sub">Window · Refresh live bundle</div>
+            </div>
+          </div>
+          <div class="deck-item">
+            <div>
+              <div class="deck-item-title">Toggle Vim layer</div>
+              <div class="deck-item-sub">Purifier · Modal navigation</div>
+            </div>
+          </div>
+        </div>
+        <div class="deck-foot">
+          <span>↑ ↓ move &nbsp;&nbsp; ↵ open &nbsp;&nbsp; esc close</span>
+          <span>@ sessions &nbsp;&nbsp; &gt; actions</span>
+        </div>
+      </section>
+
+      <!-- Overlay 2: Purifier Core Board -->
+      <section class="core-board" id="core-board">
+        <div class="core-board-head">
+          <span class="core-board-title">PURIFIER CORE · TERRAN</span>
+          <span class="core-phase-badge" id="core-phase-badge">VERIFYING</span>
+        </div>
+        <div class="core-objective">Ship verifiable macro demo &amp; streamlined docs</div>
+        <div class="core-nodes">
+          <div class="core-node is-done">
+            <div class="core-node-left">
+              <span class="core-node-dot"></span>
+              <span class="core-node-name">plan</span>
+              <span class="core-node-desc">4-beat storyboard &amp; camera trajectory locked</span>
+            </div>
+            <span class="core-node-state">done</span>
+          </div>
+          <div class="core-node is-done">
+            <div class="core-node-left">
+              <span class="core-node-dot"></span>
+              <span class="core-node-name">patch</span>
+              <span class="core-node-desc">WebGL2 RGBA16F compositor &amp; HTML twin</span>
+            </div>
+            <span class="core-node-state">done</span>
+          </div>
+          <div class="core-node" id="core-node-verify">
+            <div class="core-node-left">
+              <span class="core-node-dot"></span>
+              <span class="core-node-name">verify</span>
+              <span class="core-node-desc">192-tap DoF &amp; 2880p AV1 gate</span>
+            </div>
+            <span class="core-node-state" id="core-verify-state">running</span>
+          </div>
+          <div class="core-node" id="core-node-summary">
+            <div class="core-node-left">
+              <span class="core-node-dot"></span>
+              <span class="core-node-name">summary</span>
+              <span class="core-node-desc">Awaiting verifier verdict before publish</span>
+            </div>
+            <span class="core-node-state">pending</span>
+          </div>
+        </div>
+        <div class="core-board-foot">
+          <span id="core-verdict-left">verifier gate: active · attempt 1/1</span>
+          <span>3 / 4 settled</span>
+        </div>
+      </section>
+
+      <!-- Composer Anchor -->
+      <div class="composer-wrap">
+        <!-- Inline ! Shell Console -->
+        <section class="cmd-console" id="cmd-console">
+          <div class="cmd-head">
+            <div class="cmd-head-left">
+              <span>!</span>
+              <span>zsh · ~/code/dsh-purifier</span>
+            </div>
+            <span id="cmd-status-label">running…</span>
+          </div>
+          <div class="cmd-body" id="cmd-body">
+            <div id="cmd-l0"></div>
+            <div id="cmd-l1"></div>
+            <div id="cmd-l2"></div>
+            <div id="cmd-l3"></div>
+          </div>
+          <div class="cmd-foot">
+            <span>↓ Send output to draft</span>
+            <span>↑ ↓ history &nbsp;&nbsp; esc close</span>
+          </div>
+        </section>
+
+        <!-- Next-prompt tab + menu -->
+        <div class="next-layer" id="next-layer">
+          <div class="next-menu" id="next-menu">
+            <div class="next-row" id="next-row-0">
+              <div class="next-row-left">
+                <span class="next-kind">Check</span>
+                <span class="next-text">Run browser &amp; form fixtures</span>
+              </div>
+              <span class="next-key">1</span>
+            </div>
+            <div class="next-row">
+              <div class="next-row-left">
+                <span class="next-kind">Carry</span>
+                <span class="next-text">Generate README animated WebP &amp; poster</span>
+              </div>
+              <span class="next-key">2</span>
+            </div>
+            <div class="next-row">
+              <div class="next-row-left">
+                <span class="next-kind">Open</span>
+                <span class="next-text">Inspect Purifier Core · Terran board</span>
+              </div>
+              <span class="next-key">3</span>
+            </div>
+          </div>
+          <div class="next-tab" id="next-tab">
+            <span>Next · 3 moves</span>
+            <span style="opacity:0.7;">Tab</span>
+          </div>
+        </div>
+
+        <!-- Composer Card -->
+        <div class="composer-card" id="composer-card">
+          <div class="composer-focus-line" id="composer-focus-line"></div>
+          <div class="composer-input-line" id="composer-input-line">
+            <span class="vim-inline-badge" id="vim-inline-badge" style="display:none;">NORMAL</span>
+            <span id="composer-draft-text"></span>
+            <span class="composer-caret" id="composer-caret"></span>
+            <span class="ghost-text" id="composer-ghost-text"></span>
+            <span class="tab-chip" id="composer-tab-chip">Tab</span>
+          </div>
+          <div class="composer-controls">
+            <div class="composer-controls-left">
+              <span class="ctrl-plus">+</span>
+              <span>Full access</span>
+              <span>DeepSeek V4.1 ⌄</span>
+              <span>Effort · High</span>
+            </div>
+            <span>🎙</span>
+          </div>
+          <div class="composer-send-btn" id="composer-send-btn">↑</div>
+
+          <!-- Graphite Running Flow Edge -->
+          <div class="flow-edge" id="flow-edge">
+            <div class="flow-sheen" id="flow-sheen"></div>
+            <div class="flow-stop">
+              <div class="flow-stop-square"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-dock">
+        <span>11.5M tok · cache 99% · 13%</span>
+        <span class="vim-dock-pill" id="vim-dock-pill">NORMAL</span>
+      </div>
+    </main>
+
+    <!-- Simulated macOS pointer in global 1280x800 screen coordinates -->
+    <svg id="cursor" viewBox="0 0 24 24">
+      <path d="M4.5 2.5L18.2 13.4L11.7 14.3L14.6 20.6L12.1 21.7L9.2 15.3L4.5 19.3V2.5Z"
+            fill="#ffffff" stroke="#07090d" stroke-width="1.6" stroke-linejoin="round" />
+    </svg>
+  </div>
+
+  <script type="module">
+    import { uiStateAt, lerp } from './story.js';
+
+    const $ = (id) => document.getElementById(id);
+
+    // Precomputed golden-angle spherical lattice for authentic purifier particle orbs
+    const ORB_LATTICE = (() => {
+      const pts = [];
+      const count = 16;
+      const ga = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < count; i++) {
+        const y = 1 - ((i + 0.5) / count) * 2;
+        const r = Math.sqrt(Math.max(0, 1 - y * y));
+        const theta = ga * i;
+        pts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
+      }
+      return pts;
+    })();
+
+    function drawOrb(canvasId, angle) {
+      const canvas = $(canvasId);
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const cy = Math.cos(angle);
+      const sy = Math.sin(angle);
+      const cp = Math.cos(angle * 0.7);
+      const sp = Math.sin(angle * 0.7);
+
+      for (const p of ORB_LATTICE) {
+        const x1 = p.x * cy + p.z * sy;
+        const z1 = -p.x * sy + p.z * cy;
+        const y2 = p.y * cp - z1 * sp;
+        const z2 = p.y * sp + z1 * cp;
+        const depth = (z2 + 1) * 0.5;
+        if (depth < 0.18) continue;
+        const px = w * 0.5 + x1 * (w * 0.36);
+        const py = h * 0.5 + y2 * (h * 0.36);
+        const rad = 1.0 + depth * 1.4;
+        const alpha = 0.28 + 0.72 * Math.pow(depth, 1.2);
+        ctx.fillStyle = `rgba(242, 246, 252, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function escapeHtml(s) {
+      return s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function highlightMatch(text, query) {
+      if (!query) return escapeHtml(text);
+      const idx = text.toLowerCase().indexOf(query.toLowerCase());
+      if (idx === -1) return escapeHtml(text);
+      const before = escapeHtml(text.slice(0, idx));
+      const match = escapeHtml(text.slice(idx, idx + query.length));
+      const after = escapeHtml(text.slice(idx + query.length));
+      return `${before}<span class="deck-match">${match}</span>${after}`;
+    }
+
+    window.renderAt = function renderAt(t) {
+      const ui = uiStateAt(t);
+
+      // Sidebar orbs + bot gaze
+      drawOrb('orb-0', ui.orbAngle);
+      drawOrb('orb-1', ui.orbAngle + 1.4);
+      $('bot-eyes').style.transform = `translate(${(ui.botTargetX * 2.2).toFixed(2)}px, ${(ui.botTargetY * 1.8).toFixed(2)}px)`;
+
+      // Beat 1: Command Deck
+      const deckVisible = ui.deckOpen > 0.01;
+      $('deck-backdrop').style.display = deckVisible ? 'block' : 'none';
+      $('deck-modal').style.display = deckVisible ? 'block' : 'none';
+      if (deckVisible) {
+        $('deck-backdrop').style.opacity = ui.deckOpen.toFixed(3);
+        $('deck-modal').style.opacity = ui.deckOpen.toFixed(3);
+        const scale = lerp(0.97, 1.0, ui.deckOpen);
+        const pressY = ui.cursor.pressDeck * 1.0;
+        $('deck-modal').style.transform = `scale(${scale.toFixed(4)})`;
+        $('deck-query-text').textContent = ui.deckQuery;
+        $('deck-title-0').innerHTML = highlightMatch('Redesign the command deck', ui.deckQuery);
+        $('deck-title-1').innerHTML = highlightMatch('Fix command deck focus', ui.deckQuery);
+        $('deck-row-0').classList.toggle('is-accent', ui.activeBeat === 1);
+        $('deck-row-0').style.transform = `translateY(${pressY.toFixed(2)}px)`;
+      }
+
+      // Beat 2: Inline ! console
+      const cmdVisible = ui.cmdOpen > 0.01;
+      $('cmd-console').style.display = cmdVisible ? 'block' : 'none';
+      if (cmdVisible) {
+        $('cmd-console').style.opacity = ui.cmdOpen.toFixed(3);
+        $('cmd-status-label').textContent = ui.cmdDone ? 'exit 0 · 1.84s' : 'running…';
+        ui.cmdLines.forEach((line, idx) => {
+          const el = $(`cmd-l${idx}`);
+          el.style.display = line.visible ? 'block' : 'none';
+          el.classList.toggle('cmd-line-bright', idx === 0 || idx === 3);
+          el.textContent = line.shown;
+        });
+      }
+
+      // Beat 3: Purifier Core Board + Head trigger
+      const coreOn = ui.activeBeat === 3;
+      $('core-trigger').classList.toggle('is-accent', coreOn);
+      $('core-trigger-label').textContent = ui.coreSettled ? 'core 4/4' : 'core 3/4';
+
+      const boardVisible = ui.coreBoardOpen > 0.01;
+      $('core-board').style.display = boardVisible ? 'flex' : 'none';
+      if (boardVisible) {
+        $('core-board').style.opacity = ui.coreBoardOpen.toFixed(3);
+        $('core-board').style.transform = `translateY(${lerp(-8, 0, ui.coreBoardOpen).toFixed(2)}px)`;
+        $('core-phase-badge').classList.toggle('is-accent', coreOn);
+        $('core-node-verify').classList.toggle('is-accent', coreOn);
+      }
+
+      // Beat 4: Next-Prompt tab & menu
+      const nextTabVisible = ui.nextTabOpen > 0.01;
+      $('next-layer').style.display = nextTabVisible ? 'block' : 'none';
+      if (nextTabVisible) {
+        $('next-tab').style.opacity = ui.nextTabOpen.toFixed(3);
+        const menuOn = ui.nextMenuOpen > 0.01;
+        $('next-menu').style.display = menuOn ? 'flex' : 'none';
+        if (menuOn) {
+          $('next-menu').style.opacity = ui.nextMenuOpen.toFixed(3);
+          const pressY = ui.cursor.pressNext * 1.0;
+          $('next-row-0').classList.toggle('is-accent', ui.activeBeat === 4);
+          $('next-row-0').style.transform = `translateY(${pressY.toFixed(2)}px)`;
+        }
+      }
+
+      // Composer card state across beats
+      const focusLine = $('composer-focus-line');
+      focusLine.style.opacity = ui.focusLightAmount > 0.02 ? ui.focusLightAmount.toFixed(3) : '0';
+      focusLine.style.width = `${(ui.focusLightAmount * 100).toFixed(1)}%`;
+
+      const inCmdTyping = ui.tau >= 3.40 && ui.tau < 4.42;
+      const inputEl = $('composer-input-line');
+      inputEl.classList.toggle('is-cmd', inCmdTyping);
+
+      const vimActive = ui.vimNormal > 0.5;
+      $('vim-inline-badge').style.display = vimActive ? 'inline-flex' : 'none';
+      $('vim-dock-pill').classList.toggle('is-accent', vimActive && ui.activeBeat === 4);
+
+      if (inCmdTyping) {
+        $('composer-draft-text').textContent = '!npm run ci';
+        $('composer-ghost-text').textContent = '';
+        $('composer-tab-chip').style.display = 'none';
+        $('composer-caret').style.display = 'inline-block';
+      } else if (ui.activeBeat === 2) {
+        $('composer-draft-text').textContent = ui.draftShown;
+        const showGhost = ui.ghostAlpha > 0.02 && ui.tabAccepted < 0.5;
+        $('composer-ghost-text').textContent = showGhost ? ui.ghostShown : '';
+        $('composer-ghost-text').style.opacity = ui.ghostAlpha.toFixed(3);
+        $('composer-tab-chip').style.display = showGhost ? 'inline-flex' : 'none';
+        $('composer-tab-chip').style.opacity = ui.ghostAlpha.toFixed(3);
+        $('composer-caret').style.display = 'inline-block';
+      } else if (ui.activeBeat === 3) {
+        $('composer-draft-text').textContent = 'Run browser suite & verify loop seam';
+        $('composer-ghost-text').textContent = '';
+        $('composer-tab-chip').style.display = 'none';
+        $('composer-caret').style.display = 'none';
+      } else if (ui.activeBeat === 4) {
+        $('composer-draft-text').textContent = vimActive
+          ? 'Run browser & form fixtures'
+          : 'Select a next prompt or press Tab';
+        $('composer-ghost-text').textContent = '';
+        $('composer-tab-chip').style.display = 'none';
+        $('composer-caret').style.display = vimActive ? 'none' : 'inline-block';
+      } else {
+        $('composer-draft-text').textContent = 'Ask for the next change';
+        $('composer-ghost-text').textContent = '';
+        $('composer-tab-chip').style.display = 'none';
+        $('composer-caret').style.display = 'none';
+      }
+
+      // Flow edge during Beat 3
+      const flowVisible = ui.flowEdgeAmount > 0.01;
+      $('flow-edge').style.display = flowVisible ? 'flex' : 'none';
+      $('composer-send-btn').style.display = flowVisible ? 'none' : 'flex';
+      if (flowVisible) {
+        $('flow-edge').style.opacity = ui.flowEdgeAmount.toFixed(3);
+        const sheenTop = lerp(-84, 156, ui.flowSheenPhase);
+        $('flow-sheen').style.top = `${sheenTop.toFixed(1)}px`;
+      }
+
+      // Simulated macOS pointer
+      const cur = $('cursor');
+      const sScale = 1.0 - ui.cursor.pressAmount * 0.10;
+      cur.style.opacity = ui.cursor.opacity.toFixed(3);
+      cur.style.transform = `translate3d(${ui.cursor.x.toFixed(1)}px, ${ui.cursor.y.toFixed(1)}px, 0) scale(${sScale.toFixed(3)})`;
+
+      return true;
+    };
+  </script>
+</body>
+</html>

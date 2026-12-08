@@ -5,7 +5,7 @@ export default [
 	{
 		// src/ files are deliberate slices of a shared factory, not JS modules.
 		// lint first checks assembly freshness, then parses that exact factory.
-		ignores: ['.tmp/**', '.pnpm-store/**', 'node_modules/**', 'outputs/**', 'coverage/**', 'src/**'],
+		ignores: ['.tmp/**', '.pnpm-store/**', 'node_modules/**', 'outputs/**', 'coverage/**', 'src/**', 'film/build/**'],
 	},
 	{
 		files: ['**/*.{js,mjs}'],

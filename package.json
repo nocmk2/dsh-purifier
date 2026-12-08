@@ -1,6 +1,6 @@
 {
   "name": "dsh-purifier",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "DSH Web profile bundle: command deck, sidebar rail, vim layer, caret, composer flow edge, completion, and the Purifier core orchestration engine",
   "icon": "./icon.svg",
@@ -28,6 +28,8 @@
     "deck": "node deck.browser.mjs",
     "effort": "node effort-slider.browser.mjs",
     "explain": "node explain.test.mjs",
+    "film": "node film/scripts/render-film.mjs --mode=full",
+    "film:test": "node film/scripts/render-film.mjs --mode=test",
     "form": "node form.browser.mjs",
     "head": "node head.browser.mjs",
     "home": "node home.browser.mjs",

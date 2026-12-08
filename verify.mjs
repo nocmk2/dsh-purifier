@@ -1221,7 +1221,7 @@ async function checkConfigForm(runtime, occupant, settings) {
 	// And the table in the README that says which control each range gets: its three rows are
 	// read against the host's own bounds, so a knob that turns up with an off-and-on range is
 	// a switch the table has to name, and the count of what is left has to be the count.
-	const readmeTable = fs.readFileSync(path.join(here, 'README.md'), 'utf8')
+	const readmeTable = fs.readFileSync(path.join(here, 'docs/reference.md'), 'utf8')
 	const switchRow = (/\| off and on \|[^\n]*\|([^\n]*)\|/.exec(readmeTable) ?? [])[1] ?? ''
 	const segmentRow = (/\| a few named stops \|[^\n]*\|([^\n]*)\|/.exec(readmeTable) ?? [])[1] ?? ''
 	const restRow = (/\| anything else \|[^\n]*\|([^\n]*)\|/.exec(readmeTable) ?? [])[1] ?? ''
@@ -3283,7 +3283,7 @@ function checkKeyDocs() {
 		help: /help: '([^']+)'/.exec(row)[1],
 		opener: /\bkey: '/.test(row) === false,
 	}))
-	const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8')
+	const readme = fs.readFileSync(path.join(here, 'docs/reference.md'), 'utf8')
 	const head = readme.indexOf('### The keys')
 	const stop = readme.indexOf('\n###', head + 1)
 	const block = head === -1 ? '' : readme.slice(head, stop === -1 ? undefined : stop)
@@ -3349,16 +3349,18 @@ function checkDocsAssets() {
 	let resolved = 0
 	for (const file of files) {
 		const text = fs.readFileSync(path.join(here, file), 'utf8')
+		const base = path.dirname(path.join(here, file))
 		for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)) {
 			const target = match[1]
 			if (/^(https?:|mailto:|#)/.test(target)) continue
-			if (target.includes('..')) {
+			if (target.startsWith('/')) continue
+			const abs = path.resolve(base, target.replace(/[#?].*$/, ''))
+			if (!abs.startsWith(here + path.sep) && abs !== here) {
 				outside.push(`${file} -> ${target}`)
 				continue
 			}
-			if (target.startsWith('/')) continue
 			resolved += 1
-			if (!fs.existsSync(path.resolve(here, target.replace(/[#?].*$/, '')))) missing.push(`${file} -> ${target}`)
+			if (!fs.existsSync(abs)) missing.push(`${file} -> ${target}`)
 		}
 	}
 	// The counter is the guard: `missing.length === 0` over a walk that found nothing
