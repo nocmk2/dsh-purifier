@@ -281,7 +281,12 @@ JSON.stringify({ card: opened.labelColor, title: opened.titleColor, meta: opened
 	String(filtered.activeDescendant))
 
 	await tab.keyboard.press('Enter')
-	await wait(240)
+	await tab.waitForFunction(() => {
+		const root = document.querySelector('.dsh-purifier-deck')
+		if (root === null) return false
+		const style = getComputedStyle(root)
+		return style.visibility === 'hidden' && style.opacity === '0'
+	}, { timeout: 2000 }).catch(() => {})
 	const entered = await tab.evaluate(() => window.__clicks.slice())
 	const afterEnter = await deckState(tab)
 	check('Enter presses the shell row the result stands for',
