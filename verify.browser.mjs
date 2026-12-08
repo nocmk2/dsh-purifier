@@ -406,6 +406,29 @@ try {
 	seen = await state()
 	check('NORMAL takes the keys back from the composer', seen.composer === 'hello', JSON.stringify(seen.composer))
 
+	// An input method owns the keys while it composes, but the Escape it takes to
+	// close the candidate window is still the reader's return to NORMAL. The mode
+	// stays INSERT for as long as the composition stands — the candidate window is
+	// the field's, not the layer's — and the composition's own end is what hands
+	// the keyboard back. A page that had to press Escape twice would leave a
+	// Chinese reader in INSERT with a cancelled candidate window and no sign that
+	// anything happened.
+	await tab.evaluate(() => document.querySelector('[data-composer-input]').focus())
+	await tab.keyboard.press('i')
+	const ime = await tab.createCDPSession()
+	await ime.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 })
+	await new Promise((resolve) => setTimeout(resolve, 60))
+	await tab.keyboard.press('Escape')
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	seen = await state()
+	check('the IME owns the first Escape while its candidate window stands',
+		seen.mode === 'INSERT', String(seen.mode))
+	await tab.evaluate(() => document.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你' })))
+	await new Promise((resolve) => setTimeout(resolve, 80))
+	seen = await state()
+	check('and the composition ending is the return to NORMAL',
+		seen.mode === 'NORMAL' && seen.focus === 'BODY', `${seen.mode} / ${seen.focus}`)
+
 	// Reading is one walk and the shell's controls are another. What `j` moves over
 	// is the conversation's own output — the flow items the shell's reader measures
 	// itself with, which carry no tabindex and are not stops the browser would hand
@@ -790,11 +813,17 @@ try {
 			if (point === null) return false
 			return point.x >= rect.left - 2 && point.x <= rect.right + 2 && point.y >= rect.top - 2 && point.y <= rect.bottom + 2
 		})
+		const card = document.querySelector('[data-composer-card]')
+		const cardRect = card?.getBoundingClientRect()
 		return {
 			box: box?.style.transform ?? null,
 			on: found?.dataset.chatNodeKey ?? null,
 			detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
 			blocks: blocks.length,
+			// The stop cursor on the composer card itself, which is the one stop
+			// that stands for the draft on a page with no output.
+			composer: card !== undefined && card !== null && box !== null && box.style.opacity === '1'
+				&& box.style.transform === `translate(${Math.round(cardRect.left)}px, ${Math.round(cardRect.top)}px)`,
 		}
 	})
 	/** The transcript arriving, the way the shell renders it: appended, in order. */
@@ -818,6 +847,21 @@ try {
 	check('a page with no output seeds no reading list, and says where the cursor is instead',
 		lateBlank.blocks === 0 && String(lateBlank.detail).startsWith('1/') && String(lateBlank.detail).includes('Session one'),
 		`${lateBlank.blocks} block(s) / ${String(lateBlank.detail)}`)
+
+	// INSERT hides the stop cursor, so the seat it comes back to on Escape is the
+	// one the layer kept through the draft. On a page with no output the first
+	// stop in the document is a session row in the sidebar, and carrying that
+	// through the draft put the cursor back in the column beside the composer the
+	// reader had just typed in: `i` had reached the composer from the sidebar, and
+	// `esc` answered with the sidebar. The seat moves into the composer's column
+	// when that is not where it already stands, which is also why a follow-up
+	// typed from a message still returns to the message (the check below).
+	await latePress('i')
+	await latePress('Escape')
+	const afterDraft = await lateFrame()
+	check('leaving INSERT on a page with no output returns the cursor to the composer, not the sidebar',
+		afterDraft.composer === true && String(afterDraft.detail).includes('Session one') === false,
+		`${JSON.stringify(afterDraft)}`)
 
 	await lateAnswers(['Hello there', 'A second message', 'A third message'])
 	await new Promise((resolve) => setTimeout(resolve, 80))
@@ -8357,6 +8401,17 @@ try {
 			dataMode: mode?.getAttribute('data-mode') ?? null,
 			detail: document.querySelector('.dsh-purifier-vim-detail')?.textContent ?? null,
 			caret: caret === null || caret.style.display === 'none' ? null : caret.style.transform,
+			// The frame around a character: the cell's own width and height, with
+			// the stroke inside it rather than a two-pixel bar at its edge.
+			caretFrame: (() => {
+				if (caret === null || caret.style.display === 'none') return null
+				const rect = caret.getBoundingClientRect()
+				return {
+					width: Math.round(rect.width),
+					height: Math.round(rect.height),
+					border: getComputedStyle(caret).borderTopWidth,
+				}
+			})(),
 			box: document.querySelector('.dsh-purifier-vim-cursor')?.style.opacity ?? null,
 			marks: [...document.querySelectorAll('.dsh-purifier-vim-mark')].filter((node) => node.style.display !== 'none').length,
 			selects: [...document.querySelectorAll('.dsh-purifier-vim-select')].filter((node) => node.style.display !== 'none').length,
@@ -8559,6 +8614,10 @@ try {
 		inText.mode === 'NORMAL' && inText.caret !== null && inText.box === '0'
 			&& String(inText.detail).includes('1/11'),
 		`${inText.mode} / ${inText.caret} / box ${inText.box} / ${inText.detail}`)
+	check('and the text caret is a character-sized frame, not a bar',
+		inText.caretFrame !== null && inText.caretFrame.width > 4
+			&& inText.caretFrame.height > 8 && Number.parseFloat(inText.caretFrame.border) >= 1,
+		JSON.stringify(inText.caretFrame))
 	check('a character motion is a character, and a count still counts',
 		String(movedText.detail).includes('5/11') && movedText.caret !== inText.caret,
 		`${movedText.detail} / ${inText.caret} -> ${movedText.caret}`)

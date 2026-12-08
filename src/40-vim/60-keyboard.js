@@ -370,7 +370,14 @@
 				// and take the keys the candidate window is waiting for. `isComposing`
 				// is the event's own answer; the flag and the legacy 229 cover the
 				// engines that report the key as `Process`.
-				if (composing || event.isComposing === true || event.keyCode === 229) return
+				if (composing || event.isComposing === true || event.keyCode === 229) {
+// The IME owns this key. An Escape that closes the candidate window
+// is still a request to leave INSERT, so it is kept for the
+// composition's own end rather than dropped with the keystroke.
+if (mode === 'insert' && event.code === 'Escape' && !event.ctrlKey
+&& !event.altKey && !event.shiftKey) leaveOnCompositionEnd = true
+return
+}
 				// A modifier's own keydown is not a key: it is read off the keys that
 				// carry it, and the ones that arrive alone are the glue between them.
 				if (VIM_MODIFIERS.has(event.code)) return

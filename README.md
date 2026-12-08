@@ -2878,6 +2878,14 @@ typed stays; a selection over it does not, which is what vim does to one on
 returning to NORMAL. The browser drive pins both, and that the next key reaches
 the stop under the cursor.
 
+That seat is the one the draft was typed into. INSERT draws no stop cursor, and
+`i` reaches the composer from every column; on a blank Session the first stop is
+a session row in the sidebar, so a reader who typed in the composer and pressed
+Escape got the cursor back beside the composer rather than on it. Reaching the
+composer therefore moves the seat into its column when it is standing in
+another one. A message is already in that column and is the reader's own
+position, so a follow-up typed from it still comes back to the message.
+
 The one exception is a turn that is out, and it is the shell's own stop that asks
 for it. That stop counts a sequence of two Escape presses, and it resolves each
 press against the key's own target — the first element in the composed path,
@@ -2939,10 +2947,11 @@ A shell command is reached three ways, in this order.
 ### The text under the cursor
 
 A message is read as text without a second Enter. The first text key in NORMAL
-steps into the message under the cursor: the stop frame gives way to a caret and
-the key performs itself. The same keys on a control stay the stop layer's, so
-`j` walks a sidebar's rows and `h`/`l` stay its levels. This is the chat grammar
-t3 uses: motions read, `v`/`V` select, and `y` is an operator.
+steps into the message under the cursor: the stop frame gives way to a frame
+around the current character and the key performs itself. The same keys on a
+control stay the stop layer's, so `j` walks a sidebar's rows and `h`/`l` stay its
+levels. This is the chat grammar t3 uses: motions read, `v`/`V` select, and `y`
+is an operator.
 
 | Keys in a message | Action |
 | --- | --- |
@@ -2975,12 +2984,13 @@ line-wise yank carries the line break, which is Vim's own rule.
 
 ### What it draws
 
-NORMAL frames a control. On a message it draws a caret on the current character
-and frames nothing, because the message has become text; a character selection
-highlights the chosen range, and a line-wise one widens it to the logical lines.
-The status line shows the stop's position and, on a message, the character
-position within it. The same overlay draws hint badges, the command line and the
-help panel. Outside INSERT, the composer folds to a one-line shelf.
+NORMAL frames a control. On a message it draws a character-sized frame around
+the current character and frames nothing else, because the message has become
+text; a character selection highlights the chosen range, and a line-wise one
+widens it to the logical lines. The status line shows the stop's position and,
+on a message, the character position within it. The same overlay draws hint
+badges, the command line and the help panel. Outside INSERT, the composer folds
+to a one-line shelf.
 [The composer outside INSERT](#the-composer-outside-insert).
 
 The rest of it lives

@@ -835,18 +835,20 @@ function checkVimStatus(css) {
  * Assert the cursor's own mark on a message: the caret is a position in the text,
  * and the box it draws is the size of one character. The stop cursor frames a
  * whole block, which is no help at all inside one — an answer is many lines — so
- * the layer draws a bar at the character's own rect instead, two pixels wide and
- * in the layer's ink. Its selection borrows the stop layer's mark rather than
- * inventing a second surface, and the mode that selects wears the warning ink the
- * stop layer's visual mode already wears.
+ * the layer draws a character-sized frame at the character's own rect instead, in
+ * the layer's ink and with the stroke inside the glyph's cell. Its selection
+ * borrows the stop layer's mark rather than inventing a second surface, and the
+ * mode that selects wears the warning ink the stop layer's visual mode already
+ * wears.
  * @param css - the stylesheet text the browser receives.
  */
 function checkVimText(css) {
 	const caret = /\.dsh-purifier-vim-text\s*\{([^}]*)\}/.exec(css)?.[1]?.replace(/\s+/g, ' ') ?? ''
-	check('the text caret is a bar the layer places itself',
-		caret.includes('position: absolute') && caret.includes('width: 2px')
-			&& caret.includes('background: currentColor') && caret.includes('border-radius'),
-		caret.slice(0, 160))
+	check('the text caret is a character-sized frame the layer places itself',
+		caret.includes('position: absolute') && caret.includes('box-sizing: border-box')
+			&& caret.includes('border: 1.5px solid currentColor') && caret.includes('border-radius: 2px')
+			&& caret.includes('background: color-mix') && caret.includes('width: 2px') === false,
+		caret.slice(0, 200))
 	// Two marks, and the difference is what they mean: a stop is a box the cursor
 	// frames, and a character selection is a highlight over the text itself — no
 	// frame, because a frame around a line of text reads as a block that was picked.

@@ -354,11 +354,11 @@ if (source !== '') {
 		check('the memo follows status, drag and nesting changes',
 			patched.includes('\t\t\t\tnestWorkspaces,\n\t\t\t\tworkspaceDrag\n\t\t\t]);'),
 			'both dependencies added')
-		check('the helper is inserted once', (patched.match(/function runningFirstGroups/g) ?? []).length === 1)
+		check('the helper is inserted once', (patched.match(/function recentFirstGroups/g) ?? []).length === 1)
 		// The memo reads two names its own component declares — the nested-tree flag
 		// from its props and the drag state from its own body — so the check is made
 		// inside that component's body rather than anywhere in the bundle.
-		const memoAt = patched.indexOf('runningFirstGroups(deriveGroups(')
+		const memoAt = patched.indexOf('recentFirstGroups(deriveGroups(')
 		const tree = memoAt === -1 ? null : enclosingFunction(patched, memoAt)
 		const nestAt = tree === null ? -1 : tree.body.indexOf('nestWorkspaces')
 		const dragAt = tree === null ? -1 : tree.body.search(/\[workspaceDrag,\s*setWorkspaceDrag\]/)
@@ -501,6 +501,32 @@ if (source !== '') {
 	late.notifyGraphChanged()
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	check('a disposed watch stops patching', late.composes === 2, String(late.composes))
+
+	// A page can name the workspace revision the Host published a moment ago
+	// while the graph has already moved. The client retries the failed batch at
+	// the row's solo URL, so that URL has to answer even when its revision is no
+	// longer in the registry's composition.
+	const staleRecord = { entry: { id: WORKSPACE_CLIENT, rev: 'stale', url: 'plugins/??stale', inject: [], external: [] }, bundle: Buffer.from(source, 'utf8') }
+	const notFound = async () => ({ status: 404 })
+	const staleModules = {
+		table: new Map([[WORKSPACE_CLIENT, staleRecord]]),
+		composed: { rev: 'before' },
+		compose() { return { rev: 'after' } },
+		notifyGraphChanged() {},
+		bundleResource: notFound,
+	}
+	const stopStale = watchWorkspaceOrder(staleModules, { warn() {} })
+	const staleUrl = `/plugins/??${WORKSPACE_CLIENT}/client.js&rev=b8f03fd5901e`
+	const staleResponse = await staleModules.bundleResource('GET', staleUrl)
+	check('a stale workspace revision still serves the patched bundle',
+		staleResponse.status === 200 && staleResponse.body.toString('utf8').includes(MARKER),
+		String(staleResponse.status))
+	const staleHead = await staleModules.bundleResource('HEAD', staleUrl)
+	check('the stale-revision fallback leaves HEAD bodyless', staleHead.status === 200 && staleHead.body === undefined)
+	const otherResponse = await staleModules.bundleResource('GET', '/plugins/??@deepseek-ai/dsh-client-ui-chat/client.js&rev=b8f03fd5901e')
+	check('the stale-revision fallback is scoped to the workspace package', otherResponse.status === 404)
+	stopStale()
+	check('the disposer restores the registry bundle reader', staleModules.bundleResource === notFound)
 }
 
 // ── report ─────────────────────────────────────────────────────────────────

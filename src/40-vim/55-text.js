@@ -18,7 +18,7 @@
 			let textVisualSpan = null
 			/** The boxes a character selection is drawn with, apart from the stop marks. */
 			const textMarks = []
-			/** The caret: a bar on the character the keys are moving. */
+			/** The caret: a frame around the character the keys are moving. */
 			const textCaret = document.createElement('div')
 			textCaret.className = `${VIM_CLASS}-text`
 			textCaret.style.display = 'none'
@@ -299,7 +299,7 @@
 			 * Draw the caret, and the boxes a character selection covers. Called on
 			 * every repaint rather than from the text keys alone: the caret belongs to
 			 * the mode, and a mode change is a paint — one that hid it only on the way
-			 * out of a text key would leave the bar standing under INSERT.
+			 * out of a text key would leave the frame standing under INSERT.
 			 */
 			const paintText = () => {
 				const stop = here()
@@ -319,6 +319,7 @@
 				} else {
 					textCaret.style.display = ''
 					textCaret.style.transform = `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`
+					textCaret.style.width = `${Math.max(2, Math.round(rect.width))}px`
 					textCaret.style.height = `${Math.round(rect.height)}px`
 				}
 				// A character selection is drawn as a highlight rather than as the box a

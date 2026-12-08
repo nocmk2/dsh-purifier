@@ -32,6 +32,21 @@
 			}
 
 			/**
+			 * The frame column an element is rendered in, or -1 when it is not inside
+			 * one of the three. Read by the stop record and by the composer seat, so
+			 * the two cannot disagree about which column a box is in.
+			 * @param el - the element.
+			 * @returns the column index, or -1.
+			 */
+			const paneOf = (el) => {
+				if (el === null || el === undefined || typeof el.closest !== 'function') return -1
+				for (let i = 0; i < VIM_PANES.length; i++) {
+					if (el.closest(VIM_PANES[i]) !== null) return i
+				}
+				return -1
+			}
+
+			/**
 			 * The stop's box, column and kind, read once and kept: a move re-reads
 			 * the page only after the document changed, so a run of `j` measures it
 			 * once. `content` is what separates the conversation's output from every
@@ -40,12 +55,7 @@
 			 * @returns the stop record.
 			 */
 			const record = (el) => {
-				let pane = -1
-				if (typeof el.closest === 'function') {
-					for (let i = 0; i < VIM_PANES.length; i++) {
-						if (el.closest(VIM_PANES[i]) !== null) { pane = i; break }
-					}
-				}
+				const pane = paneOf(el)
 				const content = el.matches?.(VIM_CONTENT) === true && el.closest(VIM_CHAT) !== null
 				return { el, rect: null, pane, content, name: null }
 			}

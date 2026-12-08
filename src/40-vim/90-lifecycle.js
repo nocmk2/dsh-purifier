@@ -51,7 +51,7 @@
 			// A window that loses the focus has no composition in flight any more, and
 			// a flag left set would leave the keyboard with an input method that is not
 			// there. The composition's own end arrives too; this is the floor under it.
-			const onWindowBlur = () => { clearSequence(); composing = false; paint() }
+			const onWindowBlur = () => { clearSequence(); composing = false; leaveOnCompositionEnd = false; paint() }
 
 			/**
 			 * The input method has the keyboard while it composes. Tracked on the
@@ -61,9 +61,15 @@
 			 */
 			const onCompositionStart = () => {
 				composing = true
+				leaveOnCompositionEnd = false
 				if (pending || count) { clearSequence(); paint() }
 			}
-			const onCompositionEnd = () => { composing = false }
+			const onCompositionEnd = () => {
+				composing = false
+				if (!leaveOnCompositionEnd) return
+				leaveOnCompositionEnd = false
+				if (live && mode === 'insert') setMode('normal')
+			}
 
 			window.addEventListener('keydown', onKeyDown, true)
 			window.addEventListener('pointerdown', onPointerDown, true)

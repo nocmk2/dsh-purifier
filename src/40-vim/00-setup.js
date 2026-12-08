@@ -371,6 +371,13 @@
 			 * ordinary keydowns, and they are the IME's, not the layer's.
 			 */
 			let composing = false
+/**
+ * An Escape the input method owned. The IME takes the first Escape to
+ * close its candidate window; the layer remembers it so the composition's
+ * end can still be the return to NORMAL, rather than an Escape that
+ * appears to do nothing on the one surface a Chinese reader types into.
+ */
+let leaveOnCompositionEnd = false
 			/**
 			 * Whether the shell has something modal on top. Read off the DOM when it
 			 * changes rather than on every key: a modal owns the keyboard, and the

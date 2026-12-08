@@ -75,6 +75,20 @@
 			const insertAtComposer = () => {
 				const composer = pick([VIM_COMPOSER])
 				if (composer === null) { setMode('insert'); flash('no composer on screen'); return }
+				// INSERT hides the stop cursor, and the composer is reached from any
+				// column: `i` in the sidebar on a blank Session used to carry that
+				// sidebar row through the draft and put the cursor back on it with the
+				// Escape that left INSERT, while the reader was looking at the composer
+				// the whole time. Bring the seat into the composer's column first, but
+				// only when it stands somewhere else — a message in the conversation is
+				// the reader's own position, and a follow-up typed from it returns to
+				// the message.
+				refresh()
+				const composerPane = paneOf(composer)
+				if (composerPane >= 0 && here()?.pane !== composerPane) {
+					const at = stops.findIndex((stop) => stop.el === composer || stop.el.contains?.(composer) === true)
+					if (at >= 0) index = at
+				}
 				const saved = draftCaret
 				draftCaret = null
 				focusWithoutScroll(composer)
