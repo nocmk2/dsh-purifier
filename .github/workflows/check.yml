@@ -40,7 +40,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx puppeteer browsers install chrome --install-deps
+      # The hosted runner already has Chrome's shared libraries; --install-deps
+      # asks @puppeteer/browsers to apt-install them as root, which the runner
+      # user cannot do. Download the pinned browser only.
+      - run: npx puppeteer browsers install chrome
       - run: npm run test:browser
       - uses: actions/upload-artifact@v4
         if: failure()
