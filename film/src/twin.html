@@ -1,27 +1,32 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-platform="darwin" data-purifier-view-rail="left">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1280, initial-scale=1.0" />
-  <title>dsh-purifier — HTML Twin</title>
+  <title>dsh-purifier — Full Feature HTML Twin</title>
   <style>
     :root {
-      --bg: #07090d;
-      --sidebar: #090c11;
-      --surface: #11151d;
-      --surface-elev: #171c26;
-      --surface-card: #141820;
-      --hairline: rgba(255, 255, 255, 0.085);
-      --hairline-mid: rgba(255, 255, 255, 0.16);
-      --ink-bright: #ffffff;
-      --ink-primary: #eceff4;
-      --ink-secondary: #8c95a6;
-      --ink-muted: #525c6e;
-      --accent: #4d85ff;
-      --accent-soft: rgba(77, 133, 255, 0.16);
-      --accent-border: rgba(77, 133, 255, 0.72);
-      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-      --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+      --bg-base: rgb(21, 21, 23);
+      --bg-layer-1: rgb(35, 35, 36);
+      --bg-layer-2: rgb(44, 44, 46);
+      --bg-menu: rgba(44, 44, 46, 0.96);
+      --bg-mask: rgba(0, 0, 0, 0.5);
+      --border-l1: rgba(255, 255, 255, 0.06);
+      --border-l2: rgba(255, 255, 255, 0.10);
+      --border-l3: rgba(255, 255, 255, 0.14);
+      --label-primary: rgb(255, 255, 255);
+      --label-secondary: rgb(207, 211, 214);
+      --label-tertiary: rgb(151, 157, 166);
+      --label-caption: rgb(129, 133, 140);
+      --hover: rgba(255, 255, 255, 0.07);
+      --active: rgba(255, 255, 255, 0.11);
+      --accent: rgb(65, 118, 230);
+      --success: rgb(34, 197, 94);
+      --warn: rgb(245, 166, 35);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+      --elevation-prominent: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 12px 36px rgba(0, 0, 0, 0.48);
+      --elevation-soft: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 4px 16px rgba(0, 0, 0, 0.28);
     }
 
     * {
@@ -36,10 +41,11 @@
       width: 1280px;
       height: 800px;
       overflow: hidden;
-      background: var(--bg);
-      color: var(--ink-primary);
+      background: var(--bg-base);
+      color: var(--label-primary);
       font-family: var(--font-sans);
-      font-size: 14px;
+      font-size: 13px;
+      line-height: 20px;
       font-variant-numeric: tabular-nums;
       position: relative;
     }
@@ -48,121 +54,272 @@
       width: 1280px;
       height: 800px;
       display: grid;
-      grid-template-columns: 248px 1fr;
-      background:
-        radial-gradient(ellipse 840px 520px at 56% 32%, rgba(255, 255, 255, 0.018), transparent 72%),
-        var(--bg);
+      grid-template-columns: 252px minmax(0, 1fr);
+      background: var(--bg-base);
       position: relative;
     }
 
-    /* ---------------- Left Transparent Sidebar ---------------- */
+    .shell.is-mini-rail {
+      grid-template-columns: 40px minmax(0, 1fr);
+    }
+
+    .shell.has-right-pane {
+      grid-template-columns: 252px minmax(0, 1fr) 316px;
+    }
+
+    /* ---------------- Left Transparent Vibrancy Sidebar (000-sidebar.css) ---------------- */
     .sidebar {
       height: 800px;
-      padding: 16px 12px 14px;
-      background: linear-gradient(180deg, rgba(16, 20, 27, 0.62) 0%, rgba(7, 9, 13, 0.88) 100%);
-      border-right: 1px solid rgba(255, 255, 255, 0.055);
+      padding: 12px 10px 10px;
+      background:
+        radial-gradient(ellipse 360px 260px at 20% 8%, rgba(44, 72, 92, 0.24), transparent 72%),
+        linear-gradient(160deg, #1b242c 0%, #191d22 48%, #17191d 100%);
       display: flex;
       flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .shell.is-mini-rail .sidebar {
+      padding: 12px 4px 10px;
+      align-items: center;
+    }
+
+    .expanded-sidebar-content {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+    }
+
+    .shell.is-mini-rail .expanded-sidebar-content {
+      display: none;
+    }
+
+    .mini-rail-column {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      width: 100%;
+      gap: 10px;
+    }
+
+    .shell.is-mini-rail .mini-rail-column {
+      display: flex;
+    }
+
+    .rail-icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      color: var(--label-tertiary);
+    }
+
+    .rail-icon-btn.is-active {
+      background: rgba(65, 118, 230, 0.16);
+      border: 1px solid rgba(65, 118, 230, 0.55);
+      color: var(--accent);
+    }
+
+    .rail-sep {
+      width: 18px;
+      height: 0.5px;
+      background: var(--border-l2);
+      margin: 2px 0;
+    }
+
+    .top-strip {
+      height: 26px;
+      padding: 0 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 2px;
+    }
+
+    .traffic-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25);
+    }
+
+    .traffic-dot.red { background: #ff5f57; }
+    .traffic-dot.yellow { background: #febc2e; }
+    .traffic-dot.green { background: #28c840; }
+
+    .sidebar-icon-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      color: var(--label-tertiary);
     }
 
     .brand-row {
-      height: 36px;
-      padding: 0 8px;
+      height: 32px;
+      padding: 0 6px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       margin-bottom: 12px;
     }
 
     .bot-mark {
       width: 22px;
       height: 22px;
-      border-radius: 50%;
-      background: #e5e9f0;
-      position: relative;
       flex: none;
-      box-shadow: 0 0 12px rgba(255, 255, 255, 0.14);
+      display: block;
     }
 
-    .bot-eyes {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-    }
-
-    .bot-eye {
-      width: 3.5px;
-      height: 5.5px;
-      border-radius: 999px;
-      background: #07090d;
-    }
-
+    /* Exact dark carbon-weave wordmark from src/55-sheet/020-brand-wordmark.css */
     .wordmark {
-      font-size: 17px;
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      font-family: 'Avenir Next', Avenir, 'Helvetica Neue', Helvetica, sans-serif;
       font-weight: 600;
-      letter-spacing: 0.08em;
-      color: var(--ink-bright);
+      font-size: 18px;
+      line-height: 24px;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      color: transparent;
+      background-image:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.66) 52%, rgba(255, 255, 255, 0.95)),
+        repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.5) 0 0.6px, rgba(255, 255, 255, 0.3) 0.6px 1.2px, rgba(0, 0, 0, 0) 1.2px 3px),
+        repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.34) 0 0.6px, rgba(255, 255, 255, 0.2) 0.6px 1.2px, rgba(0, 0, 0, 0) 1.2px 3px);
+      background-repeat: no-repeat, repeat, repeat;
+      -webkit-background-clip: text;
+      background-clip: text;
     }
 
-    .new-session-row {
-      height: 34px;
-      padding: 0 10px;
-      border-radius: 9px;
+    .nav-list {
       display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--ink-primary);
-      font-size: 13.5px;
+      flex-direction: column;
+      gap: 2px;
       margin-bottom: 14px;
     }
 
-    .ws-group-title {
-      height: 26px;
-      padding: 0 10px;
+    .nav-row {
+      height: 32px;
+      padding: 0 8px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--label-secondary);
+      font-size: 13px;
+    }
+
+    .nav-row svg {
+      color: var(--label-tertiary);
+      flex: none;
+    }
+
+    .ws-section-head {
+      height: 28px;
+      padding: 0 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      color: var(--label-tertiary);
       font-size: 12px;
-      color: var(--ink-secondary);
       margin-bottom: 4px;
+    }
+
+    .ws-section-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--label-tertiary);
+    }
+
+    .ws-group-row {
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--label-primary);
+      margin-bottom: 2px;
+    }
+
+    .ws-group-row.is-collapsed {
+      color: var(--label-secondary);
+      font-weight: 400;
+      margin-top: 2px;
+    }
+
+    .ws-folder-accent {
+      color: var(--accent);
+      flex: none;
+    }
+
+    .ws-folder-muted {
+      color: var(--label-tertiary);
+      flex: none;
     }
 
     .session-list {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      flex: 1;
+      gap: 2px;
+      padding-left: 8px;
+      margin-bottom: 6px;
     }
 
     .session-row {
-      height: 40px;
-      padding: 0 10px;
-      border-radius: 10px;
+      position: relative;
+      height: 34px;
+      padding: 0 8px;
+      border-radius: 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      border: 1px solid transparent;
-      position: relative;
     }
 
     .session-row.is-active {
-      background: rgba(255, 255, 255, 0.065);
-      border-color: rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.085);
     }
 
-    .session-row.is-running {
-      box-shadow: 0 0 18px -4px rgba(255, 255, 255, 0.14);
+    .session-row.is-running::before {
+      content: '';
+      position: absolute;
+      inset: -2px;
+      border-radius: inherit;
+      background-image: linear-gradient(
+        100deg,
+        var(--accent),
+        color-mix(in srgb, var(--accent) 60%, #ffffff),
+        var(--accent)
+      );
+      filter: blur(6px);
+      opacity: 0.22;
+      pointer-events: none;
     }
 
     .session-left {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       min-width: 0;
+      position: relative;
+      z-index: 1;
     }
 
     .orb-canvas {
@@ -176,690 +333,1960 @@
       height: 6px;
       margin: 0 4px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.22);
       flex: none;
     }
 
     .session-name {
-      font-size: 13px;
-      color: var(--ink-primary);
+      font-size: 12.5px;
+      color: var(--label-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .session-row:not(.is-active):not(.is-running) .session-name {
-      color: var(--ink-secondary);
+      color: var(--label-secondary);
     }
 
     .session-age {
-      font-size: 11.5px;
-      color: var(--ink-muted);
+      font-size: 11px;
+      color: var(--label-caption);
       flex: none;
+      position: relative;
+      z-index: 1;
+    }
+
+    .sidebar-spacer {
+      flex: 1;
     }
 
     .sidebar-footer {
       height: 36px;
-      padding: 0 8px;
+      padding: 0 6px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-top: 1px solid rgba(255, 255, 255, 0.055);
-      font-size: 12px;
-      color: var(--ink-secondary);
+      color: var(--label-tertiary);
+      font-size: 12.5px;
     }
 
-    /* ---------------- Main Workspace Column ---------------- */
+    .user-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--label-secondary);
+    }
+
+    .user-avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #3c4d66, #242933);
+      border: 0.5px solid rgba(255, 255, 255, 0.16);
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 600;
+      color: #e5e9f0;
+    }
+
+    .footer-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ---------------- Beat 1b: Mini Rail Hover Directory & AI Summary Card ---------------- */
+    .mini-dir {
+      position: absolute;
+      left: 48px;
+      top: 108px;
+      width: 256px;
+      border-radius: 16px;
+      padding: 8px;
+      background: rgba(35, 35, 38, 0.96);
+      -webkit-backdrop-filter: blur(36px) saturate(150%);
+      backdrop-filter: blur(36px) saturate(150%);
+      box-shadow: var(--elevation-prominent);
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .mini-dir-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--label-primary);
+    }
+
+    .mini-dir-new {
+      padding: 7px 9px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.055);
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 2px;
+    }
+
+    .mini-dir-row {
+      padding: 6px 9px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mini-dir-row.is-hover {
+      background: var(--hover);
+    }
+
+    .mini-dir-title {
+      font-size: 12.5px;
+      color: var(--label-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-dir-sub {
+      font-size: 11px;
+      color: var(--label-caption);
+      line-height: 15px;
+    }
+
+    .mini-card {
+      position: absolute;
+      left: 312px;
+      top: 176px;
+      width: 284px;
+      border-radius: 14px;
+      padding: 11px 13px;
+      background: var(--bg-menu);
+      -webkit-backdrop-filter: blur(36px) saturate(150%);
+      backdrop-filter: blur(36px) saturate(150%);
+      box-shadow: var(--elevation-prominent);
+      z-index: 46;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .mini-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--label-primary);
+    }
+
+    .mini-card-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--label-tertiary);
+    }
+
+    .mini-card-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .mini-card-ws {
+      font-size: 11.5px;
+      color: var(--label-caption);
+      padding-bottom: 6px;
+      border-bottom: 0.5px solid var(--border-l2);
+    }
+
+    .mini-card-summary {
+      font-size: 12px;
+      line-height: 17px;
+      color: var(--label-secondary);
+      padding-top: 2px;
+    }
+
+    /* ---------------- Main Column ---------------- */
     .main {
       position: relative;
       height: 800px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      background: var(--bg-base);
     }
 
     .session-head {
-      height: 54px;
-      padding: 0 28px;
+      height: 50px;
+      padding: 0 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 0.5px solid var(--border-l1);
+      flex: none;
+      position: relative;
+      z-index: 5;
+    }
+
+    .head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
     }
 
     .head-title {
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
-      color: var(--ink-bright);
+      color: var(--label-primary);
+    }
+
+    .head-mode {
+      font-size: 12px;
+      color: var(--label-tertiary);
     }
 
     .head-right {
       display: flex;
       align-items: center;
-      gap: 14px;
-      font-size: 12.5px;
-      color: var(--ink-secondary);
+      gap: 12px;
+      color: var(--label-tertiary);
     }
 
     .core-trigger {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 4px 10px;
+      gap: 5px;
+      min-height: 28px;
+      padding: 3px 4px;
+      border: 0;
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.045);
-      border: 1px solid var(--hairline);
-      color: var(--ink-primary);
-      font-size: 12.5px;
+      background: none;
+      color: var(--label-tertiary);
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .core-trigger.is-open {
+      color: var(--label-secondary);
+    }
+
+    .core-trigger-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--label-caption);
+      flex: none;
+    }
+
+    .core-trigger.is-live .core-trigger-dot {
+      background: var(--accent);
+    }
+
+    .core-trigger-chevron {
+      width: 5px;
+      height: 5px;
+      margin: 0 2px 2px;
+      border-right: 1.25px solid currentColor;
+      border-bottom: 1.25px solid currentColor;
+      transform: rotate(45deg);
+    }
+
+    .core-trigger.is-open .core-trigger-chevron {
+      margin: 2px 2px 0;
+      transform: rotate(-135deg);
+    }
+
+    /* Left Vertical View Rail (112-view-rail.css) */
+    .view-rail {
+      position: absolute;
+      left: 0;
+      top: 58px;
+      z-index: 7;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .view-rail-btn {
+      position: relative;
+      width: 28px;
+      padding: 6px 0;
+      writing-mode: vertical-rl;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--label-caption);
+      text-align: center;
+    }
+
+    .view-rail-btn + .view-rail-btn {
+      margin-top: 12px;
+    }
+
+    .view-rail-btn.is-active {
+      color: var(--accent);
       font-weight: 500;
     }
 
-    .core-trigger.is-accent {
-      border-color: var(--accent-border);
-      background: rgba(77, 133, 255, 0.11);
-      color: var(--ink-bright);
-    }
-
-    .core-dot {
-      width: 6.5px;
-      height: 6.5px;
-      border-radius: 50%;
-      background: var(--ink-secondary);
-    }
-
-    .core-trigger.is-accent .core-dot {
-      background: var(--accent);
-      box-shadow: 0 0 8px var(--accent);
-    }
-
-    /* Side view switcher rail */
-    .view-rail {
+    .view-rail-btn.is-active::after {
+      content: '';
       position: absolute;
-      left: 14px;
-      top: 72px;
-      width: 32px;
-      padding: 4px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+      top: 0;
+      right: -1px;
+      bottom: 0;
+      width: 2px;
+      border-radius: 2px;
+      background: var(--accent);
     }
 
-    .rail-btn {
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--ink-muted);
-    }
-
-    .rail-btn.is-active {
-      background: rgba(255, 255, 255, 0.09);
-      color: var(--ink-primary);
-    }
-
-    /* Conversation background */
+    /* Conversation Transcript */
     .thread {
       flex: 1;
-      padding: 22px 96px 0 96px;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 18px 0 176px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 12px;
+    }
+
+    .shell.has-right-pane .thread {
+      max-width: none;
+      padding: 18px 28px 176px 38px;
     }
 
     .msg-user {
       align-self: flex-end;
-      max-width: 620px;
-      padding: 11px 16px;
+      max-width: 560px;
+      padding: 10px 15px;
       border-radius: 16px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgb(38, 38, 41);
       font-size: 14px;
-      color: var(--ink-primary);
-      line-height: 1.5;
+      line-height: 21px;
+      color: var(--label-primary);
     }
 
-    .msg-assistant {
-      max-width: 720px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      color: #c5ccd8;
-      font-size: 14px;
-      line-height: 1.6;
+    .msg-meta-time {
+      align-self: flex-end;
+      font-size: 11px;
+      color: var(--label-caption);
+      margin-top: -6px;
+      padding-right: 4px;
     }
 
-    .code-snippet {
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: #0b0e14;
-      border: 1px solid rgba(255, 255, 255, 0.075);
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      line-height: 1.55;
-      color: #9ba5b7;
-    }
-
-    /* ---------------- Floating Overlay 1: Command Deck ---------------- */
-    .deck-backdrop {
-      position: absolute;
-      inset: 54px 0 0 0;
-      background: rgba(4, 6, 9, 0.38);
-      pointer-events: none;
-    }
-
-    .deck-modal {
-      position: absolute;
-      left: 148px;
-      top: 108px;
-      width: 540px;
-      border-radius: 16px;
-      background: #131720;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
-      overflow: hidden;
-    }
-
-    .deck-search {
-      height: 54px;
-      padding: 0 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    .deck-search-left {
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      font-size: 17px;
-      font-weight: 500;
-      color: var(--ink-bright);
-    }
-
-    .deck-caret {
-      display: inline-block;
-      width: 2px;
-      height: 19px;
-      background: var(--ink-bright);
-      vertical-align: middle;
-      margin-left: 1px;
-    }
-
-    .deck-search-right {
-      font-size: 12.5px;
-      color: var(--ink-secondary);
-    }
-
-    .deck-body {
-      padding: 10px 10px 8px;
+    .tool-steps {
       display: flex;
       flex-direction: column;
       gap: 4px;
+      color: var(--label-tertiary);
+      font-size: 12.5px;
+      line-height: 19px;
     }
 
-    .deck-group-label {
-      padding: 6px 10px 4px;
+    .tool-step {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--ink-secondary);
-    }
-
-    .deck-item {
-      padding: 10px 12px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border: 1px solid transparent;
-    }
-
-    .deck-item.is-selected {
-      background: rgba(255, 255, 255, 0.07);
-      border-color: rgba(255, 255, 255, 0.14);
-    }
-
-    .deck-item.is-accent {
-      background: rgba(77, 133, 255, 0.12);
-      border-color: rgba(77, 133, 255, 0.62);
-    }
-
-    .deck-item-title {
-      font-size: 15.5px;
-      font-weight: 500;
-      color: var(--ink-bright);
-    }
-
-    .deck-item-sub {
-      font-size: 12px;
-      color: var(--ink-secondary);
-      margin-top: 2px;
-    }
-
-    .deck-match {
-      color: var(--accent);
-      font-weight: 600;
-    }
-
-    .deck-enter {
-      font-size: 13px;
-      color: var(--ink-secondary);
-      padding: 3px 8px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.04);
-    }
-
-    .deck-foot {
-      height: 36px;
-      padding: 0 16px;
-      border-top: 1px solid rgba(255, 255, 255, 0.075);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--ink-secondary);
-      background: rgba(0, 0, 0, 0.22);
-    }
-
-    /* ---------------- Floating Overlay 2: Purifier Core Board ---------------- */
-    .core-board {
-      position: absolute;
-      right: 36px;
-      top: 62px;
-      width: 508px;
-      border-radius: 16px;
-      background: #12161e;
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
-      padding: 15px 16px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-    }
-
-    .core-board-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .core-board-title {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      color: var(--ink-secondary);
-    }
-
-    .core-phase-badge {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      color: var(--ink-primary);
-    }
-
-    .core-phase-badge.is-accent {
-      border-color: var(--accent-border);
-      background: var(--accent-soft);
-      color: #dce8ff;
-    }
-
-    .core-objective {
-      font-size: 15.5px;
-      font-weight: 600;
-      color: var(--ink-bright);
-      letter-spacing: -0.01em;
-    }
-
-    .core-nodes {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-
-    .core-node {
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.075);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .core-node.is-accent {
-      background: rgba(77, 133, 255, 0.12);
-      border-color: rgba(77, 133, 255, 0.70);
-    }
-
-    .core-node-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .core-node-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.42);
-      flex: none;
-    }
-
-    .core-node.is-done .core-node-dot {
-      background: #ffffff;
-    }
-
-    .core-node.is-accent .core-node-dot {
-      background: var(--accent);
-      box-shadow: 0 0 10px var(--accent);
-    }
-
-    .core-node-name {
-      font-family: var(--font-mono);
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--ink-bright);
-      width: 68px;
-      flex: none;
-    }
-
-    .core-node-desc {
-      font-size: 13px;
-      color: #c5ccd8;
+      gap: 8px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    .core-node-state {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--ink-secondary);
+    .tool-step svg {
       flex: none;
+      color: var(--label-caption);
     }
 
-    .core-node.is-accent .core-node-state {
-      color: #dbe8ff;
-      font-weight: 600;
+    .tool-step strong {
+      color: var(--label-secondary);
+      font-weight: 500;
     }
 
-    .core-board-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-top: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.07);
-      font-size: 12px;
-      color: var(--ink-secondary);
-      font-family: var(--font-mono);
-    }
-
-    /* ---------------- Composer Anchor Area ---------------- */
-    .composer-wrap {
-      position: absolute;
-      left: 96px;
-      right: 96px;
-      bottom: 42px;
-    }
-
-    /* Inline ! console above composer */
-    .cmd-console {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 168px;
-      border-radius: 14px;
-      background: #10141c;
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
-      overflow: hidden;
-      font-family: var(--font-mono);
-    }
-
-    .cmd-head {
-      height: 36px;
-      padding: 0 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.075);
-      font-size: 12px;
-      color: var(--ink-secondary);
-    }
-
-    .cmd-head-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--ink-primary);
-      font-weight: 600;
-    }
-
-    .cmd-body {
-      padding: 11px 14px;
+    .msg-assistant {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      font-size: 13.5px;
-      line-height: 1.48;
-      color: #d6dce6;
+      gap: 10px;
+      font-size: 14px;
+      line-height: 22px;
+      color: rgb(232, 234, 238);
     }
 
-    .cmd-line-bright {
-      color: var(--ink-bright);
+    .msg-assistant code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--label-secondary);
     }
 
-    .cmd-foot {
-      height: 32px;
-      padding: 0 14px;
-      border-top: 1px solid rgba(255, 255, 255, 0.075);
+    .vc {
+      display: inline;
+    }
+
+    .dag-card {
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgb(27, 27, 30);
+      border: 0.5px solid var(--border-l1);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--label-tertiary);
+    }
+
+    .dag-card-head {
+      color: var(--label-secondary);
+      margin-bottom: 3px;
+    }
+
+    /* Approval Command Card with Plain-Language Note (122-explain.css) */
+    .approval-card {
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgb(31, 31, 35);
+      border: 0.5px solid var(--border-l2);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .approval-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 11.5px;
-      color: var(--ink-secondary);
-      background: rgba(0, 0, 0, 0.24);
+      font-size: 11px;
+      color: var(--label-caption);
     }
 
-    /* Next-prompt tab + menu */
-    .next-layer {
+    .approval-command {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--label-tertiary);
+      white-space: pre-wrap;
+    }
+
+    .approval-note {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--label-secondary);
+    }
+
+    .approval-actions {
+      display: flex;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .approval-btn {
+      padding: 2px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      line-height: 18px;
+      border: 0.5px solid var(--border-l2);
+      color: var(--label-secondary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .approval-btn.is-primary {
+      background: rgba(65, 118, 230, 0.16);
+      border-color: rgba(65, 118, 230, 0.52);
+      color: #dbe8ff;
+    }
+
+    .chat-running-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      line-height: 20px;
+      color: var(--accent);
+      margin-top: 2px;
+    }
+
+    /* ---------------- Overlay 1: Command Deck (136-deck.css) ---------------- */
+    .deck-veil {
       position: absolute;
-      left: 18px;
-      right: 0;
-      bottom: 155px;
+      inset: 0;
+      background: var(--bg-mask);
+      z-index: 40;
       pointer-events: none;
     }
 
-    .next-menu {
-      width: 472px;
-      margin-bottom: 10px;
-      border-radius: 14px;
-      background: #131720;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72);
+    .deck-modal {
+      position: absolute;
+      left: 50%;
+      top: 96px;
+      width: 600px;
+      transform: translateX(-50%);
+      border-radius: 24px;
+      background: var(--bg-layer-2);
+      box-shadow: var(--elevation-prominent);
+      overflow: hidden;
+      z-index: 41;
+    }
+
+    .deck-head {
+      display: grid;
+      grid-template-columns: 20px minmax(0, 1fr) auto 28px;
+      align-items: center;
+      gap: 10px;
+      padding: 18px 16px 14px 20px;
+    }
+
+    .deck-search-glyph {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      color: var(--label-tertiary);
+    }
+
+    .deck-input-line {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 24px;
+      letter-spacing: -0.006em;
+      color: var(--label-primary);
+    }
+
+    .deck-caret {
+      display: inline-block;
+      width: 2px;
+      height: 18px;
+      background: var(--accent);
+      margin-left: 1px;
+    }
+
+    .deck-count {
+      color: var(--label-tertiary);
+      font-size: 11px;
+      line-height: 16px;
+      white-space: nowrap;
+    }
+
+    .deck-close {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      color: var(--label-tertiary);
+    }
+
+    .deck-rule {
+      height: 0;
+      margin: 0 8px;
+      border-top: 0.5px solid var(--border-l2);
+    }
+
+    .deck-list {
+      padding: 4px;
+    }
+
+    .deck-group {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px 4px;
+      color: var(--label-tertiary);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 16px;
+    }
+
+    .deck-group-count {
+      color: var(--label-caption);
+    }
+
+    .deck-result {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 6px 8px;
+      border-radius: 12px;
+    }
+
+    .deck-result.is-selected {
+      background: var(--hover);
+    }
+
+    .deck-glyph {
+      display: grid;
+      place-items: center;
+      width: 16px;
+      height: 16px;
+      color: var(--label-tertiary);
+    }
+
+    .deck-result.is-selected .deck-glyph {
+      color: var(--label-secondary);
+    }
+
+    .deck-words {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .deck-title {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--label-primary);
+    }
+
+    .deck-title mark {
+      margin: 0 -2px;
+      padding: 0 2px;
+      border-radius: 3px;
+      background: rgba(65, 118, 230, 0.18);
+      color: inherit;
+      font-weight: 600;
+    }
+
+    .deck-meta {
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--label-tertiary);
+    }
+
+    .deck-enter {
+      color: var(--label-tertiary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding-right: 4px;
+    }
+
+    .deck-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      border-top: 0.5px solid var(--border-l2);
+      color: var(--label-tertiary);
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .deck-foot-right {
+      color: var(--label-caption);
+      display: flex;
+      gap: 12px;
+    }
+
+    /* ---------------- Beat 3: Clean Blank Hero, 3 Purifier Modes & Flat Effort Slider ---------------- */
+    .blank-hero {
+      position: absolute;
+      inset: 0;
+      background: var(--bg-base);
+      z-index: 32;
+    }
+
+    .blank-stack {
+      position: relative;
+      width: 720px;
+      height: 100%;
+      margin: 0 auto;
+    }
+
+    .blank-context-row {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: 278px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--label-secondary);
+    }
+
+    .blank-context-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .blank-composer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 310px;
+      height: 112px;
+      border-radius: 20px;
+      background: var(--bg-layer-1);
+      box-shadow: var(--elevation-soft);
+      padding: 14px 16px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .blank-placeholder {
+      font-size: 14px;
+      line-height: 22px;
+      color: var(--label-caption);
+      padding: 2px 4px;
+    }
+
+    /* 3 Purifier Modes Menu (66-mode-mark.js + docs/preset-icons.png) */
+    .mode-menu {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% - 270px);
+      width: 262px;
       padding: 6px;
+      border-radius: 16px;
+      background: var(--bg-menu);
+      -webkit-backdrop-filter: blur(36px) saturate(150%);
+      backdrop-filter: blur(36px) saturate(150%);
+      box-shadow: var(--elevation-prominent);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .mode-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px;
+      border-radius: 10px;
+    }
+
+    .mode-row.is-selected {
+      background: var(--hover);
+    }
+
+    .mode-tile {
+      width: 22px;
+      height: 22px;
+      flex: none;
+      display: block;
+      border-radius: 6px;
+    }
+
+    .mode-words {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .mode-name {
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 17px;
+      color: var(--label-primary);
+    }
+
+    .mode-desc {
+      font-size: 11px;
+      line-height: 15px;
+      color: var(--label-tertiary);
+    }
+
+    .mode-check {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Flat Monochrome Effort Slider (156-effort-slider.css) */
+    .effort-panel {
+      position: absolute;
+      right: 0;
+      top: 438px;
+      width: 400px;
+      padding: 29px 12px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 12px;
+      background: var(--bg-layer-1);
+      color: var(--label-primary);
+    }
+
+    .effort-head-label {
+      position: absolute;
+      top: 10px;
+      left: 15px;
+      color: rgba(255, 255, 255, 0.44);
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.17em;
+    }
+
+    .effort-head-arrows {
+      position: absolute;
+      top: 8px;
+      right: 14px;
+      color: rgba(255, 255, 255, 0.44);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 14px;
+      letter-spacing: 0.2em;
+    }
+
+    .effort-body {
+      position: relative;
+      display: flex;
+      height: 66px;
+      padding: 0 14px;
+    }
+
+    .effort-rail {
+      position: absolute;
+      top: 16px;
+      left: 14px;
+      right: 14px;
+      height: 2px;
+      border-radius: 1px;
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .effort-rail-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      border-radius: 1px;
+      background: #ffffff;
+    }
+
+    .effort-thumb {
+      position: absolute;
+      top: 8px;
+      z-index: 3;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--bg-layer-1);
+      border-radius: 3px;
+      background: #ffffff;
+      box-shadow: 0 0 0 1px #ffffff;
+      transform: translateX(-50%);
+    }
+
+    .effort-stop {
+      position: relative;
+      flex: 1 1 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 5px;
+      color: rgba(255, 255, 255, 0.44);
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 12px;
+      text-align: center;
+    }
+
+    .effort-stop::before {
+      content: '';
+      position: absolute;
+      top: 13px;
+      left: 50%;
+      width: 1px;
+      height: 8px;
+      border-radius: 1px;
+      background: rgba(255, 255, 255, 0.24);
+      transform: translateX(-50%);
+    }
+
+    .effort-stop.is-checked {
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .effort-stop.is-checked::before {
+      width: 2px;
+      background: #ffffff;
+    }
+
+    /* ---------------- Overlay 2: Purifier Core Board (150-core-board.css) ---------------- */
+    .core-board {
+      position: absolute;
+      right: 48px;
+      top: 54px;
+      z-index: 35;
+      width: 420px;
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--bg-menu);
+      -webkit-backdrop-filter: blur(36px) saturate(150%);
+      backdrop-filter: blur(36px) saturate(150%);
+      box-shadow: var(--elevation-prominent);
+      color: var(--label-primary);
+      font-size: 12px;
+      line-height: 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .shell.has-right-pane .core-board {
+      right: 16px;
+      width: 396px;
+    }
+
+    .core-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 4px;
+    }
+
+    .core-mode-badge {
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--hover);
+      color: var(--label-secondary);
+      font-size: 10px;
+      line-height: 16px;
+    }
+
+    .core-phase {
+      font-size: 11px;
+      color: var(--label-tertiary);
+    }
+
+    .core-phase.is-live {
+      color: var(--accent);
+    }
+
+    .core-objective {
+      padding: 0 4px 4px;
+      border-bottom: 0.5px solid var(--border-l1);
+      color: var(--label-secondary);
+    }
+
+    .core-nodes {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      list-style: none;
+    }
+
+    .core-node {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 5px 6px;
+      border-radius: 8px;
+    }
+
+    .core-node.is-hover {
+      background: var(--hover);
+    }
+
+    .core-dot {
+      flex: none;
+      width: 6px;
+      height: 6px;
+      margin-top: 6px;
+      border-radius: 50%;
+      background: var(--label-caption);
+    }
+
+    .core-node[data-state='success'] .core-dot { background: var(--success); }
+    .core-node[data-state='running'] .core-dot { background: var(--accent); }
+
+    .core-main {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .core-primary {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .core-id {
+      font-family: var(--font-mono);
+      color: var(--label-primary);
+    }
+
+    .core-state {
+      font-size: 10px;
+      line-height: 16px;
+      color: var(--label-tertiary);
+    }
+
+    .core-summary {
+      color: var(--label-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .core-after {
+      font-size: 11px;
+      color: var(--label-caption);
+    }
+
+    .core-verdict {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-top: 2px;
+      padding: 6px 4px 2px;
+      border-top: 0.5px solid var(--border-l1);
+    }
+
+    .core-verdict-word {
+      font-weight: 500;
+      color: var(--success);
+    }
+
+    .core-verdict-reasons {
+      color: var(--label-secondary);
+    }
+
+    /* ---------------- Right Column: Fleet DAG Graph (Beat 5) & /side Fork (Beat 6) ---------------- */
+    .rightbar {
+      display: none;
+      height: 800px;
+      border-left: 0.5px solid var(--border-l1);
+      background: rgb(24, 24, 27);
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .shell.has-right-pane .rightbar {
+      display: flex;
+    }
+
+    .fleet-pane, .side-pane {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .fleet-graph-band {
+      padding: 12px 12px 14px;
+      background: var(--bg-layer-1);
+      border-bottom: 0.5px solid var(--border-l1);
+    }
+
+    .fleet-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .fleet-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--label-secondary);
+    }
+
+    .fleet-mode {
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--hover);
+      color: var(--label-secondary);
+      font-size: 10px;
+      line-height: 16px;
+    }
+
+    .fleet-count {
+      margin-left: auto;
+      font-size: 10.5px;
+      color: var(--label-secondary);
+    }
+
+    .fleet-phase {
+      font-size: 10.5px;
+      color: var(--accent);
+    }
+
+    .fleet-phase.is-settled {
+      color: var(--label-tertiary);
+    }
+
+    .fleet-objective {
+      font-size: 11px;
+      line-height: 15px;
+      color: var(--label-secondary);
+      margin-bottom: 10px;
+    }
+
+    .fleet-stage {
+      position: relative;
+      width: 292px;
+      height: 144px;
+    }
+
+    .fleet-node {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--bg-layer-2);
+      border: 0.5px solid var(--border-l2);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--label-primary);
+    }
+
+    .fleet-node[data-state='success'] {
+      border-color: rgba(34, 197, 94, 0.38);
+    }
+
+    .fleet-node[data-state='running'] {
+      border-color: rgba(65, 118, 230, 0.65);
+    }
+
+    .fleet-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--label-caption);
+    }
+
+    .fleet-node[data-state='success'] .fleet-dot { background: var(--success); }
+    .fleet-node[data-state='running'] .fleet-dot { background: var(--accent); }
+
+    .agent-net-band {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .agent-net-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--label-primary);
+    }
+
+    .agent-net-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .agent-chip {
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 0.5px solid var(--border-l2);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 11px;
+      color: var(--label-secondary);
+    }
+
+    .agent-legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 8px;
+      font-size: 11px;
+      color: var(--label-tertiary);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      flex: none;
+    }
+
+    /* /side Split-Pane Conversation Fork (47-side.js) */
+    .side-head {
+      height: 50px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 0.5px solid var(--border-l1);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--label-primary);
+    }
+
+    .side-thread {
+      flex: 1;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .side-msg-user {
+      align-self: flex-end;
+      padding: 8px 11px;
+      border-radius: 13px;
+      background: rgb(38, 38, 41);
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--label-primary);
+      max-width: 92%;
+    }
+
+    .side-msg-assistant {
+      font-size: 12.5px;
+      line-height: 19px;
+      color: var(--label-secondary);
+    }
+
+    .side-msg-assistant code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .side-composer {
+      margin: 0 10px 40px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: var(--bg-layer-1);
+      box-shadow: var(--elevation-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .side-composer-placeholder {
+      font-size: 12px;
+      color: var(--label-caption);
+    }
+
+    .side-composer-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--label-tertiary);
+    }
+
+    /* ---------------- Beat 8: Searchable Settings → Purifier & Cross-Agent Importer ---------------- */
+    .settings-view {
+      position: absolute;
+      inset: 0;
+      background: var(--bg-base);
+      z-index: 33;
+      display: grid;
+      grid-template-columns: 168px minmax(0, 1fr);
+    }
+
+    .settings-nav {
+      padding: 106px 10px 24px;
+      border-right: 0.5px solid var(--border-l1);
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
 
-    .next-row {
-      padding: 9px 11px;
+    .settings-nav-item {
+      height: 34px;
+      padding: 0 10px;
       border-radius: 9px;
       display: flex;
       align-items: center;
+      gap: 9px;
+      color: var(--label-secondary);
+      font-size: 13px;
+    }
+
+    .settings-nav-item.is-active {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--label-primary);
+      font-weight: 500;
+    }
+
+    .settings-body {
+      padding: 96px 24px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      max-width: 780px;
+    }
+
+    .settings-title-row {
+      display: flex;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 10px;
-      border: 1px solid transparent;
+      gap: 12px;
     }
 
-    .next-row.is-accent {
-      background: rgba(77, 133, 255, 0.14);
-      border-color: rgba(77, 133, 255, 0.68);
+    .settings-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--label-primary);
     }
 
-    .next-row-left {
+    .settings-sub {
+      font-size: 12px;
+      color: var(--label-tertiary);
+    }
+
+    .settings-search {
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(65, 118, 230, 0.65);
+      background: var(--bg-layer-1);
       display: flex;
       align-items: center;
-      gap: 9px;
-      min-width: 0;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--label-secondary);
     }
 
-    .next-kind {
-      font-size: 11px;
+    .settings-search-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .knob-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .knob-card {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 0.5px solid var(--border-l2);
+      background: rgba(255, 255, 255, 0.025);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .knob-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .knob-title {
+      font-size: 12.5px;
       font-weight: 600;
+      color: var(--label-primary);
+    }
+
+    .knob-meta {
+      font-size: 11px;
+      color: var(--label-tertiary);
+    }
+
+    .knob-changed {
+      color: var(--accent);
+      font-size: 11px;
+    }
+
+    .knob-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .knob-track {
+      position: relative;
+      flex: 1;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .knob-track-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 58%;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .knob-track-dot {
+      position: absolute;
+      left: 58%;
+      top: 50%;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--accent);
+      transform: translate(-50%, -50%);
+    }
+
+    .knob-val-pill {
+      padding: 1px 7px;
+      border-radius: 6px;
+      border: 0.5px solid var(--border-l2);
+      background: var(--bg-layer-1);
+      font-size: 11px;
+      color: var(--label-primary);
+    }
+
+    .knob-segments {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 2px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .knob-seg {
+      text-align: center;
       padding: 2px 6px;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--ink-secondary);
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--label-tertiary);
+    }
+
+    .knob-seg.is-on {
+      background: var(--bg-layer-2);
+      color: var(--label-primary);
+      font-weight: 500;
+    }
+
+    .knob-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--label-tertiary);
+    }
+
+    .switch-pill {
+      width: 30px;
+      height: 17px;
+      border-radius: 999px;
+      background: var(--accent);
+      position: relative;
       flex: none;
     }
 
-    .next-row.is-accent .next-kind {
-      background: var(--accent-soft);
-      color: #dce8ff;
+    .switch-pill::after {
+      content: '';
+      position: absolute;
+      right: 2px;
+      top: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #ffffff;
     }
 
-    .next-text {
-      font-size: 14.5px;
-      font-weight: 500;
-      color: var(--ink-bright);
+    /* Cross-Agent Importer Card (145-import.css) */
+    .import-card {
+      padding: 11px 13px;
+      border-radius: 14px;
+      border: 0.5px solid var(--border-l2);
+      background: rgba(255, 255, 255, 0.025);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
     }
 
-    .next-key {
-      font-family: var(--font-mono);
+    .import-head {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .import-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--label-primary);
+    }
+
+    .import-note {
       font-size: 11.5px;
-      color: var(--ink-secondary);
+      color: var(--label-tertiary);
     }
 
-    .next-tab {
+    .import-scan {
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--label-tertiary);
+    }
+
+    .import-sources {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .import-source {
       display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 8px;
+      background: var(--hover);
+      color: var(--label-secondary);
+      font-size: 11.5px;
+    }
+
+    .import-source.is-pressed {
+      background: var(--bg-layer-1);
+      color: var(--label-primary);
+      box-shadow: var(--elevation-soft);
+    }
+
+    .import-count {
+      font-size: 10.5px;
+      color: var(--label-caption);
+    }
+
+    .import-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .import-row {
+      display: flex;
       align-items: center;
-      gap: 7px;
-      height: 22px;
-      padding: 0 9px;
-      border-radius: 8px 8px 0 0;
-      background: #141820;
-      border-top: 1px solid var(--accent-border);
-      border-left: 1px solid var(--accent-border);
-      border-right: 1px solid var(--accent-border);
+      justify-content: space-between;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.035);
+      font-size: 12px;
+      color: var(--label-primary);
+    }
+
+    .import-row-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .import-check {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid var(--border-l3);
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      color: #fff;
+    }
+
+    .import-check.is-checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .import-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--label-tertiary);
+    }
+
+    .import-batch-btn {
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(65, 118, 230, 0.16);
+      border: 0.5px solid rgba(65, 118, 230, 0.55);
       color: #dbe8ff;
       font-size: 11.5px;
       font-weight: 500;
-      box-shadow: 0 -4px 12px -2px rgba(77, 133, 255, 0.35);
     }
 
-    /* Composer Card (20px radius) */
+    /* ---------------- Composer Anchor Area ---------------- */
+    .composer-area {
+      position: absolute;
+      left: 84px;
+      right: 84px;
+      bottom: 42px;
+      z-index: 20;
+    }
+
+    .shell.has-right-pane .composer-area {
+      left: 36px;
+      right: 36px;
+    }
+
+    .cmd-holder {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(100% + 8px);
+    }
+
+    .cmd-console {
+      border-radius: 16px;
+      background: var(--bg-menu);
+      -webkit-backdrop-filter: blur(36px) saturate(150%);
+      backdrop-filter: blur(36px) saturate(150%);
+      box-shadow: var(--elevation-prominent);
+      color: var(--label-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 18px;
+      overflow: hidden;
+    }
+
+    .cmd-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 0.5px solid var(--border-l2);
+    }
+
+    .cmd-line {
+      flex: 1;
+      font-weight: 500;
+      color: var(--label-primary);
+    }
+
+    .cmd-state {
+      font-size: 11px;
+      color: var(--label-caption);
+    }
+
+    .cmd-state.is-running {
+      color: var(--accent);
+    }
+
+    .cmd-hand {
+      padding: 0 6px;
+      border-radius: 4px;
+      color: var(--label-caption);
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .cmd-close {
+      width: 16px;
+      height: 16px;
+      display: grid;
+      place-items: center;
+      color: var(--label-caption);
+      font-size: 13px;
+    }
+
+    .cmd-out {
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      color: var(--label-secondary);
+    }
+
+    .cmd-foot {
+      padding: 6px 10px;
+      border-top: 0.5px solid var(--border-l2);
+      color: var(--label-caption);
+      font-size: 11px;
+    }
+
+    /* Next-Prompt Tab + Panel (131-next.css) */
+    .next-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .next-panel {
+      position: absolute;
+      bottom: 24px;
+      left: 14px;
+      width: 520px;
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--bg-menu);
+      -webkit-backdrop-filter: blur(36px) saturate(150%);
+      backdrop-filter: blur(36px) saturate(150%);
+      box-shadow: var(--elevation-prominent);
+      color: var(--label-primary);
+      font-size: 12px;
+    }
+
+    .shell.has-right-pane .next-panel {
+      width: 492px;
+    }
+
+    .next-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .next-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 7px 8px 8px 10px;
+      border-radius: 12px;
+    }
+
+    .next-row.is-active {
+      background: var(--hover);
+    }
+
+    .next-body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .next-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .next-kind {
+      flex: none;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--hover);
+      color: var(--label-tertiary);
+      font-size: 10px;
+      line-height: 15px;
+    }
+
+    .next-title {
+      color: var(--label-primary);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 18px;
+    }
+
+    .next-text {
+      color: var(--label-secondary);
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .next-index {
+      flex: none;
+      min-width: 16px;
+      height: 16px;
+      margin-top: 1px;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--hover);
+      color: var(--label-caption);
+      font-size: 10px;
+      line-height: 16px;
+      text-align: center;
+    }
+
+    .next-row.is-active .next-index {
+      background: var(--active);
+      color: var(--label-secondary);
+    }
+
+    .next-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+      padding: 7px 8px 2px;
+      border-top: 0.5px solid rgba(255, 255, 255, 0.05);
+      color: var(--label-caption);
+      font-size: 11px;
+      line-height: 16px;
+    }
+
+    .next-hints {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .next-kbd {
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--hover);
+      color: var(--label-tertiary);
+      font-size: 10px;
+      line-height: 15px;
+    }
+
+    .next-tab {
+      position: absolute;
+      bottom: -1px;
+      left: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 20px;
+      padding: 0 8px 0 5px;
+      border-top: 0.5px solid var(--border-l2);
+      border-right: 0.5px solid var(--border-l2);
+      border-left: 0.5px solid var(--border-l2);
+      border-radius: 8px 8px 0 0;
+      background: var(--bg-layer-1);
+      color: var(--label-secondary);
+      font-size: 11px;
+      line-height: 1;
+    }
+
+    .next-tab.is-open {
+      background: rgba(48, 49, 54, 0.96);
+    }
+
+    .next-tab::after {
+      content: '';
+      position: absolute;
+      inset: -0.5px -0.5px 0 -0.5px;
+      border: 1px solid rgba(65, 118, 230, 0.52);
+      border-bottom: 0;
+      border-radius: 8px 8px 0 0;
+      filter: drop-shadow(0 -3px 8px rgba(65, 118, 230, 0.28));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .next-tab.has-focus::after {
+      opacity: 1;
+    }
+
+    .next-key {
+      min-width: 22px;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--hover);
+      color: var(--label-tertiary);
+      font-size: 10px;
+      line-height: 15px;
+      text-align: center;
+    }
+
+    /* Composer Card (090-composer.css + 110-vim.css) */
     .composer-card {
       position: relative;
-      height: 156px;
+      height: 114px;
       border-radius: 20px;
-      background: #141820;
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      padding: 18px 20px 14px;
+      background: var(--bg-layer-1);
+      box-shadow: var(--elevation-soft);
+      padding: 12px 14px 8px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      overflow: hidden;
     }
 
     .composer-focus-line {
       position: absolute;
       top: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      height: 1.5px;
-      background: linear-gradient(90deg, transparent 0%, var(--accent) 18%, var(--accent) 82%, transparent 100%);
-      box-shadow: 0 2px 14px 1px rgba(77, 133, 255, 0.55);
+      left: 22px;
+      right: 22px;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(65, 118, 230, 0.72) 17%,
+        rgba(65, 118, 230, 0.72) 83%,
+        transparent
+      );
+      box-shadow:
+        0 -6px 18px -2px rgba(65, 118, 230, 0.40),
+        0 6px 16px -4px rgba(65, 118, 230, 0.24);
       pointer-events: none;
     }
 
     .composer-input-line {
-      font-size: 16.5px;
-      line-height: 1.45;
-      color: var(--ink-bright);
-      padding-right: 76px;
+      position: relative;
+      font-size: 14px;
+      line-height: 24px;
+      padding: 4px 40px 0 12px;
+      color: var(--label-primary);
       display: flex;
       align-items: center;
-      flex-wrap: nowrap;
       white-space: pre;
     }
 
     .composer-input-line.is-cmd {
       font-family: var(--font-mono);
-      font-size: 15.5px;
+      font-size: 13.5px;
     }
 
     .composer-caret {
       display: inline-block;
       width: 2px;
-      height: 20px;
-      background: var(--ink-bright);
+      height: 18px;
+      background: var(--label-primary);
       margin-left: 1px;
     }
 
     .ghost-text {
-      color: #7d8696;
+      color: var(--label-caption);
+      padding-left: 1px;
     }
 
     .tab-chip {
       display: inline-flex;
       align-items: center;
-      height: 20px;
-      padding: 0 7px;
-      margin-left: 8px;
-      border-radius: 6px;
-      font-family: var(--font-mono);
+      height: 16px;
+      padding: 0 4px;
+      margin-left: 6px;
+      border-radius: 4px;
+      background: var(--hover);
+      color: var(--label-secondary);
       font-size: 11px;
-      font-weight: 600;
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: #e3ecff;
-    }
-
-    .vim-inline-badge {
-      display: inline-flex;
-      align-items: center;
-      height: 20px;
-      padding: 0 7px;
-      margin-right: 10px;
-      border-radius: 6px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: #e3ecff;
+      line-height: 16px;
     }
 
     .composer-controls {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-right: 72px;
-      color: var(--ink-secondary);
-      font-size: 13px;
+      height: 36px;
+      padding: 2px 36px 2px 4px;
+      color: var(--label-secondary);
+      font-size: 12.5px;
     }
 
-    .composer-controls-left {
+    .composer-controls-left,
+    .composer-controls-right {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
     }
 
     .ctrl-plus {
@@ -867,103 +2294,168 @@
       height: 26px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.07);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--ink-primary);
-      font-size: 16px;
+      display: grid;
+      place-items: center;
+      color: var(--label-primary);
     }
 
-    .composer-send-btn {
-      position: absolute;
-      right: 16px;
-      bottom: 14px;
+    .ctrl-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--label-secondary);
+    }
+
+    .ctrl-muted {
+      color: var(--label-tertiary);
+    }
+
+    .ctrl-mic {
       width: 28px;
       height: 28px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--ink-primary);
-      font-size: 16px;
+      display: grid;
+      place-items: center;
+      color: var(--label-primary);
     }
 
-    /* Graphite Run Edge */
-    .flow-edge {
+    .composer-action-btn {
       position: absolute;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      width: 68px;
-      border-radius: 0 20px 20px 0;
-      background: linear-gradient(90deg, rgba(20, 24, 32, 0) 0%, rgba(44, 49, 58, 0.72) 48%, rgba(62, 68, 79, 0.94) 100%);
-      border-right: 1.5px solid rgba(255, 255, 255, 0.65);
-      box-shadow: inset -1px 0 12px rgba(255, 255, 255, 0.20);
-      display: flex;
-      align-items: center;
+      right: 8px;
+      bottom: 6px;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      color: var(--label-primary);
+    }
+
+    .composer-card.is-vim-shelf {
+      height: 36px;
+      padding: 4px 14px;
       justify-content: center;
+    }
+
+    .composer-card.is-vim-shelf .composer-controls,
+    .composer-card.is-vim-shelf .composer-action-btn {
+      display: none;
+    }
+
+    .composer-card.is-vim-shelf .composer-input-line {
+      height: 28px;
+      padding: 0 8px 0 64px;
+      color: var(--label-primary);
       overflow: hidden;
     }
 
-    .flow-sheen {
+    .vim-shelf-word {
       position: absolute;
-      left: 0;
-      right: 0;
-      height: 84px;
-      background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.24) 50%, transparent 100%);
-      pointer-events: none;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 12px;
+      letter-spacing: 0.09em;
     }
 
-    .flow-stop {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+    /* Centered Composer Dock */
+    .composer-dock {
+      position: absolute;
+      left: 84px;
+      right: 84px;
+      bottom: 12px;
+      height: 20px;
       display: flex;
       align-items: center;
       justify-content: center;
-      position: relative;
-      z-index: 1;
-    }
-
-    .flow-stop-square {
-      width: 9px;
-      height: 9px;
-      border-radius: 2px;
-      background: #ffffff;
-    }
-
-    /* Composer dock */
-    .composer-dock {
-      position: absolute;
-      left: 96px;
-      right: 96px;
-      bottom: 12px;
-      height: 22px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+      gap: 14px;
       font-size: 12px;
-      color: var(--ink-secondary);
-      padding: 0 8px;
+      color: var(--label-tertiary);
     }
 
-    .vim-dock-pill {
+    .shell.has-right-pane .composer-dock {
+      left: 36px;
+      right: 36px;
+    }
+
+    .dock-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .vim-dock-seat {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 4px;
+    }
+
+    .vim-dock-mode {
+      color: var(--accent);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      font-size: 11.5px;
+    }
+
+    .vim-dock-detail {
+      color: var(--label-tertiary);
+      font-size: 11.5px;
+    }
+
+    .yolo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(77, 107, 254, 0.45);
+      background: rgba(77, 107, 254, 0.10);
+      color: rgb(77, 107, 254);
+      font-size: 11px;
+      line-height: 18px;
+    }
+
+    /* ---------------- Vim Character-Frame & HINT Jump Badges Layer (110-vim.css) ---------------- */
+    .vim-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    .vim-select-box {
+      position: absolute;
+      border-radius: 2px;
+      background: rgba(245, 166, 35, 0.26);
+      box-shadow: 0 0 0 1px rgba(245, 166, 35, 0.34);
+    }
+
+    .vim-char-frame {
+      position: absolute;
+      box-sizing: border-box;
+      border: 1.5px solid var(--label-secondary);
+      border-radius: 2px;
+      background: rgba(207, 211, 214, 0.08);
+      box-shadow: 0 0 0 1px rgba(207, 211, 214, 0.10);
+    }
+
+    .vim-hint {
+      position: absolute;
+      min-width: 15px;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: var(--warn);
+      color: #1b1b1b;
       font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 700;
+      line-height: 16px;
       letter-spacing: 0.06em;
-      padding: 2px 8px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: var(--ink-secondary);
-    }
-
-    .vim-dock-pill.is-accent {
-      border-color: var(--accent-border);
-      background: var(--accent-soft);
-      color: #dce8ff;
+      text-align: center;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
     }
 
     /* Simulated macOS pointer */
@@ -975,306 +2467,1036 @@
       height: 24px;
       pointer-events: none;
       z-index: 200;
-      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
       transform-origin: 4px 3px;
     }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <!-- Left transparent sidebar -->
+  <div class="shell" id="shell">
+    <!-- Left Transparent Vibrancy Sidebar (Expanded OR 40px Mini Rail) -->
     <aside class="sidebar">
-      <div class="brand-row">
-        <div class="bot-mark">
-          <div class="bot-eyes" id="bot-eyes">
-            <span class="bot-eye"></span>
-            <span class="bot-eye"></span>
+      <div class="expanded-sidebar-content">
+        <div class="top-strip">
+          <div class="traffic-lights">
+            <span class="traffic-dot red"></span>
+            <span class="traffic-dot yellow"></span>
+            <span class="traffic-dot green"></span>
+          </div>
+          <div class="sidebar-icon-btn">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <rect x="2" y="2.5" width="12" height="11" rx="2" />
+              <line x1="6" y1="2.5" x2="6" y2="13.5" />
+            </svg>
           </div>
         </div>
-        <span class="wordmark">PURIFIER</span>
+
+        <div class="brand-row">
+          <svg class="bot-mark" viewBox="0 0 24 24">
+            <defs>
+              <mask id="purifier-bot-mask">
+                <rect width="24" height="24" fill="#fff" />
+                <g id="bot-eyes-group">
+                  <rect x="7.8" y="8.2" width="2.8" height="5.6" rx="1.4" fill="#000" />
+                  <rect x="13.4" y="8.2" width="2.8" height="5.6" rx="1.4" fill="#000" />
+                </g>
+              </mask>
+            </defs>
+            <circle cx="12" cy="12" r="10.5" fill="#f3f4f6" mask="url(#purifier-bot-mask)" />
+          </svg>
+          <span class="wordmark">PURIFIER</span>
+        </div>
+
+        <div class="nav-list">
+          <div class="nav-row">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 5.3v5.4M5.3 8h5.4" stroke-linecap="round" />
+            </svg>
+            <span>New Session</span>
+          </div>
+          <div class="nav-row">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M6.2 2.5h3.6v2.2a1.4 1.4 0 0 0 2.4 1l1.5 1.5v2.6h-2.2a1.4 1.4 0 0 0-1.4 1.4v2.3H6.2v-2.3a1.4 1.4 0 0 0-2.4-1L2.3 8.7V6.2h2.2a1.4 1.4 0 0 0 1.7-1.4V2.5Z" stroke-linejoin="round" />
+            </svg>
+            <span>Plugins</span>
+          </div>
+          <div class="nav-row">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+              <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+              <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+              <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+            </svg>
+            <span>More</span>
+          </div>
+        </div>
+
+        <div class="ws-section-head">
+          <span>Workspaces</span>
+          <div class="ws-section-tools">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="m10.5 10.5 3 3" stroke-linecap="round" />
+            </svg>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M2.5 5h11M2.5 11h11" stroke-linecap="round" />
+              <circle cx="6" cy="5" r="1.4" fill="#191d22" />
+              <circle cx="10" cy="11" r="1.4" fill="#191d22" />
+            </svg>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M2.5 4.5a1.5 1.5 0 0 1 1.5-1.5h2.5l1.3 1.4H12a1.5 1.5 0 0 1 1.5 1.5v5.6A1.5 1.5 0 0 1 12 13H4a1.5 1.5 0 0 1-1.5-1.5V4.5Z" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="ws-group-row">
+          <svg class="ws-folder-accent" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
+            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+          </svg>
+          <span>dsh-purifier</span>
+        </div>
+
+        <div class="session-list">
+          <div class="session-row is-active is-running">
+            <div class="session-left">
+              <canvas class="orb-canvas" id="orb-0" width="28" height="28"></canvas>
+              <span class="session-name">Ship Terran core board</span>
+            </div>
+            <span class="session-age">now</span>
+          </div>
+          <div class="session-row is-running">
+            <div class="session-left">
+              <canvas class="orb-canvas" id="orb-1" width="28" height="28"></canvas>
+              <span class="session-name">Fix command deck focus</span>
+            </div>
+            <span class="session-age">1m</span>
+          </div>
+          <div class="session-row">
+            <div class="session-left">
+              <span class="idle-dot"></span>
+              <span class="session-name">Vim character text frame</span>
+            </div>
+            <span class="session-age">4m</span>
+          </div>
+          <div class="session-row">
+            <div class="session-left">
+              <span class="idle-dot"></span>
+              <span class="session-name">Flat effort slider</span>
+            </div>
+            <span class="session-age">12m</span>
+          </div>
+          <div class="session-row">
+            <div class="session-left">
+              <span class="idle-dot"></span>
+              <span class="session-name">Streamline README</span>
+            </div>
+            <span class="session-age">35m</span>
+          </div>
+        </div>
+
+        <div class="ws-group-row is-collapsed">
+          <svg class="ws-folder-muted" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+          </svg>
+          <span>core</span>
+        </div>
+        <div class="ws-group-row is-collapsed">
+          <svg class="ws-folder-muted" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+          </svg>
+          <span>docs</span>
+        </div>
+
+        <div class="sidebar-spacer"></div>
+
+        <div class="sidebar-footer">
+          <div class="user-pill">
+            <span class="user-avatar">mk</span>
+            <span>nocmk2</span>
+          </div>
+          <div class="footer-tools">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <circle cx="8" cy="8" r="2.3" />
+              <path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9" stroke-linecap="round" />
+            </svg>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <rect x="4.5" y="2" width="7" height="12" rx="1.4" />
+              <line x1="7" y1="11.8" x2="9" y2="11.8" stroke-linecap="round" />
+            </svg>
+          </div>
+        </div>
       </div>
 
-      <div class="new-session-row">
-        <span>+</span>
-        <span>New Session</span>
-      </div>
-
-      <div class="ws-group-title">
-        <span>dsh-purifier</span>
-        <span>5</span>
-      </div>
-
-      <div class="session-list">
-        <div class="session-row is-active is-running">
-          <div class="session-left">
-            <canvas class="orb-canvas" id="orb-0" width="28" height="28"></canvas>
-            <span class="session-name">Ship Terran core board</span>
-          </div>
-          <span class="session-age">now</span>
+      <!-- Two-Stop Collapsed 40px Mini Rail (Beat 1b, 120-mini-rail.css) -->
+      <div class="mini-rail-column">
+        <div class="rail-icon-btn">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <rect x="2" y="2.5" width="12" height="11" rx="2" />
+            <line x1="6" y1="2.5" x2="6" y2="13.5" />
+          </svg>
         </div>
-        <div class="session-row is-running">
-          <div class="session-left">
-            <canvas class="orb-canvas" id="orb-1" width="28" height="28"></canvas>
-            <span class="session-name">Fix command deck focus</span>
-          </div>
-          <span class="session-age">1m</span>
+        <div class="rail-icon-btn">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <circle cx="8" cy="8" r="6" />
+            <path d="M8 5.3v5.4M5.3 8h5.4" stroke-linecap="round" />
+          </svg>
         </div>
-        <div class="session-row">
-          <div class="session-left">
-            <span class="idle-dot"></span>
-            <span class="session-name">Redesign the composer edge</span>
-          </div>
-          <span class="session-age">4m</span>
+        <div class="rail-icon-btn">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="m10.5 10.5 3 3" stroke-linecap="round" />
+          </svg>
         </div>
-        <div class="session-row">
-          <div class="session-left">
-            <span class="idle-dot"></span>
-            <span class="session-name">Vim modal text layer</span>
-          </div>
-          <span class="session-age">12m</span>
+        <div class="rail-sep"></div>
+        <div class="rail-icon-btn is-active">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
+            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+          </svg>
         </div>
-        <div class="session-row">
-          <div class="session-left">
-            <span class="idle-dot"></span>
-            <span class="session-name">Streamline product README</span>
-          </div>
-          <span class="session-age">35m</span>
+        <div class="rail-icon-btn">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+          </svg>
         </div>
-      </div>
-
-      <div class="sidebar-footer">
-        <span>Plugins</span>
-        <span>Settings</span>
-        <span>📱</span>
+        <div class="rail-icon-btn">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+          </svg>
+        </div>
+        <div class="sidebar-spacer"></div>
+        <div class="rail-icon-btn">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <rect x="4.5" y="2" width="7" height="12" rx="1.4" />
+            <line x1="7" y1="11.8" x2="9" y2="11.8" stroke-linecap="round" />
+          </svg>
+        </div>
       </div>
     </aside>
 
-    <!-- Main workspace -->
-    <main class="main">
-      <header class="session-head">
-        <div class="head-title">Ship Terran core board</div>
-        <div class="head-right">
-          <div class="core-trigger" id="core-trigger">
-            <span class="core-dot"></span>
-            <span id="core-trigger-label">core 3/4</span>
-            <span>⌄</span>
+    <!-- Beat 1b Floating Mini-Rail Directory + AI Summary Card (docs/mini-rail-card.png) -->
+    <div class="mini-dir" id="mini-dir" style="display:none;">
+      <div class="mini-dir-head">
+        <svg class="ws-folder-accent" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
+          <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+        </svg>
+        <span>dsh-purifier</span>
+      </div>
+      <div class="mini-dir-new">
+        <div class="mini-dir-title">New Session</div>
+        <div class="mini-dir-sub">No reply yet</div>
+      </div>
+      <div class="mini-dir-row is-hover">
+        <div class="session-left">
+          <canvas class="orb-canvas" id="orb-mini-0" width="28" height="28"></canvas>
+          <div>
+            <div class="mini-dir-title">Ship Terran core board</div>
+            <div class="mini-dir-sub">Running · verifier gate active</div>
           </div>
-          <span>Purifier · Terran</span>
-          <span>dsh-purifier</span>
+        </div>
+        <span class="session-age">now</span>
+      </div>
+      <div class="mini-dir-row">
+        <div class="session-left">
+          <canvas class="orb-canvas" id="orb-mini-1" width="28" height="28"></canvas>
+          <div>
+            <div class="mini-dir-title">Fix command deck focus</div>
+            <div class="mini-dir-sub">Grouped results &amp; Cmd+Shift+K</div>
+          </div>
+        </div>
+        <span class="session-age">1m</span>
+      </div>
+      <div class="mini-dir-row">
+        <div class="session-left">
+          <span class="idle-dot"></span>
+          <div>
+            <div class="mini-dir-title">Vim character text frame</div>
+            <div class="mini-dir-sub">NORMAL 36px shelf &amp; hints</div>
+          </div>
+        </div>
+        <span class="session-age">4m</span>
+      </div>
+    </div>
+
+    <div class="mini-card" id="mini-card" style="display:none;">
+      <div class="mini-card-title">Ship Terran core board</div>
+      <div class="mini-card-status">
+        <span class="mini-card-dot"></span>
+        <span>Running · 2 minutes ago</span>
+      </div>
+      <div class="mini-card-ws">dsh-purifier</div>
+      <div class="mini-card-summary">
+        Wiring the Terran verifier gate, 20px composer focus light, and Vim character-frame text selection across the bundle.
+      </div>
+    </div>
+
+    <!-- Main Workspace Column -->
+    <main class="main">
+      <!-- Single-Row Session Header -->
+      <header class="session-head">
+        <div class="head-left">
+          <span class="head-title">Ship Terran core board</span>
+          <span class="head-mode">· Terran mode</span>
+        </div>
+        <div class="head-right">
+          <div class="core-trigger is-live" id="core-trigger">
+            <span class="core-trigger-dot"></span>
+            <span id="core-trigger-label">core 3/4</span>
+            <span class="core-trigger-chevron"></span>
+          </div>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+            <circle cx="3.5" cy="8" r="1.1" />
+            <circle cx="8" cy="8" r="1.1" />
+            <circle cx="12.5" cy="8" r="1.1" />
+          </svg>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+            <rect x="2" y="2.5" width="12" height="11" rx="2" />
+            <line x1="10" y1="2.5" x2="10" y2="13.5" />
+          </svg>
         </div>
       </header>
 
-      <div class="view-rail">
-        <div class="rail-btn is-active">≡</div>
-        <div class="rail-btn">±</div>
-        <div class="rail-btn">◫</div>
-      </div>
+      <!-- Left Vertical View Rail -->
+      <nav class="view-rail" aria-label="Views">
+        <div class="view-rail-btn is-active">Chat</div>
+        <div class="view-rail-btn">Trajectory</div>
+      </nav>
 
+      <!-- Conversation Transcript -->
       <section class="thread">
         <div class="msg-user">
-          Audit the composer edge, wire the Terran verifier gate, and confirm portable CI passes.
+          Audit the composer seat, wire the Terran verifier gate, and confirm portable CI passes.
         </div>
-        <div class="msg-assistant">
+        <div class="msg-meta-time">13:37</div>
+
+        <div class="tool-steps">
+          <div class="tool-step">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25">
+              <circle cx="8" cy="8" r="5.5" />
+              <path d="M5.8 8h4.4M8 5.8v4.4" stroke-linecap="round" />
+            </svg>
+            <span><strong>Think</strong> · Locking the Terran verifier contract and verifying the 20px composer seat</span>
+          </div>
+          <div class="tool-step">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25">
+              <path d="m3.5 11.5 3.5-3.5-3.5-3.5M8.5 11.5H13" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span><strong>Bash</strong> · npm run ci</span>
+          </div>
+        </div>
+
+        <div class="msg-assistant" id="vim-msg-stop">
           <div>
-            Assembling the Terran node graph across <strong>src/49-core-board.js</strong> and verifying the 20px composer card contract.
+            Updated the 20px composer seat, wired the Terran verifier gate across <code>src/49-core-board.js</code>, and verified all 13 portable suites pass.
           </div>
-          <div class="code-snippet">
-            <div>core_run(mode: "terran", nodes: ["plan", "patch", "verify", "summary"])</div>
-            <div>&nbsp;&nbsp;├─ plan&nbsp;&nbsp;&nbsp;&nbsp;✓ architecture &amp; 4-beat contract locked</div>
-            <div>&nbsp;&nbsp;├─ patch&nbsp;&nbsp;&nbsp;✓ compositor RGBA16F mipmap pipeline updated</div>
-            <div>&nbsp;&nbsp;└─ verify&nbsp;&nbsp;● running lint, typecheck &amp; 14 portable suites</div>
+          <div class="dag-card" id="vim-dag-stop">
+            <div class="dag-card-head">core_run(mode: "terran", nodes: ["plan", "patch", "verify", "summary"])</div>
+            <div>├─ plan    ✓ 4-beat storyboard &amp; macro trajectory locked</div>
+            <div>├─ patch   ✓ 20px composer seat, focus light &amp; Vim frame updated</div>
+            <div>└─ verify  ● running lint, typecheck &amp; 13 portable suites</div>
           </div>
+          <div>
+            All 13 portable suites passed — the <span id="vim-phrase"></span> is ready to ship.
+          </div>
+        </div>
+
+        <!-- Beat 5 Approval Command Card with Plain-Language Note (122-explain.css) -->
+        <div class="approval-card" id="approval-card" style="display:none;">
+          <div class="approval-top">
+            <span>Command awaiting approval</span>
+            <span>workspace: dsh-purifier</span>
+          </div>
+          <div class="approval-command">$ npm run ci &amp;&amp; git status --short</div>
+          <div class="approval-note">Runs lint, typecheck, and 13 portable suites without modifying git history.</div>
+          <div class="approval-actions">
+            <span class="approval-btn is-primary">Allow once</span>
+            <span class="approval-btn">Deny</span>
+          </div>
+        </div>
+
+        <div class="chat-running-line" id="chat-running-line">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
+            <path d="M8 2.2c2.2 2.1 4.8 3.2 4.8 6a4.8 4.8 0 1 1-9.6 0c0-2.8 2.6-3.9 4.8-6Z" />
+          </svg>
+          <span>Deep diving for 24s …</span>
         </div>
       </section>
 
-      <!-- Overlay 1: Command Deck -->
-      <div class="deck-backdrop" id="deck-backdrop"></div>
+      <!-- Overlay 1: Command Deck (Beat 2) -->
+      <div class="deck-veil" id="deck-veil"></div>
       <section class="deck-modal" id="deck-modal">
-        <div class="deck-search">
-          <div class="deck-search-left">
-            <span style="opacity:0.65;">⌘K</span>
+        <div class="deck-head">
+          <span class="deck-search-glyph">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+              <circle cx="7" cy="7" r="4.8" />
+              <path d="m10.7 10.7 3 3" stroke-linecap="round" />
+            </svg>
+          </span>
+          <div class="deck-input-line">
             <span id="deck-query-text"></span><span class="deck-caret"></span>
           </div>
-          <div class="deck-search-right">5 results</div>
+          <span class="deck-count">5 results</span>
+          <span class="deck-close">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+              <path d="m4 4 8 8M12 4l-8 8" stroke-linecap="round" />
+            </svg>
+          </span>
         </div>
-        <div class="deck-body">
-          <div class="deck-group-label"><span>Sessions</span><span>3</span></div>
-          <div class="deck-item is-selected" id="deck-row-0">
-            <div>
-              <div class="deck-item-title" id="deck-title-0">Redesign the command deck</div>
-              <div class="deck-item-sub">Current · Session · Running</div>
+        <div class="deck-rule"></div>
+        <div class="deck-list">
+          <div class="deck-group"><span>Sessions</span><span class="deck-group-count">3</span></div>
+          <div class="deck-result is-selected" id="deck-row-0">
+            <span class="deck-glyph">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                <path d="M2.5 3.5h11a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H6.2L3 14v-2.3h-.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <div class="deck-words">
+              <div class="deck-title" id="deck-title-0">Redesign the command deck</div>
+              <div class="deck-meta">Current · Session · Running</div>
             </div>
-            <div class="deck-enter">↵</div>
+            <span class="deck-enter">↵</span>
           </div>
-          <div class="deck-item">
-            <div>
-              <div class="deck-item-title" id="deck-title-1">Fix command deck focus</div>
-              <div class="deck-item-sub">Session · Running</div>
+          <div class="deck-result">
+            <span class="deck-glyph">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                <path d="M2.5 3.5h11a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H6.2L3 14v-2.3h-.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <div class="deck-words">
+              <div class="deck-title" id="deck-title-1">Fix command deck focus</div>
+              <div class="deck-meta">Session · Running</div>
             </div>
+            <span></span>
           </div>
-          <div class="deck-item">
-            <div>
-              <div class="deck-item-title">Ship Terran core board</div>
-              <div class="deck-item-sub">Session · Waiting</div>
+          <div class="deck-result">
+            <span class="deck-glyph">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                <path d="M2.5 3.5h11a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H6.2L3 14v-2.3h-.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <div class="deck-words">
+              <div class="deck-title">Ship Terran core board</div>
+              <div class="deck-meta">Session · Waiting</div>
             </div>
+            <span></span>
           </div>
-          <div class="deck-group-label"><span>Actions</span><span>2</span></div>
-          <div class="deck-item">
-            <div>
-              <div class="deck-item-title">Reload this window</div>
-              <div class="deck-item-sub">Window · Refresh live bundle</div>
+
+          <div class="deck-group"><span>Actions</span><span class="deck-group-count">2</span></div>
+          <div class="deck-result">
+            <span class="deck-glyph">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                <path d="M13 8a5 5 0 1 1-1.3-3.4M13 2.5v2.7h-2.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <div class="deck-words">
+              <div class="deck-title">Reload this window</div>
+              <div class="deck-meta">Window · Refresh live bundle</div>
             </div>
+            <span></span>
           </div>
-          <div class="deck-item">
-            <div>
-              <div class="deck-item-title">Toggle Vim layer</div>
-              <div class="deck-item-sub">Purifier · Modal navigation</div>
+          <div class="deck-result">
+            <span class="deck-glyph">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                <rect x="2.5" y="4" width="11" height="8" rx="1.5" />
+                <path d="M5.5 7v2M8 7v2M10.5 7v2" stroke-linecap="round" />
+              </svg>
+            </span>
+            <div class="deck-words">
+              <div class="deck-title">Toggle Vim layer</div>
+              <div class="deck-meta">Purifier · Modal navigation</div>
             </div>
+            <span></span>
           </div>
         </div>
         <div class="deck-foot">
           <span>↑ ↓ move &nbsp;&nbsp; ↵ open &nbsp;&nbsp; esc close</span>
-          <span>@ sessions &nbsp;&nbsp; &gt; actions</span>
+          <div class="deck-foot-right">
+            <span>@ sessions</span>
+            <span>&gt; actions</span>
+          </div>
         </div>
       </section>
 
-      <!-- Overlay 2: Purifier Core Board -->
+      <!-- Beat 3: Clean Blank-Session Hero + 3 Purifier Modes + Flat Effort Slider -->
+      <section class="blank-hero" id="blank-hero" style="display:none;">
+        <div class="blank-stack">
+          <div class="blank-context-row">
+            <span class="blank-context-pill">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+              </svg>
+              <span>dsh-purifier</span>
+              <span class="ctrl-muted">⌄</span>
+            </span>
+            <span class="blank-context-pill">
+              <svg width="16" height="16" viewBox="0 0 256 256">
+                <rect x="52" y="56" width="22" height="144" rx="11" fill="#4E86D8" opacity="0.6" />
+                <rect x="84" y="62" width="112" height="20" rx="10" fill="none" stroke="#4E86D8" stroke-width="18" />
+                <rect x="84" y="118" width="112" height="20" rx="10" fill="none" stroke="#4E86D8" stroke-width="18" />
+                <rect x="84" y="174" width="112" height="20" rx="10" fill="none" stroke="#4E86D8" stroke-width="18" />
+              </svg>
+              <span>Terran mode</span>
+              <span class="ctrl-muted">⌄</span>
+            </span>
+          </div>
+
+          <div class="mode-menu" id="mode-menu">
+            <div class="mode-row">
+              <svg class="mode-tile" viewBox="0 0 256 256">
+                <rect width="256" height="256" rx="56" fill="#111516" />
+                <path d="M97 55 67 73 67 183 97 201" fill="none" stroke="#F1F5F2" stroke-width="15" stroke-linejoin="round" stroke-linecap="round" />
+                <path d="M159 55 189 73 189 183 159 201" fill="none" stroke="#C8D0CD" stroke-width="15" stroke-linejoin="round" stroke-linecap="round" />
+                <path d="M128 96 156 112 156 144 128 160 100 144 100 112Z" fill="none" stroke="#4FCF95" stroke-width="15" stroke-linejoin="round" />
+                <path d="M128 116 142 124 142 140 128 148 114 140 114 124Z" fill="#CFF6E4" />
+              </svg>
+              <div class="mode-words">
+                <span class="mode-name">Standard mode</span>
+                <span class="mode-desc">Default agent harness</span>
+              </div>
+            </div>
+            <div class="mode-row">
+              <svg class="mode-tile" viewBox="0 0 256 256">
+                <rect width="256" height="256" rx="56" fill="#111516" />
+                <rect x="58" y="118" width="140" height="20" rx="10" fill="none" stroke="#E0A33C" stroke-width="15" stroke-linejoin="round" />
+                <rect x="81" y="122" width="34" height="12" rx="6" fill="#F6D79A" />
+              </svg>
+              <div class="mode-words">
+                <span class="mode-name">Protoss mode</span>
+                <span class="mode-desc">Single linear core</span>
+              </div>
+            </div>
+            <div class="mode-row">
+              <svg class="mode-tile" viewBox="0 0 256 256">
+                <rect width="256" height="256" rx="56" fill="#111516" />
+                <rect x="58" y="62" width="140" height="20" rx="10" fill="none" stroke="#9A7BE0" stroke-width="15" stroke-linejoin="round" />
+                <rect x="81" y="66" width="34" height="12" rx="6" fill="#D7C8F7" />
+                <rect x="58" y="118" width="140" height="20" rx="10" fill="none" stroke="#9A7BE0" stroke-width="15" stroke-linejoin="round" />
+                <rect x="81" y="122" width="34" height="12" rx="6" fill="#D7C8F7" />
+                <rect x="58" y="174" width="140" height="20" rx="10" fill="none" stroke="#9A7BE0" stroke-width="15" stroke-linejoin="round" />
+                <rect x="81" y="178" width="34" height="12" rx="6" fill="#D7C8F7" />
+              </svg>
+              <div class="mode-words">
+                <span class="mode-name">Zerg mode</span>
+                <span class="mode-desc">Parallel worker swarm</span>
+              </div>
+            </div>
+            <div class="mode-row is-selected">
+              <svg class="mode-tile" viewBox="0 0 256 256">
+                <rect width="256" height="256" rx="56" fill="#111516" />
+                <rect x="52" y="56" width="22" height="144" rx="11" fill="#2B3138" />
+                <rect x="84" y="62" width="112" height="20" rx="10" fill="none" stroke="#4E86D8" stroke-width="15" stroke-linejoin="round" />
+                <rect x="107" y="66" width="27" height="12" rx="6" fill="#A8C6F2" />
+                <rect x="84" y="118" width="112" height="20" rx="10" fill="none" stroke="#4E86D8" stroke-width="15" stroke-linejoin="round" />
+                <rect x="107" y="122" width="27" height="12" rx="6" fill="#A8C6F2" />
+                <rect x="84" y="174" width="112" height="20" rx="10" fill="none" stroke="#4E86D8" stroke-width="15" stroke-linejoin="round" />
+                <rect x="107" y="178" width="27" height="12" rx="6" fill="#A8C6F2" />
+              </svg>
+              <div class="mode-words">
+                <span class="mode-name">Terran mode</span>
+                <span class="mode-desc">Verified DAG workflow</span>
+              </div>
+              <span class="mode-check">✓</span>
+            </div>
+          </div>
+
+          <div class="blank-composer">
+            <div class="blank-placeholder">Describe what you want to build, / commands, @ files or sessions</div>
+            <div class="composer-controls" style="padding-right: 28px;">
+              <div class="composer-controls-left">
+                <span class="ctrl-plus">+</span>
+                <span class="ctrl-pill">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                    <path d="M8 2.2 13 4.2v3.6c0 3.1-2.1 5.1-5 6-2.9-.9-5-2.9-5-6V4.2L8 2.2Z" />
+                  </svg>
+                  <span>Full access</span>
+                </span>
+              </div>
+              <div class="composer-controls-right">
+                <span class="ctrl-pill">
+                  <span>DeepSeek V4.1 Flash</span>
+                  <span class="ctrl-muted" id="blank-effort-label">High</span>
+                </span>
+              </div>
+            </div>
+            <div class="composer-action-btn" style="opacity:0.4;">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none">
+                <path d="M3.6 3.4L12.4 8L3.6 12.6Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Flat Monochrome Effort Slider (156-effort-slider.css) -->
+          <div class="effort-panel" id="effort-slider">
+            <span class="effort-head-label">EFFORT</span>
+            <span class="effort-head-arrows">←  →</span>
+            <div class="effort-body">
+              <div class="effort-rail"><div class="effort-rail-fill" id="effort-rail-fill"></div></div>
+              <div class="effort-thumb" id="effort-thumb"></div>
+              <div class="effort-stop" id="ef-0">Default</div>
+              <div class="effort-stop" id="ef-1">None</div>
+              <div class="effort-stop" id="ef-2">Low</div>
+              <div class="effort-stop" id="ef-3">Medium</div>
+              <div class="effort-stop" id="ef-4">High</div>
+              <div class="effort-stop" id="ef-5">Extra High</div>
+              <div class="effort-stop" id="ef-6">Max</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Beat 8: Searchable Settings → Purifier (41 Live Knobs) & Cross-Agent Session Importer -->
+      <section class="settings-view" id="settings-view" style="display:none;">
+        <nav class="settings-nav">
+          <div class="settings-nav-item">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <circle cx="8" cy="8" r="2.4" />
+              <path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3" stroke-linecap="round" />
+            </svg>
+            <span>General</span>
+          </div>
+          <div class="settings-nav-item">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <rect x="2.5" y="3" width="11" height="10" rx="2" />
+              <path d="M5.5 7h5M5.5 9.5h3" stroke-linecap="round" />
+            </svg>
+            <span>Models</span>
+          </div>
+          <div class="settings-nav-item">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M6.2 2.5h3.6v2.2a1.4 1.4 0 0 0 2.4 1l1.5 1.5v2.6h-2.2a1.4 1.4 0 0 0-1.4 1.4v2.3H6.2v-2.3a1.4 1.4 0 0 0-2.4-1L2.3 8.7V6.2h2.2a1.4 1.4 0 0 0 1.7-1.4V2.5Z" stroke-linejoin="round" />
+            </svg>
+            <span>Plugins</span>
+          </div>
+          <!-- Exact 6-petal flower-gear SVG from src/73-settings-mark.js -->
+          <div class="settings-nav-item is-active">
+            <svg width="16" height="16" viewBox="0 0 256 256">
+              <g fill="none" stroke="currentColor" stroke-width="18" stroke-linejoin="round" stroke-linecap="round" transform="translate(128 128) scale(1.12) translate(-128 -128)">
+                <path d="M89.16 53.20A63.75 63.75 0 0 1 166.84 53.20A63.75 63.75 0 0 1 89.16 53.20Z"/>
+                <path d="M173.36 56.96A63.75 63.75 0 0 1 212.20 124.24A63.75 63.75 0 0 1 173.36 56.96Z"/>
+                <path d="M212.20 131.76A63.75 63.75 0 0 1 173.36 199.04A63.75 63.75 0 0 1 212.20 131.76Z"/>
+                <path d="M166.84 202.80A63.75 63.75 0 0 1 89.16 202.80A63.75 63.75 0 0 1 166.84 202.80Z"/>
+                <path d="M82.64 199.04A63.75 63.75 0 0 1 43.80 131.76A63.75 63.75 0 0 1 82.64 199.04Z"/>
+                <path d="M43.80 124.24A63.75 63.75 0 0 1 82.64 56.96A63.75 63.75 0 0 1 43.80 124.24Z"/>
+                <circle cx="128" cy="128" r="20"/>
+              </g>
+            </svg>
+            <span>Purifier</span>
+          </div>
+        </nav>
+
+        <div class="settings-body">
+          <div class="settings-title-row">
+            <span class="settings-title">Purifier</span>
+            <span class="settings-sub">41 live-clamped knobs · applied immediately</span>
+          </div>
+
+          <div class="settings-search">
+            <span class="settings-search-left">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
+                <circle cx="7" cy="7" r="4.6" />
+                <path d="m10.5 10.5 3 3" stroke-linecap="round" />
+              </svg>
+              <span style="color: var(--label-caption);">Search 41 knobs…</span>
+            </span>
+            <span class="knob-meta">41 knobs</span>
+          </div>
+
+          <div class="knob-grid">
+            <div class="knob-card">
+              <div class="knob-head">
+                <span class="knob-title">Orb spin</span>
+                <span class="knob-meta">rad/s</span>
+              </div>
+              <div class="knob-slider-row">
+                <div class="knob-track">
+                  <div class="knob-track-fill"></div>
+                  <div class="knob-track-dot"></div>
+                </div>
+                <span class="knob-val-pill">4.6</span>
+              </div>
+            </div>
+
+            <div class="knob-card">
+              <div class="knob-head">
+                <span class="knob-title">Caret shape</span>
+                <span class="knob-changed">• Changed &nbsp; <span style="color:var(--label-tertiary)">Reset</span></span>
+              </div>
+              <div class="knob-segments">
+                <span class="knob-seg">| Bar</span>
+                <span class="knob-seg is-on">█ Block</span>
+                <span class="knob-seg">_ Line</span>
+              </div>
+            </div>
+
+            <div class="knob-card">
+              <div class="knob-head">
+                <span class="knob-title">Vim layer</span>
+                <span class="switch-pill"></span>
+              </div>
+              <div class="knob-toggle-row">
+                <span>Modal NORMAL / INSERT / TEXT &amp; hints</span>
+              </div>
+            </div>
+
+            <div class="knob-card">
+              <div class="knob-head">
+                <span class="knob-title">Auto-complete</span>
+                <span class="switch-pill"></span>
+              </div>
+              <div class="knob-toggle-row">
+                <span>Ghost Tab continuation &amp; Next steps</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cross-Agent Session Importer (145-import.css) -->
+          <div class="import-card">
+            <div class="import-head">
+              <span class="import-title">Import sessions</span>
+              <span class="import-note">10 external CLI &amp; desktop agents</span>
+              <span class="import-scan">Scan</span>
+            </div>
+            <div class="import-sources">
+              <span class="import-source is-pressed"><span>Claude Code</span><span class="import-count">12</span></span>
+              <span class="import-source"><span>Codex</span><span class="import-count">8</span></span>
+              <span class="import-source"><span>Gemini CLI</span><span class="import-count">5</span></span>
+              <span class="import-source"><span>Cursor CLI</span><span class="import-count">4</span></span>
+              <span class="import-source"><span>OpenCode</span><span class="import-count">3</span></span>
+              <span class="import-source"><span>Grok CLI</span><span class="import-count">2</span></span>
+              <span class="import-source"><span>Cline</span><span class="import-count">2</span></span>
+              <span class="import-source"><span>Cindy</span><span class="import-count">6</span></span>
+            </div>
+            <div class="import-rows">
+              <div class="import-row">
+                <span class="import-row-left">
+                  <span class="import-check is-checked">✓</span>
+                  <span>Refactor core DAG verifier</span>
+                </span>
+                <span class="knob-meta">24 msgs · 18m ago</span>
+              </div>
+              <div class="import-row">
+                <span class="import-row-left">
+                  <span class="import-check" id="import-check-2"></span>
+                  <span>Audit Vim character text frame</span>
+                </span>
+                <span class="knob-meta">18 msgs · 1h ago</span>
+              </div>
+            </div>
+            <div class="import-foot">
+              <span>Bring recent messages directly into DSH sessions</span>
+              <span class="import-batch-btn" id="import-batch-btn">Import selected (1)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Overlay 2: Purifier Core Board (Beat 5) -->
       <section class="core-board" id="core-board">
-        <div class="core-board-head">
-          <span class="core-board-title">PURIFIER CORE · TERRAN</span>
-          <span class="core-phase-badge" id="core-phase-badge">VERIFYING</span>
+        <div class="core-head">
+          <span class="core-mode-badge">terran</span>
+          <span class="core-phase is-live" id="core-phase">verifying…</span>
         </div>
-        <div class="core-objective">Ship verifiable macro demo &amp; streamlined docs</div>
-        <div class="core-nodes">
-          <div class="core-node is-done">
-            <div class="core-node-left">
-              <span class="core-node-dot"></span>
-              <span class="core-node-name">plan</span>
-              <span class="core-node-desc">4-beat storyboard &amp; camera trajectory locked</span>
-            </div>
-            <span class="core-node-state">done</span>
-          </div>
-          <div class="core-node is-done">
-            <div class="core-node-left">
-              <span class="core-node-dot"></span>
-              <span class="core-node-name">patch</span>
-              <span class="core-node-desc">WebGL2 RGBA16F compositor &amp; HTML twin</span>
-            </div>
-            <span class="core-node-state">done</span>
-          </div>
-          <div class="core-node" id="core-node-verify">
-            <div class="core-node-left">
-              <span class="core-node-dot"></span>
-              <span class="core-node-name">verify</span>
-              <span class="core-node-desc">192-tap DoF &amp; 2880p AV1 gate</span>
-            </div>
-            <span class="core-node-state" id="core-verify-state">running</span>
-          </div>
-          <div class="core-node" id="core-node-summary">
-            <div class="core-node-left">
-              <span class="core-node-dot"></span>
-              <span class="core-node-name">summary</span>
-              <span class="core-node-desc">Awaiting verifier verdict before publish</span>
-            </div>
-            <span class="core-node-state">pending</span>
-          </div>
-        </div>
-        <div class="core-board-foot">
-          <span id="core-verdict-left">verifier gate: active · attempt 1/1</span>
-          <span>3 / 4 settled</span>
+        <div class="core-objective">Ship 24s full-feature demo &amp; pass portable CI</div>
+        <ul class="core-nodes">
+          <li class="core-node" data-state="success">
+            <span class="core-dot"></span>
+            <span class="core-main">
+              <span class="core-primary">
+                <span class="core-id">plan</span>
+                <span class="core-state">success</span>
+              </span>
+              <span class="core-summary">8-beat storyboard &amp; macro trajectory locked</span>
+            </span>
+          </li>
+          <li class="core-node" data-state="success">
+            <span class="core-dot"></span>
+            <span class="core-main">
+              <span class="core-primary">
+                <span class="core-id">patch</span>
+                <span class="core-state">success</span>
+              </span>
+              <span class="core-summary">HTML twin synced to latest sheets &amp; crisp compositor</span>
+            </span>
+          </li>
+          <li class="core-node is-hover" id="core-node-verify" data-state="running">
+            <span class="core-dot"></span>
+            <span class="core-main">
+              <span class="core-primary">
+                <span class="core-id">verify</span>
+                <span class="core-state" id="core-verify-state">running</span>
+              </span>
+              <span class="core-summary">lint, typecheck &amp; 13 portable suites</span>
+              <span class="core-after">after plan, patch</span>
+            </span>
+          </li>
+          <li class="core-node" id="core-node-summary" data-state="pending">
+            <span class="core-dot"></span>
+            <span class="core-main">
+              <span class="core-primary">
+                <span class="core-id">summary</span>
+                <span class="core-state" id="core-summary-state">pending</span>
+              </span>
+              <span class="core-summary">Render 2880×1800 demo &amp; update README</span>
+              <span class="core-after">after verify</span>
+            </span>
+          </li>
+        </ul>
+        <div class="core-verdict" id="core-verdict" style="display:none;">
+          <span class="core-verdict-word">verifier: keep</span>
+          <span class="core-verdict-reasons">lint, typecheck and 13/13 portable suites passed</span>
         </div>
       </section>
 
-      <!-- Composer Anchor -->
-      <div class="composer-wrap">
-        <!-- Inline ! Shell Console -->
-        <section class="cmd-console" id="cmd-console">
-          <div class="cmd-head">
-            <div class="cmd-head-left">
-              <span>!</span>
-              <span>zsh · ~/code/dsh-purifier</span>
+      <!-- Composer Area -->
+      <div class="composer-area">
+        <!-- Inline ! Shell Console (Beat 4) -->
+        <div class="cmd-holder" id="cmd-holder">
+          <section class="cmd-console">
+            <div class="cmd-head">
+              <span class="cmd-line">!npm run ci</span>
+              <span class="cmd-state is-running" id="cmd-status-label">running…</span>
+              <span class="cmd-hand" id="cmd-hand-btn" style="display:none;">to draft</span>
+              <span class="cmd-close" id="cmd-close-btn" style="display:none;">×</span>
             </div>
-            <span id="cmd-status-label">running…</span>
-          </div>
-          <div class="cmd-body" id="cmd-body">
-            <div id="cmd-l0"></div>
-            <div id="cmd-l1"></div>
-            <div id="cmd-l2"></div>
-            <div id="cmd-l3"></div>
-          </div>
-          <div class="cmd-foot">
-            <span>↓ Send output to draft</span>
-            <span>↑ ↓ history &nbsp;&nbsp; esc close</span>
-          </div>
-        </section>
-
-        <!-- Next-prompt tab + menu -->
-        <div class="next-layer" id="next-layer">
-          <div class="next-menu" id="next-menu">
-            <div class="next-row" id="next-row-0">
-              <div class="next-row-left">
-                <span class="next-kind">Check</span>
-                <span class="next-text">Run browser &amp; form fixtures</span>
-              </div>
-              <span class="next-key">1</span>
+            <div class="cmd-out">
+              <div id="cmd-l0"></div>
+              <div id="cmd-l1"></div>
+              <div id="cmd-l2"></div>
             </div>
-            <div class="next-row">
-              <div class="next-row-left">
-                <span class="next-kind">Carry</span>
-                <span class="next-text">Generate README animated WebP &amp; poster</span>
-              </div>
-              <span class="next-key">2</span>
+            <div class="cmd-foot">
+              <span>↑ ↓ history &nbsp;&nbsp; esc close</span>
             </div>
-            <div class="next-row">
-              <div class="next-row-left">
-                <span class="next-kind">Open</span>
-                <span class="next-text">Inspect Purifier Core · Terran board</span>
-              </div>
-              <span class="next-key">3</span>
-            </div>
-          </div>
-          <div class="next-tab" id="next-tab">
-            <span>Next · 3 moves</span>
-            <span style="opacity:0.7;">Tab</span>
-          </div>
+          </section>
         </div>
 
         <!-- Composer Card -->
         <div class="composer-card" id="composer-card">
+          <!-- Next-prompt tab + menu anchored on card's top edge (Beat 6) -->
+          <div class="next-layer" id="next-layer">
+            <div class="next-panel" id="next-menu">
+              <div class="next-rows">
+                <div class="next-row is-active" id="next-row-0">
+                  <div class="next-body">
+                    <div class="next-head">
+                      <span class="next-kind">Check</span>
+                      <span class="next-title">Run browser &amp; form fixtures</span>
+                    </div>
+                    <span class="next-text">Execute Chromium UI drives across Command Deck, Vim, and composer seats</span>
+                  </div>
+                  <span class="next-index">1</span>
+                </div>
+                <div class="next-row">
+                  <div class="next-body">
+                    <div class="next-head">
+                      <span class="next-kind">Continue</span>
+                      <span class="next-title">Render 24s full-feature WebP</span>
+                    </div>
+                    <span class="next-text">Encode sharp looping WebP demo and 1600×1000 poster still into docs/</span>
+                  </div>
+                  <span class="next-index">2</span>
+                </div>
+                <div class="next-row">
+                  <div class="next-body">
+                    <div class="next-head">
+                      <span class="next-kind">Follow up</span>
+                      <span class="next-title">Inspect Purifier Core verdict</span>
+                    </div>
+                    <span class="next-text">Open the Terran node board and verify every contract step settled cleanly</span>
+                  </div>
+                  <span class="next-index">3</span>
+                </div>
+              </div>
+              <div class="next-foot">
+                <span class="next-hints">
+                  <span class="next-kbd">↑↓</span><span>move</span>
+                  <span class="next-kbd">↵</span><span>insert</span>
+                  <span class="next-kbd">esc</span><span>close</span>
+                </span>
+                <span>More</span>
+              </div>
+            </div>
+
+            <div class="next-tab" id="next-tab">
+              <span class="next-key" id="next-tab-key">Tab</span>
+              <span>Next steps</span>
+            </div>
+          </div>
+
           <div class="composer-focus-line" id="composer-focus-line"></div>
+          <span class="vim-shelf-word" id="vim-shelf-word" style="display:none;">NORMAL</span>
+
           <div class="composer-input-line" id="composer-input-line">
-            <span class="vim-inline-badge" id="vim-inline-badge" style="display:none;">NORMAL</span>
             <span id="composer-draft-text"></span>
             <span class="composer-caret" id="composer-caret"></span>
             <span class="ghost-text" id="composer-ghost-text"></span>
             <span class="tab-chip" id="composer-tab-chip">Tab</span>
           </div>
+
           <div class="composer-controls">
             <div class="composer-controls-left">
-              <span class="ctrl-plus">+</span>
-              <span>Full access</span>
-              <span>DeepSeek V4.1 ⌄</span>
-              <span>Effort · High</span>
+              <span class="ctrl-plus">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M8 3.5v9M3.5 8h9" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span class="ctrl-pill">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+                  <path d="M8 2.2 13 4.2v3.6c0 3.1-2.1 5.1-5 6-2.9-.9-5-2.9-5-6V4.2L8 2.2Z" />
+                </svg>
+                <span>Full access</span>
+                <span class="ctrl-muted">⌄</span>
+              </span>
             </div>
-            <span>🎙</span>
+            <div class="composer-controls-right">
+              <span class="ctrl-pill">
+                <span>DeepSeek V4.1 Flash</span>
+                <span class="ctrl-muted">Max ⌄</span>
+              </span>
+              <span class="ctrl-mic">
+                <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25">
+                  <rect x="6" y="2.2" width="4" height="7" rx="2" />
+                  <path d="M4 7.8a4 4 0 0 0 8 0M8 11.8v2" stroke-linecap="round" />
+                </svg>
+              </span>
+            </div>
           </div>
-          <div class="composer-send-btn" id="composer-send-btn">↑</div>
 
-          <!-- Graphite Running Flow Edge -->
-          <div class="flow-edge" id="flow-edge">
-            <div class="flow-sheen" id="flow-sheen"></div>
-            <div class="flow-stop">
-              <div class="flow-stop-square"></div>
-            </div>
+          <div class="composer-action-btn" id="composer-action-btn">
+            <svg id="icon-send" width="18" height="18" viewBox="0 0 16 16" fill="none">
+              <path d="M3.6 3.4L12.4 8L3.6 12.6Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" />
+            </svg>
+            <svg id="icon-cmd" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" style="display:none;">
+              <path d="M3 13.5 7.79 8.71a1 1 0 0 0 0-1.42L3 2.5" stroke-linecap="round" />
+              <path d="M10 13.5h3.5" stroke-linecap="round" />
+            </svg>
+            <svg id="icon-stop" width="16" height="16" viewBox="0 0 16 16" fill="none" style="display:none;">
+              <rect x="3.6" y="3.6" width="8.8" height="8.8" rx="2.6" stroke="currentColor" stroke-width="1.2" />
+            </svg>
           </div>
         </div>
       </div>
 
+      <!-- Centered Composer Dock -->
       <div class="composer-dock">
-        <span>11.5M tok · cache 99% · 13%</span>
-        <span class="vim-dock-pill" id="vim-dock-pill">NORMAL</span>
+        <span class="dock-item">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25">
+            <circle cx="8" cy="8.5" r="5.3" />
+            <path d="M8 8.5 10.6 6" stroke-linecap="round" />
+          </svg>
+          <span>3 turns 124 steps · 187 tok/s</span>
+        </span>
+        <span class="dock-item">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25">
+            <ellipse cx="8" cy="4.2" rx="4.8" ry="1.8" />
+            <path d="M3.2 4.2v7.6c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8V4.2M3.2 8c0 1 2.15 1.8 4.8 1.8s4.8-.8 4.8-1.8" />
+          </svg>
+          <span>5.2M tok · Cache hit 99%</span>
+        </span>
+        <span class="vim-dock-seat" id="vim-dock-seat" style="display:none;">
+          <span class="vim-dock-mode">NORMAL</span>
+          <span class="vim-dock-detail">· 2/4 · Assistant message</span>
+        </span>
+        <span class="yolo-pill" id="yolo-pill">
+          <span>YOLO</span>
+          <span>On</span>
+        </span>
+        <span class="dock-item">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="5.5" stroke="rgba(255,255,255,0.16)" stroke-width="2" />
+            <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="2" stroke-dasharray="10 35" transform="rotate(-90 8 8)" />
+          </svg>
+          <span>13%</span>
+        </span>
       </div>
     </main>
+
+    <!-- Right Column (Beat 5: Fleet DAG Graph, Beat 6: /side Conversation Fork) -->
+    <aside class="rightbar" id="rightbar">
+      <!-- Beat 5: Fleet Door + Core DAG Graph (155-fleet-graph.css, docs/fleet-graph.png) -->
+      <div class="fleet-pane" id="fleet-pane" style="display:none;">
+        <div class="fleet-graph-band">
+          <div class="fleet-head">
+            <span class="fleet-title">core graph</span>
+            <span class="fleet-mode">terran</span>
+            <span class="fleet-count" id="fleet-count">3/4</span>
+            <span class="fleet-phase" id="fleet-phase">verifying…</span>
+          </div>
+          <div class="fleet-objective">ship 24s full-feature demo: lock beats, render twin &amp; verify CI</div>
+          <div class="fleet-stage">
+            <svg width="292" height="144" viewBox="0 0 292 144" style="position:absolute;inset:0;overflow:visible;">
+              <path d="M56 26 C56 50, 142 46, 142 64" fill="none" stroke="rgba(34,197,94,0.45)" stroke-width="1.2" />
+              <path d="M180 26 C180 46, 152 46, 152 64" fill="none" stroke="rgba(34,197,94,0.45)" stroke-width="1.2" />
+              <path id="fleet-verify-edge" d="M146 90 C146 105, 146 108, 146 116" fill="none" stroke="rgb(65,118,230)" stroke-width="1.2" stroke-dasharray="2 4" />
+            </svg>
+            <div class="fleet-node" data-state="success" style="left: 16px; top: 0;">
+              <span class="fleet-dot"></span><span>plan</span>
+            </div>
+            <div class="fleet-node" data-state="success" style="left: 136px; top: 0;">
+              <span class="fleet-dot"></span><span>patch</span>
+            </div>
+            <div class="fleet-node" id="fleet-node-verify" data-state="running" style="left: 102px; top: 64px;">
+              <span class="fleet-dot"></span><span>verify</span>
+            </div>
+            <div class="fleet-node" id="fleet-node-summary" data-state="pending" style="left: 98px; top: 116px;">
+              <span class="fleet-dot"></span><span>summary</span>
+            </div>
+          </div>
+        </div>
+        <div class="agent-net-band">
+          <div class="agent-net-head">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5H12.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+            </svg>
+            <span>Agent Network</span>
+          </div>
+          <div class="agent-net-chips">
+            <span class="agent-chip">3 agents</span>
+            <span class="agent-chip" id="fleet-active-chip">1 running</span>
+            <span class="agent-chip">57.8k tokens</span>
+          </div>
+          <div class="agent-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:#5c6cff;"></span>System Prompt</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#f5a623;"></span>Tool Schemas</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#22c55e;"></span>User Messages</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#4176e6;"></span>Assistant</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#10b981;"></span>Tool Results</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#4b5563;"></span>free window</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 6: /side Split-Pane Conversation Fork (47-side.js) -->
+      <div class="side-pane" id="side-pane" style="display:none;">
+        <div class="side-head">
+          <span>Side · Verifier edge cases</span>
+          <span style="color: var(--label-caption);">×</span>
+        </div>
+        <div class="side-thread">
+          <div class="side-msg-user">/side Why did verify retry once?</div>
+          <div class="side-msg-assistant">
+            The first pass caught an unused selector in <code>110-vim.css</code>; the second pass cleared all 13 portable suites and settled with <code>verifier: keep</code>.
+          </div>
+        </div>
+        <div class="side-composer">
+          <div class="side-composer-placeholder">Ask a follow-up in this side fork…</div>
+          <div class="side-composer-foot">
+            <span>+ &nbsp; DeepSeek V4.1 Flash</span>
+            <span>▷</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Vim character-frame & HINT jump badges overlay (Beat 7) -->
+    <div class="vim-overlay" id="vim-overlay" style="display:none;">
+      <div class="vim-select-box" id="vim-select-box" style="display:none;"></div>
+      <div class="vim-char-frame" id="vim-char-frame" style="display:none;"></div>
+      <div class="vim-hint" id="vim-hint-0" style="display:none;">a</div>
+      <div class="vim-hint" id="vim-hint-1" style="display:none;">s</div>
+      <div class="vim-hint" id="vim-hint-2" style="display:none;">d</div>
+      <div class="vim-hint" id="vim-hint-3" style="display:none;">f</div>
+    </div>
 
     <!-- Simulated macOS pointer in global 1280x800 screen coordinates -->
     <svg id="cursor" viewBox="0 0 24 24">
@@ -1288,48 +3510,61 @@
 
     const $ = (id) => document.getElementById(id);
 
-    // Precomputed golden-angle spherical lattice for authentic purifier particle orbs
+    // Split "verifier gate" into measurable per-character spans for Vim TEXT frame
+    const VIM_PHRASE_STR = 'verifier gate';
+    const phraseEl = $('vim-phrase');
+    for (const ch of VIM_PHRASE_STR) {
+      const span = document.createElement('span');
+      span.className = 'vc';
+      span.textContent = ch === ' ' ? '\u00a0' : ch;
+      phraseEl.appendChild(span);
+    }
+    const phraseChars = [...phraseEl.querySelectorAll('.vc')];
+
+    // Golden-angle spherical lattice matching src/80-loader-orb.js & docs/loading-orb.png
     const ORB_LATTICE = (() => {
       const pts = [];
-      const count = 16;
+      const count = 32;
       const ga = Math.PI * (3 - Math.sqrt(5));
       for (let i = 0; i < count; i++) {
-        const y = 1 - ((i + 0.5) / count) * 2;
+        const y = 1 - (i / (count - 1)) * 2;
         const r = Math.sqrt(Math.max(0, 1 - y * y));
         const theta = ga * i;
-        pts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
+        pts.push({ cos: Math.cos(theta), sin: Math.sin(theta), y, r });
       }
       return pts;
     })();
 
     function drawOrb(canvasId, angle) {
       const canvas = $(canvasId);
+      if (!canvas) return;
       const ctx = canvas.getContext('2d');
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
+      const size = canvas.width;
+      ctx.clearRect(0, 0, size, size);
 
-      const cy = Math.cos(angle);
-      const sy = Math.sin(angle);
-      const cp = Math.cos(angle * 0.7);
-      const sp = Math.sin(angle * 0.7);
+      const centre = size / 2;
+      const scale = size * 0.43;
+      const dotBall = 0.06 / 0.43;
+      const cosYaw = Math.cos(angle);
+      const sinYaw = Math.sin(angle);
+      const cosPitch = Math.cos(angle * 0.7);
+      const sinPitch = Math.sin(angle * 0.7);
 
+      ctx.fillStyle = 'rgb(65, 118, 230)';
       for (const p of ORB_LATTICE) {
-        const x1 = p.x * cy + p.z * sy;
-        const z1 = -p.x * sy + p.z * cy;
-        const y2 = p.y * cp - z1 * sp;
-        const z2 = p.y * sp + z1 * cp;
-        const depth = (z2 + 1) * 0.5;
+        const x = (p.cos * cosYaw - p.sin * sinYaw) * p.r;
+        const z = (p.cos * sinYaw + p.sin * cosYaw) * p.r;
+        const py = p.y * cosPitch - z * sinPitch;
+        const pz = p.y * sinPitch + z * cosPitch;
+        const depth = (pz + 1) * 0.5;
         if (depth < 0.18) continue;
-        const px = w * 0.5 + x1 * (w * 0.36);
-        const py = h * 0.5 + y2 * (h * 0.36);
-        const rad = 1.0 + depth * 1.4;
-        const alpha = 0.28 + 0.72 * Math.pow(depth, 1.2);
-        ctx.fillStyle = `rgba(242, 246, 252, ${alpha.toFixed(3)})`;
+        const rad = dotBall * (0.55 + 0.65 * depth) * scale;
+        ctx.globalAlpha = 0.3 + 0.7 * Math.pow(depth, 1.2);
         ctx.beginPath();
-        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.arc(x * scale + centre, py * scale + centre, rad, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
 
     function escapeHtml(s) {
@@ -1346,96 +3581,219 @@
       const before = escapeHtml(text.slice(0, idx));
       const match = escapeHtml(text.slice(idx, idx + query.length));
       const after = escapeHtml(text.slice(idx + query.length));
-      return `${before}<span class="deck-match">${match}</span>${after}`;
+      return `${before}<mark>${match}</mark>${after}`;
+    }
+
+    function placeHintBadge(badgeEl, targetEl, shellRect, offsetX = 0, offsetY = 0) {
+      if (!targetEl) {
+        badgeEl.style.display = 'none';
+        return;
+      }
+      const r = targetEl.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) {
+        badgeEl.style.display = 'none';
+        return;
+      }
+      badgeEl.style.display = 'block';
+      badgeEl.style.left = `${(r.left - shellRect.left + offsetX).toFixed(1)}px`;
+      badgeEl.style.top = `${(r.top - shellRect.top + offsetY).toFixed(1)}px`;
     }
 
     window.renderAt = function renderAt(t) {
       const ui = uiStateAt(t);
+      const shellEl = $('shell');
 
-      // Sidebar orbs + bot gaze
+      // Sidebar orbs + BrandBot eye gaze
       drawOrb('orb-0', ui.orbAngle);
-      drawOrb('orb-1', ui.orbAngle + 1.4);
-      $('bot-eyes').style.transform = `translate(${(ui.botTargetX * 2.2).toFixed(2)}px, ${(ui.botTargetY * 1.8).toFixed(2)}px)`;
+      drawOrb('orb-1', ui.orbAngle + 1.5);
+      $('bot-eyes-group').setAttribute(
+        'transform',
+        `translate(${(ui.botTargetX * 2.1).toFixed(2)}, ${(ui.botTargetY * 1.6).toFixed(2)})`
+      );
 
-      // Beat 1: Command Deck
+      // Beat 1b: Two-Stop Mini Rail + Directory + AI Summary Card
+      const miniOn = ui.miniRailProgress > 0.5;
+      shellEl.classList.toggle('is-mini-rail', miniOn);
+
+      const dirVisible = ui.miniDirOpen > 0.01;
+      $('mini-dir').style.display = dirVisible ? 'flex' : 'none';
+      if (dirVisible) {
+        $('mini-dir').style.opacity = ui.miniDirOpen.toFixed(3);
+        drawOrb('orb-mini-0', ui.orbAngle);
+        drawOrb('orb-mini-1', ui.orbAngle + 1.5);
+      }
+
+      const cardVisible = ui.miniCardOpen > 0.01;
+      $('mini-card').style.display = cardVisible ? 'flex' : 'none';
+      if (cardVisible) {
+        $('mini-card').style.opacity = ui.miniCardOpen.toFixed(3);
+      }
+
+      // Right Pane: Beat 5 (Fleet DAG Graph) & Beat 6 (/side Fork)
+      const fleetOn = ui.rightPaneFleet > 0.5;
+      const sideOn = ui.rightPaneSide > 0.5;
+      shellEl.classList.toggle('has-right-pane', fleetOn || sideOn);
+      $('fleet-pane').style.display = fleetOn ? 'flex' : 'none';
+      $('side-pane').style.display = sideOn ? 'flex' : 'none';
+
+      if (fleetOn) {
+        $('fleet-count').textContent = ui.coreSettled ? '4/4' : '3/4';
+        const fp = $('fleet-phase');
+        fp.textContent = ui.coreSettled ? 'verified' : 'verifying…';
+        fp.classList.toggle('is-settled', ui.coreSettled);
+        $('fleet-active-chip').textContent = ui.coreSettled ? '0 running' : '1 running';
+        $('fleet-node-verify').setAttribute('data-state', ui.coreSettled ? 'success' : 'running');
+        $('fleet-node-summary').setAttribute('data-state', ui.coreSettled ? 'success' : 'pending');
+        const edge = $('fleet-verify-edge');
+        edge.setAttribute('stroke', ui.coreSettled ? 'rgba(34,197,94,0.45)' : 'rgb(65,118,230)');
+        if (ui.coreSettled) edge.removeAttribute('stroke-dasharray');
+        else edge.setAttribute('stroke-dasharray', '2 4');
+      }
+
+      // Beat 2: Command Deck
       const deckVisible = ui.deckOpen > 0.01;
-      $('deck-backdrop').style.display = deckVisible ? 'block' : 'none';
+      $('deck-veil').style.display = deckVisible ? 'block' : 'none';
       $('deck-modal').style.display = deckVisible ? 'block' : 'none';
       if (deckVisible) {
-        $('deck-backdrop').style.opacity = ui.deckOpen.toFixed(3);
+        $('deck-veil').style.opacity = ui.deckOpen.toFixed(3);
         $('deck-modal').style.opacity = ui.deckOpen.toFixed(3);
-        const scale = lerp(0.97, 1.0, ui.deckOpen);
+        const scale = lerp(0.985, 1.0, ui.deckOpen);
         const pressY = ui.cursor.pressDeck * 1.0;
-        $('deck-modal').style.transform = `scale(${scale.toFixed(4)})`;
+        $('deck-modal').style.transform = `translateX(-50%) scale(${scale.toFixed(4)})`;
         $('deck-query-text').textContent = ui.deckQuery;
         $('deck-title-0').innerHTML = highlightMatch('Redesign the command deck', ui.deckQuery);
         $('deck-title-1').innerHTML = highlightMatch('Fix command deck focus', ui.deckQuery);
-        $('deck-row-0').classList.toggle('is-accent', ui.activeBeat === 1);
         $('deck-row-0').style.transform = `translateY(${pressY.toFixed(2)}px)`;
       }
 
-      // Beat 2: Inline ! console
+      // Beat 3: Blank Hero + 3 Purifier Modes + Flat Effort Slider
+      const blankVisible = ui.blankHeroOpen > 0.01;
+      $('blank-hero').style.display = blankVisible ? 'block' : 'none';
+      if (blankVisible) {
+        $('blank-hero').style.opacity = ui.blankHeroOpen.toFixed(3);
+        $('mode-menu').style.display = ui.modeMenuOpen > 0.01 ? 'flex' : 'none';
+        $('mode-menu').style.opacity = ui.modeMenuOpen.toFixed(3);
+
+        const sliderOn = ui.effortSliderOpen > 0.01;
+        $('effort-slider').style.display = sliderOn ? 'block' : 'none';
+        if (sliderOn) {
+          $('effort-slider').style.opacity = ui.effortSliderOpen.toFixed(3);
+          $('effort-rail-fill').style.width = `${(ui.effortPos * 100).toFixed(1)}%`;
+          $('effort-thumb').style.left = `calc(14px + (100% - 28px) * ${ui.effortPos.toFixed(4)})`;
+          $('blank-effort-label').textContent = ui.effortLabel;
+          const activeIdx = Math.round(ui.effortPos * 6);
+          for (let i = 0; i < 7; i++) {
+            $(`ef-${i}`).classList.toggle('is-checked', i === activeIdx);
+          }
+        }
+      }
+
+      // Beat 8: Searchable Settings → Purifier + Cross-Agent Importer
+      const settingsVisible = ui.settingsOpen > 0.01;
+      $('settings-view').style.display = settingsVisible ? 'grid' : 'none';
+      if (settingsVisible) {
+        $('settings-view').style.opacity = ui.settingsOpen.toFixed(3);
+        const check2 = $('import-check-2');
+        const checked2 = ui.importCheckedCount >= 2;
+        check2.classList.toggle('is-checked', checked2);
+        check2.textContent = checked2 ? '✓' : '';
+        $('import-batch-btn').textContent = `Import selected (${ui.importCheckedCount})`;
+      }
+
+      // Beat 4: Inline ! Console
       const cmdVisible = ui.cmdOpen > 0.01;
-      $('cmd-console').style.display = cmdVisible ? 'block' : 'none';
+      $('cmd-holder').style.display = cmdVisible ? 'block' : 'none';
       if (cmdVisible) {
-        $('cmd-console').style.opacity = ui.cmdOpen.toFixed(3);
-        $('cmd-status-label').textContent = ui.cmdDone ? 'exit 0 · 1.84s' : 'running…';
+        $('cmd-holder').style.opacity = ui.cmdOpen.toFixed(3);
+        const statusEl = $('cmd-status-label');
+        statusEl.textContent = ui.cmdDone ? 'exit 0 · 1.84s' : 'running…';
+        statusEl.classList.toggle('is-running', !ui.cmdDone);
+        $('cmd-hand-btn').style.display = ui.cmdDone ? 'inline-block' : 'none';
+        $('cmd-close-btn').style.display = ui.cmdDone ? 'grid' : 'none';
         ui.cmdLines.forEach((line, idx) => {
           const el = $(`cmd-l${idx}`);
           el.style.display = line.visible ? 'block' : 'none';
-          el.classList.toggle('cmd-line-bright', idx === 0 || idx === 3);
           el.textContent = line.shown;
         });
       }
 
-      // Beat 3: Purifier Core Board + Head trigger
-      const coreOn = ui.activeBeat === 3;
-      $('core-trigger').classList.toggle('is-accent', coreOn);
-      $('core-trigger-label').textContent = ui.coreSettled ? 'core 4/4' : 'core 3/4';
-
+      // Beat 5: Purifier Core Board + Approval Note + Running Turn State
+      const coreTrigger = $('core-trigger');
       const boardVisible = ui.coreBoardOpen > 0.01;
+      coreTrigger.classList.toggle('is-live', !ui.coreSettled);
+      coreTrigger.classList.toggle('is-open', boardVisible);
+      $('core-trigger-label').textContent = ui.coreSettled ? 'core 4/4' : 'core 3/4';
+      $('chat-running-line').style.display = ui.turnRunning ? 'flex' : 'none';
+
+      const approvalVisible = ui.approvalNoteOpen > 0.01;
+      $('approval-card').style.display = approvalVisible ? 'flex' : 'none';
+      if (approvalVisible) $('approval-card').style.opacity = ui.approvalNoteOpen.toFixed(3);
+
       $('core-board').style.display = boardVisible ? 'flex' : 'none';
       if (boardVisible) {
         $('core-board').style.opacity = ui.coreBoardOpen.toFixed(3);
-        $('core-board').style.transform = `translateY(${lerp(-8, 0, ui.coreBoardOpen).toFixed(2)}px)`;
-        $('core-phase-badge').classList.toggle('is-accent', coreOn);
-        $('core-node-verify').classList.toggle('is-accent', coreOn);
+        $('core-board').style.transform = `translateY(${lerp(-4, 0, ui.coreBoardOpen).toFixed(2)}px)`;
+        const phaseEl = $('core-phase');
+        phaseEl.textContent = ui.coreSettled ? 'verified' : 'verifying…';
+        phaseEl.classList.toggle('is-live', !ui.coreSettled);
+
+        const verifyNode = $('core-node-verify');
+        const summaryNode = $('core-node-summary');
+        verifyNode.setAttribute('data-state', ui.coreSettled ? 'success' : 'running');
+        $('core-verify-state').textContent = ui.coreSettled ? 'success' : 'running';
+        summaryNode.setAttribute('data-state', ui.coreSettled ? 'success' : 'pending');
+        $('core-summary-state').textContent = ui.coreSettled ? 'success' : 'pending';
+        $('core-verdict').style.display = ui.coreSettled ? 'flex' : 'none';
       }
 
-      // Beat 4: Next-Prompt tab & menu
+      // Beat 6: Next-Prompt folder tab + menu
       const nextTabVisible = ui.nextTabOpen > 0.01;
       $('next-layer').style.display = nextTabVisible ? 'block' : 'none';
       if (nextTabVisible) {
-        $('next-tab').style.opacity = ui.nextTabOpen.toFixed(3);
+        const tabEl = $('next-tab');
+        tabEl.style.opacity = ui.nextTabOpen.toFixed(3);
+        tabEl.classList.toggle('has-focus', ui.focusLightAmount > 0.25);
         const menuOn = ui.nextMenuOpen > 0.01;
-        $('next-menu').style.display = menuOn ? 'flex' : 'none';
+        tabEl.classList.toggle('is-open', menuOn);
+        $('next-tab-key').textContent = menuOn ? 'Esc' : 'Tab';
+        $('next-menu').style.display = menuOn ? 'block' : 'none';
         if (menuOn) {
           $('next-menu').style.opacity = ui.nextMenuOpen.toFixed(3);
           const pressY = ui.cursor.pressNext * 1.0;
-          $('next-row-0').classList.toggle('is-accent', ui.activeBeat === 4);
           $('next-row-0').style.transform = `translateY(${pressY.toFixed(2)}px)`;
         }
       }
 
-      // Composer card state across beats
-      const focusLine = $('composer-focus-line');
-      focusLine.style.opacity = ui.focusLightAmount > 0.02 ? ui.focusLightAmount.toFixed(3) : '0';
-      focusLine.style.width = `${(ui.focusLightAmount * 100).toFixed(1)}%`;
-
-      const inCmdTyping = ui.tau >= 3.40 && ui.tau < 4.42;
-      const inputEl = $('composer-input-line');
-      inputEl.classList.toggle('is-cmd', inCmdTyping);
-
+      // Composer card & Vim NORMAL folded shelf
       const vimActive = ui.vimNormal > 0.5;
-      $('vim-inline-badge').style.display = vimActive ? 'inline-flex' : 'none';
-      $('vim-dock-pill').classList.toggle('is-accent', vimActive && ui.activeBeat === 4);
+      const cardEl = $('composer-card');
+      cardEl.classList.toggle('is-vim-shelf', vimActive);
+      $('vim-shelf-word').style.display = vimActive ? 'inline-block' : 'none';
+      $('vim-dock-seat').style.display = vimActive ? 'inline-flex' : 'none';
 
-      if (inCmdTyping) {
+      const focusLine = $('composer-focus-line');
+      focusLine.style.opacity = !vimActive && ui.focusLightAmount > 0.02 ? ui.focusLightAmount.toFixed(3) : '0';
+      focusLine.style.transform = `scaleX(${ui.focusLightAmount.toFixed(3)})`;
+
+      const inputEl = $('composer-input-line');
+      inputEl.classList.toggle('is-cmd', !vimActive && ui.inCmdTyping);
+
+      $('icon-send').style.display = !ui.inCmdTyping && !ui.turnRunning ? 'block' : 'none';
+      $('icon-cmd').style.display = ui.inCmdTyping ? 'block' : 'none';
+      $('icon-stop').style.display = ui.turnRunning && !ui.inCmdTyping ? 'block' : 'none';
+
+      let draftMuted = false;
+      if (vimActive) {
+        $('composer-draft-text').textContent = 'Run browser & form fixtures';
+        $('composer-ghost-text').textContent = '';
+        $('composer-tab-chip').style.display = 'none';
+        $('composer-caret').style.display = 'none';
+      } else if (ui.inCmdTyping) {
         $('composer-draft-text').textContent = '!npm run ci';
         $('composer-ghost-text').textContent = '';
         $('composer-tab-chip').style.display = 'none';
         $('composer-caret').style.display = 'inline-block';
-      } else if (ui.activeBeat === 2) {
+      } else if (ui.activeBeat === 4) {
         $('composer-draft-text').textContent = ui.draftShown;
         const showGhost = ui.ghostAlpha > 0.02 && ui.tabAccepted < 0.5;
         $('composer-ghost-text').textContent = showGhost ? ui.ghostShown : '';
@@ -1443,33 +3801,66 @@
         $('composer-tab-chip').style.display = showGhost ? 'inline-flex' : 'none';
         $('composer-tab-chip').style.opacity = ui.ghostAlpha.toFixed(3);
         $('composer-caret').style.display = 'inline-block';
-      } else if (ui.activeBeat === 3) {
-        $('composer-draft-text').textContent = 'Run browser suite & verify loop seam';
+      } else if (ui.activeBeat === 5) {
+        $('composer-draft-text').textContent = 'Verify all 13 portable suites and render demo';
         $('composer-ghost-text').textContent = '';
         $('composer-tab-chip').style.display = 'none';
         $('composer-caret').style.display = 'none';
-      } else if (ui.activeBeat === 4) {
-        $('composer-draft-text').textContent = vimActive
-          ? 'Run browser & form fixtures'
-          : 'Select a next prompt or press Tab';
+      } else if (ui.activeBeat === 6 && ui.nextInserted) {
+        $('composer-draft-text').textContent = 'Run browser & form fixtures';
         $('composer-ghost-text').textContent = '';
         $('composer-tab-chip').style.display = 'none';
-        $('composer-caret').style.display = vimActive ? 'none' : 'inline-block';
+        $('composer-caret').style.display = 'inline-block';
+      } else if (ui.activeBeat === 6) {
+        $('composer-draft-text').textContent = '';
+        $('composer-ghost-text').textContent = 'Describe what you want to build, / commands…';
+        $('composer-ghost-text').style.opacity = '1';
+        $('composer-tab-chip').style.display = 'none';
+        $('composer-caret').style.display = 'inline-block';
       } else {
-        $('composer-draft-text').textContent = 'Ask for the next change';
+        draftMuted = true;
+        $('composer-draft-text').textContent = 'Describe what you want to build, / commands, @ files or sessions';
         $('composer-ghost-text').textContent = '';
         $('composer-tab-chip').style.display = 'none';
         $('composer-caret').style.display = 'none';
       }
+      $('composer-draft-text').style.color = draftMuted ? 'var(--label-caption)' : 'var(--label-primary)';
 
-      // Flow edge during Beat 3
-      const flowVisible = ui.flowEdgeAmount > 0.01;
-      $('flow-edge').style.display = flowVisible ? 'flex' : 'none';
-      $('composer-send-btn').style.display = flowVisible ? 'none' : 'flex';
-      if (flowVisible) {
-        $('flow-edge').style.opacity = ui.flowEdgeAmount.toFixed(3);
-        const sheenTop = lerp(-84, 156, ui.flowSheenPhase);
-        $('flow-sheen').style.top = `${sheenTop.toFixed(1)}px`;
+      // Beat 7: Vim character-frame TEXT caret, amber selection & HINT jump badges
+      const vimOverlay = $('vim-overlay');
+      vimOverlay.style.display = vimActive ? 'block' : 'none';
+      if (vimActive && phraseChars.length > 0) {
+        const shellRect = shellEl.getBoundingClientRect();
+        const startIdx = Math.max(0, Math.min(phraseChars.length - 1, ui.vimSelectStart));
+        const endIdx = Math.max(startIdx, Math.min(phraseChars.length - 1, ui.vimSelectEnd));
+        const startRect = phraseChars[startIdx].getBoundingClientRect();
+        const endRect = phraseChars[endIdx].getBoundingClientRect();
+
+        const selBox = $('vim-select-box');
+        selBox.style.display = 'block';
+        selBox.style.left = `${(startRect.left - shellRect.left).toFixed(1)}px`;
+        selBox.style.top = `${(startRect.top - shellRect.top).toFixed(1)}px`;
+        selBox.style.width = `${Math.max(2, endRect.right - startRect.left).toFixed(1)}px`;
+        selBox.style.height = `${Math.max(12, endRect.height).toFixed(1)}px`;
+
+        const charBox = $('vim-char-frame');
+        charBox.style.display = 'block';
+        charBox.style.left = `${Math.round(endRect.left - shellRect.left)}px`;
+        charBox.style.top = `${Math.round(endRect.top - shellRect.top)}px`;
+        charBox.style.width = `${Math.max(2, Math.round(endRect.width))}px`;
+        charBox.style.height = `${Math.round(endRect.height)}px`;
+
+        if (ui.vimHintsOpen > 0.25) {
+          placeHintBadge($('vim-hint-0'), $('vim-msg-stop'), shellRect, -22, 2);
+          placeHintBadge($('vim-hint-1'), $('vim-dag-stop'), shellRect, -22, 4);
+          placeHintBadge($('vim-hint-2'), $('composer-card'), shellRect, -22, 10);
+          placeHintBadge($('vim-hint-3'), $('yolo-pill'), shellRect, -12, -13);
+          for (let i = 0; i < 4; i++) {
+            $(`vim-hint-${i}`).style.opacity = ui.vimHintsOpen.toFixed(3);
+          }
+        } else {
+          for (let i = 0; i < 4; i++) $(`vim-hint-${i}`).style.display = 'none';
+        }
       }
 
       // Simulated macOS pointer

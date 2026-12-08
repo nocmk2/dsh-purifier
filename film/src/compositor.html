@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>dsh-purifier Film — 3-Pass WebGL2 Optical &amp; Film Compositor</title>
+  <title>dsh-purifier Film — 3-Pass WebGL2 Macro Optical Compositor</title>
   <style>
     html, body {
       margin: 0;
@@ -97,7 +97,7 @@
       vec3 rd = normalize(fwd + right * (p.x * aspect * tanHalf) + up * (p.y * tanHalf));
 
       if (rd.z >= -0.001) {
-        fragColor = vec4(0.0005, 0.0006, 0.0008, 3500.0);
+        fragColor = vec4(0.001, 0.0012, 0.0016, 3500.0);
         return;
       }
 
@@ -108,39 +108,38 @@
       vec2 glassXY = camPos.xy + rd.xy * tGlass;
 
       const vec2 halfSize = vec2(640.0, 400.0);
-      const float cornerR = 18.0;
+      const float cornerR = 14.0;
       float sdGlass = sdRoundedBox(glassXY, halfSize, cornerR);
 
-      // Desk surface shading (very dark obsidian charcoal + grounded contact shadow beneath slab)
-      vec2 shadowShift = vec2(16.0, -20.0);
+      // Desk surface shading (obsidian charcoal + grounded contact shadow beneath slab)
+      vec2 shadowShift = vec2(14.0, -18.0);
       float sdShadow = sdRoundedBox(deskXY - shadowShift, halfSize + vec2(4.0), cornerR + 4.0);
-      float shadowMask = 1.0 - 0.90 * exp(-max(0.0, sdShadow) * 0.015);
+      float shadowMask = 1.0 - 0.88 * exp(-max(0.0, sdShadow) * 0.016);
       float deskPool = exp(-max(0.0, sdShadow) * 0.0045) * 0.0018;
-      vec3 deskCol = (vec3(0.0014, 0.0017, 0.0022) + vec3(0.0016, 0.0012, 0.0008) * deskPool) * shadowMask;
+      vec3 deskCol = (vec3(0.0018, 0.0021, 0.0027) + vec3(0.0016, 0.0012, 0.0008) * deskPool) * shadowMask;
 
-      // Glass slab shading (sampled linear UI + off-axis warm pool + 1.6pt edge bevel + Fresnel)
+      // Glass slab shading (sampled linear UI + soft warm pool + 1.6pt edge bevel + Fresnel)
       vec2 screenUv = vec2((glassXY.x + 640.0) / 1280.0, (400.0 - glassXY.y) / 800.0);
       vec3 uiCol = texture(uScreenTex, clamp(screenUv, 0.0, 1.0)).rgb;
 
-      // Warm studio light pool offset (-260, +200pt) from focus, radius 620pt
-      vec2 warmCenter = uFocusWorld.xy + vec2(-260.0, 200.0);
+      vec2 warmCenter = uFocusWorld.xy + vec2(-240.0, 180.0);
       float dWarm = length(glassXY - warmCenter);
-      float warmSpot = smoothstep(620.0, 20.0, dWarm);
+      float warmSpot = smoothstep(680.0, 20.0, dWarm);
       warmSpot = warmSpot * warmSpot * (3.0 - 2.0 * warmSpot);
 
-      uiCol *= mix(vec3(1.0), vec3(1.18, 0.97, 0.80), warmSpot * 0.78);
-      uiCol += vec3(1.0, 0.64, 0.34) * warmSpot * 0.0022;
+      uiCol *= mix(vec3(1.0), vec3(1.10, 0.99, 0.89), warmSpot * 0.45);
+      uiCol += vec3(1.0, 0.68, 0.40) * warmSpot * 0.0012;
 
       // Fine 1.6pt bevel rim glint along rounded glass edge
       float edgeDist = abs(sdGlass + 0.8);
       float bevelGlint = smoothstep(1.6, 0.0, edgeDist);
-      float edgeDir = clamp(0.45 + dot(normalize(glassXY + vec2(0.001)), normalize(vec2(-0.55, 0.83))) * 0.55, 0.12, 1.0);
-      uiCol += vec3(0.78, 0.84, 0.94) * bevelGlint * edgeDir * 0.22;
+      float edgeDir = clamp(0.45 + dot(normalize(glassXY + vec2(0.001)), normalize(vec2(-0.55, 0.83))) * 0.55, 0.14, 1.0);
+      uiCol += vec3(0.78, 0.84, 0.94) * bevelGlint * edgeDir * 0.20;
 
       // Grazing Fresnel reflection pow(1 - N.V, 4)
       float ndv = clamp(abs(rd.z), 0.0, 1.0);
       float fresnel = pow(1.0 - ndv, 4.0);
-      uiCol += (vec3(0.18, 0.14, 0.10) * warmSpot + vec3(0.045, 0.055, 0.075)) * fresnel * 0.42;
+      uiCol += (vec3(0.16, 0.12, 0.09) * warmSpot + vec3(0.04, 0.05, 0.07)) * fresnel * 0.36;
 
       float glassAlpha = 1.0 - smoothstep(-0.7, 0.7, sdGlass);
       vec3 col = mix(deskCol, uiCol, glassAlpha);
@@ -149,7 +148,7 @@
       fragColor = vec4(col, hitDepth);
     }`;
 
-    // Pass 2: 192-tap golden-angle CoC-covered optical Depth of Field
+    // Pass 2: 128-tap golden-angle CoC-covered optical Depth of Field (sharp center band + creamy outer bokeh)
     const DOF_FRAG = `#version 300 es
     precision highp float;
 
@@ -162,14 +161,14 @@
     uniform float uDofMul;
 
     const float GOLDEN_ANGLE = 2.399963229728653;
-    const int SAMPLES = 192;
+    const int SAMPLES = 128;
 
     float computeCoC(float depth) {
       float rel = abs(depth - uFocusDist) / max(1.0, uFocusDist);
-      float deadzone = 0.012 / max(1.0, uDofMul);
-      float maxBlur = uRes.x * 0.045;
-      float seamFloor = clamp((uDofMul - 1.0) / 5.0, 0.0, 1.0) * maxBlur * 0.48;
-      float defocus = max(0.0, rel - deadzone) * 6.8 * maxBlur * uDofMul;
+      float deadzone = 0.068 / max(1.0, uDofMul);
+      float maxBlur = uRes.x * 0.018;
+      float seamFloor = clamp((uDofMul - 1.0) / 1.8, 0.0, 1.0) * maxBlur * 0.38;
+      float defocus = max(0.0, rel - deadzone) * 2.4 * maxBlur * uDofMul;
       return clamp(max(seamFloor, defocus), 0.0, maxBlur);
     }
 
@@ -177,7 +176,7 @@
       vec4 center = textureLod(uSceneTex, vUv, 0.0);
       float centerDepth = center.a;
       float centerCoC = computeCoC(centerDepth);
-      float maxBlur = uRes.x * 0.045;
+      float maxBlur = uRes.x * 0.018;
       vec2 invRes = 1.0 / uRes;
 
       float probeDist = maxBlur * 0.62;
@@ -187,7 +186,12 @@
       maxCoC = max(maxCoC, computeCoC(textureLod(uSceneTex, clamp(vUv + vec2(0.0, probeDist) * invRes, 0.001, 0.999), 0.0).a));
       maxCoC = max(maxCoC, computeCoC(textureLod(uSceneTex, clamp(vUv - vec2(0.0, probeDist) * invRes, 0.001, 0.999), 0.0).a));
 
-      float searchR = clamp(max(centerCoC * 1.12, maxCoC), 2.0, maxBlur);
+      if (centerCoC <= 0.25 && maxCoC <= 0.25) {
+        fragColor = center;
+        return;
+      }
+
+      float searchR = clamp(max(centerCoC * 1.12, maxCoC), 1.5, maxBlur);
       float tapSpacing = searchR * sqrt(3.14159265 / float(SAMPLES));
 
       float centerW = 1.0 / (centerCoC * centerCoC + 10.0);
@@ -205,11 +209,11 @@
         float sDepth = textureLod(uSceneTex, sUv, 0.0).a;
         float sCoC = computeCoC(sDepth);
 
-        float effCoC = (sDepth > centerDepth + 3.5) ? min(sCoC, max(centerCoC, 2.0)) : sCoC;
+        float effCoC = (sDepth > centerDepth + 3.5) ? min(sCoC, max(centerCoC, 1.5)) : sCoC;
         float cover = smoothstep(rPx - 1.5, rPx + 1.5, effCoC);
         if (cover <= 0.001) continue;
 
-        float lod = clamp(log2(max(1.0, max(sCoC * 0.36, tapSpacing * 1.15))), 0.0, 5.2);
+        float lod = clamp(log2(max(1.0, max(sCoC * 0.36, tapSpacing * 1.15))), 0.0, 4.6);
         vec3 sCol = textureLod(uSceneTex, sUv, lod).rgb;
 
         float w = cover / (effCoC * effCoC + 10.0);
@@ -220,7 +224,7 @@
       fragColor = vec4(acc / max(wSum, 1e-6), centerDepth);
     }`;
 
-    // Pass 3: Mip 3/5/7 Bloom (> 0.22), Exposure 1.75, ACES, Vignette 0.6, Seeded Grain 0.05
+    // Pass 3: Mip 3/5/7 Bloom (> 0.48, 0.18), Exposure 1.24, blended ACES, Vignette, IEC sRGB, fine grain 0.018
     const GRADE_FRAG = `#version 300 es
     precision highp float;
 
@@ -240,12 +244,19 @@
       c += textureLod(uDofTex, clamp(vUv + vec2(0.0, stepUv.y), 0.0, 1.0), mip).rgb * 0.17;
       c += textureLod(uDofTex, clamp(vUv - vec2(0.0, stepUv.y), 0.0, 1.0), mip).rgb * 0.17;
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      float over = max(lum - 0.22, 0.0);
+      float over = max(lum - 0.48, 0.0);
       return c * (over / max(lum, 1e-4));
     }
 
     vec3 acesFilm(vec3 x) {
       return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+
+    vec3 linearToSrgb(vec3 c) {
+      c = clamp(c, 0.0, 1.0);
+      vec3 lo = c * 12.92;
+      vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+      return mix(lo, hi, step(vec3(0.0031308), c));
     }
 
     float hash12(vec2 p, float seed) {
@@ -261,24 +272,24 @@
       vec3 b5 = sampleBloomMip(5.0);
       vec3 b7 = sampleBloomMip(7.0);
       vec3 bloom = b3 * 0.40 + b5 * 0.34 + b7 * 0.26;
-      col += bloom * vec3(1.03, 0.99, 0.95) * 0.44;
+      col += bloom * vec3(1.03, 0.99, 0.95) * 0.18;
 
-      col *= 1.75 * uExposureMul;
-      col = acesFilm(col);
+      col *= 1.24 * uExposureMul;
+      col = mix(clamp(col, 0.0, 1.0), acesFilm(col), 0.55);
 
       vec2 d = vUv - 0.5;
       float r2 = dot(d * vec2(1.0, 0.85), d * vec2(1.0, 0.85));
-      float vig = clamp(1.0 - r2 * 0.6 * 2.15, 0.08, 1.0);
+      float vig = clamp(1.0 - r2 * 0.34 * 1.9, 0.35, 1.0);
       col *= vig;
 
-      vec3 srgb = pow(max(col, 0.0), vec3(1.0 / 2.2));
+      vec3 srgb = linearToSrgb(col);
 
       float g1 = hash12(gl_FragCoord.xy, uSeed);
       float g2 = hash12(gl_FragCoord.xy + vec2(37.0, 91.0), uSeed * 1.37 + 0.5);
       float triNoise = (g1 + g2 - 1.0);
       float luma = dot(srgb, vec3(0.299, 0.587, 0.114));
       float grainMask = mix(0.28, 1.0, smoothstep(0.0, 0.12, luma));
-      srgb = clamp(srgb + triNoise * 0.05 * grainMask, 0.0, 1.0);
+      srgb = clamp(srgb + triNoise * 0.012 * grainMask, 0.0, 1.0);
 
       fragColor = vec4(srgb, 1.0);
     }`;

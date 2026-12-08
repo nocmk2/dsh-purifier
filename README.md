@@ -6,7 +6,7 @@ A DeepSeek Harness (`dsh`) profile bundle that turns the Web workspace into a tr
 
 ![dsh-purifier macro product demo](docs/purifier-demo.webp)
 
-*12-second offline WebGL2 macro demo: Command Deck (`⌘⇧K`) → Inline `!` console, focus light & `Tab` completion → Purifier Core (`Terran`) board & graphite run edge → Post-turn next prompts & Vim `NORMAL` shelf. Full 2880×1800 AV1/H.264 master renders locally with `npm run film` ([hero still](docs/purifier-poster.webp)).*
+*24-second offline WebGL2 macro demo across all features: Vibrancy sidebar, `BrandBot`, particle orbs & 40px mini-rail AI summary → Command Deck (`⌘⇧K`) → Clean blank hero, Protoss/Zerg/Terran modes & flat Effort slider → 20px composer, 1px focus light, `!` console, `Tab` completion & `YOLO On` → Purifier Core (`Terran`) board, Fleet DAG graph & approval note → `/side` fork & Next-Prompt stepped tab → Vim `NORMAL` shelf, character-frame `TEXT` & `HINT` badges → Searchable `Settings → Purifier` (41 knobs) & Cross-Agent importer. Full 2880×1800 AV1/H.264 master renders locally with `npm run film` ([hero still](docs/purifier-poster.webp)).*
 
 ---
 
@@ -84,8 +84,8 @@ Requires **Node.js 22.13+ (22.x) or 24+**:
 npm ci
 npm run ci             # lint, typecheck, portable tests & host contract
 npm run test:browser   # Chromium UI & fixture verification
-npm run film:test      # 4 macro test stills (1440x900) via Headless Chrome WebGL2
-npm run film           # full 12s 2880x1800 AV1/H.264/WebP product demo
+npm run film:test      # 8 keyframe test stills (1440x900) via Headless Chrome WebGL2
+npm run film           # full 24s 2880x1800 AV1/H.264/WebP product demo
 ```
 
 Edit `src/` for browser fragments and `lib/` for host modules, then run `npm run build` to regenerate `lib/client.js` before committing.

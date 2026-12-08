@@ -1,10 +1,10 @@
 /**
- * Encodes rendered 2880x1800 composited PNG frames (24fps, 12s) into:
- *   1. film/out/dsh-purifier-film.av1.mp4   (2880x1800, 10-bit SVT-AV1 + film-grain, target ~2MB)
- *   2. film/out/dsh-purifier-film.h264.mp4  (1920x1200, H.264 High fallback)
+ * Encodes rendered 2880x1800 composited PNG frames (24fps, 24s) into:
+ *   1. film/out/dsh-purifier-film.av1.mp4   (2880x1800, 10-bit SVT-AV1, crisp crf=32)
+ *   2. film/out/dsh-purifier-film.h264.mp4  (1920x1200, H.264 High fallback, crf=18)
  *   3. film/out/dsh-purifier-film-poster.webp (2880x1800 hero still)
  *   4. docs/purifier-poster.webp            (1600x1000 hero still)
- *   5. docs/purifier-demo.webp              (960x600 12fps seamless animated WebP for README)
+ *   5. docs/purifier-demo.webp              (24s 8fps seamless animated WebP for README)
  *   6. film/out/embed-snippet.html & film/out/showcase.html (WCAG 2.2.2 web player)
  */
 
@@ -31,7 +31,7 @@ async function encodeAnimatedWebp(compPattern, tmpDir, outPath, width, height, q
     '-y',
     '-framerate', '24',
     '-i', compPattern,
-    '-vf', `select='not(mod(n\\,2))',scale=${width}:${height}:flags=lanczos`,
+    '-vf', `select='not(mod(n\\,3))',scale=${width}:${height}:flags=lanczos`,
     '-fps_mode', 'vfr',
     path.join(tmpDir, 'w-%04d.png'),
   ]);
@@ -42,8 +42,9 @@ async function encodeAnimatedWebp(compPattern, tmpDir, outPath, width, height, q
     .map((f) => path.join(tmpDir, f));
 
   await runCmd('img2webp', [
+    '-min_size',
     '-loop', '0',
-    '-d', '83',
+    '-d', '125',
     '-lossy',
     '-q', String(quality),
     '-m', '4',
@@ -65,21 +66,21 @@ async function main() {
 
   const av1Out = path.join(outDir, 'dsh-purifier-film.av1.mp4');
   const h264Out = path.join(outDir, 'dsh-purifier-film.h264.mp4');
-  const posterSrc = path.join(FILM_ROOT, 'build', 'comp-frames', 'frame-0121.png'); // t=5.04s Beat 2 hero frame
+  const posterSrc = path.join(FILM_ROOT, 'build', 'comp-frames', 'frame-0256.png'); // t=10.67s Beat 4 hero frame
   const filmPosterOut = path.join(outDir, 'dsh-purifier-film-poster.webp');
   const docsPosterOut = path.join(docsDir, 'purifier-poster.webp');
   const docsDemoWebpOut = path.join(docsDir, 'purifier-demo.webp');
 
-  console.log('[encode] Encoding AV1 10-bit master (2880x1800 @ 24fps, libsvtav1 crf=40, film-grain)...');
+  console.log('[encode] Encoding AV1 10-bit master (2880x1800 @ 24fps, libsvtav1 crf=32)...');
   await runCmd('ffmpeg', [
     '-y',
     '-framerate', '24',
     '-i', compPattern,
     '-c:v', 'libsvtav1',
     '-pix_fmt', 'yuv420p10le',
-    '-crf', '40',
+    '-crf', '32',
     '-preset', '6',
-    '-svtav1-params', 'film-grain=8:enable-overlays=1:tune=0',
+    '-svtav1-params', 'enable-overlays=1:tune=0',
     '-movflags', '+faststart',
     av1Out,
   ]);
@@ -93,22 +94,26 @@ async function main() {
     '-c:v', 'libx264',
     '-profile:v', 'high',
     '-pix_fmt', 'yuv420p',
-    '-crf', '22',
+    '-crf', '18',
     '-preset', 'slow',
     '-movflags', '+faststart',
     h264Out,
   ]);
 
   console.log('[encode] Exporting WebP hero stills...');
-  await runCmd('cwebp', ['-q', '86', posterSrc, '-o', filmPosterOut]);
-  await runCmd('cwebp', ['-q', '84', '-resize', '1600', '1000', posterSrc, '-o', docsPosterOut]);
+  await runCmd('cwebp', ['-q', '90', posterSrc, '-o', filmPosterOut]);
+  await runCmd('cwebp', ['-q', '88', '-resize', '1600', '1000', posterSrc, '-o', docsPosterOut]);
 
-  console.log('[encode] Encoding 12s looping animated WebP for README...');
+  console.log('[encode] Encoding 24s looping animated WebP for README...');
   const webpTmp = path.join(FILM_ROOT, 'build', 'webp-frames');
-  let demoSize = await encodeAnimatedWebp(compPattern, webpTmp, docsDemoWebpOut, 960, 600, 74);
-  if (demoSize > 3.5 * 1024 * 1024) {
-    console.log(`[encode] Animated WebP ${(demoSize / 1024 / 1024).toFixed(2)} MB > 3.5 MB, re-encoding at 880x550 q=66...`);
-    demoSize = await encodeAnimatedWebp(compPattern, webpTmp, docsDemoWebpOut, 880, 550, 66);
+  let demoSize = await encodeAnimatedWebp(compPattern, webpTmp, docsDemoWebpOut, 1040, 650, 76);
+  if (demoSize > 4.2 * 1024 * 1024) {
+    console.log(`[encode] Animated WebP ${(demoSize / 1024 / 1024).toFixed(2)} MB > 4.2 MB, re-encoding at 960x600 q=72...`);
+    demoSize = await encodeAnimatedWebp(compPattern, webpTmp, docsDemoWebpOut, 960, 600, 72);
+  }
+  if (demoSize > 4.5 * 1024 * 1024) {
+    console.log(`[encode] Animated WebP ${(demoSize / 1024 / 1024).toFixed(2)} MB > 4.5 MB, re-encoding at 880x550 q=68...`);
+    demoSize = await encodeAnimatedWebp(compPattern, webpTmp, docsDemoWebpOut, 880, 550, 68);
   }
 
   const [av1Stat, h264Stat, filmPosterStat, docsPosterStat] = await Promise.all([

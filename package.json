@@ -1,8 +1,12 @@
 {
   "name": "dsh-purifier",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "DSH Web profile bundle: command deck, sidebar rail, vim layer, caret, composer flow edge, completion, and the Purifier core orchestration engine",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nocmk2/dsh-purifier.git"
+  },
   "icon": "./icon.svg",
   "type": "module",
   "main": "./lib/index.js",
