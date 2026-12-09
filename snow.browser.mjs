@@ -286,6 +286,7 @@ try {
 				position: style.position,
 				pointer: style.pointerEvents,
 				zIndex: style.zIndex,
+				appRegion: style.getPropertyValue('-webkit-app-region'),
 				backing: `${canvas.width}x${canvas.height}`,
 			},
 			card: { x: card.left, y: card.top, w: card.width, h: card.height },
@@ -293,7 +294,8 @@ try {
 	})
 	check('one aria-hidden fixed snowfall canvas mounts outside the pointer path',
 		info.canvas !== null && info.canvas.hidden === 'true' && info.canvas.position === 'fixed'
-			&& info.canvas.pointer === 'none' && info.canvas.zIndex === '8' && info.canvas.backing === '2000x960',
+			&& info.canvas.pointer === 'none' && info.canvas.zIndex === '8'
+			&& info.canvas.appRegion === 'none' && info.canvas.backing === '2000x960',
 		JSON.stringify(info.canvas))
 
 	const petHits = await tab.evaluate(() => ({ count: window.__petSnowHits, detail: window.__petSnowDetail }))

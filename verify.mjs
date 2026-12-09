@@ -2907,8 +2907,9 @@ function checkOrb(css, effect, runtime, projected, subscribers) {
  * @param serve - flushes pending `ctx.inject` waits.
  */
 function checkSnow(css, effect, runtime, projected, subscribers, serve) {
-	check('the snowfall canvas is fixed decoration outside the pointer path',
-		css.includes('.dsh-purifier-snow') && css.includes('pointer-events: none') && css.includes('z-index: 8'))
+	check('the snowfall canvas is fixed decoration outside the pointer path and drag geometry',
+		css.includes('.dsh-purifier-snow') && css.includes('pointer-events: none') && css.includes('z-index: 8')
+			&& css.includes('-webkit-app-region: initial !important'))
 	const beforeListeners = runtime.windowListeners()
 	const cleanup = effect()
 	serve()
