@@ -1255,14 +1255,15 @@ label that names it and the focus it takes are all still the shell's — and giv
 up its geometry. The sheet lifts it out of the row and sets it against the
 card's own bottom-right corner at 28px.
 
-The corner is the row's own geometry rather than the card's edge. The card's
-side padding is the row's 8px and the row is 36px tall around the 28px controls
-it centres, so a button pinned to the card's 8px inset would land those same 2px
-high — the misalignment, mirrored. It takes 6px at the foot instead: its centre
-then falls on the row's content line, which is the line the model's name keeps.
-The row gives up the width of it on its right — 8px of inset, 28 of button, 4 of
-clear ground, 40 in all — because a button out of the flow leaves nothing behind
-to stop a label running under it.
+The corner is the row's own geometry rather than the card's edge. Its 28px box
+hangs from the trailing group that holds the row's controls, so its centre lands
+on their line whichever shell draws the card — 0.2's 36px row put that line 20px
+above the card's foot, while 0.3's 32px controls and 4/8px row padding moved it
+to 24px. A literal `bottom: 6px` tied to the older foot inset left the button 4px
+low beside the microphone in 0.3; `top: calc(50% - 14px)` reads the line from
+the controls that are actually there. The row gives up the width of it on its
+right — 8px of inset, 28 of button, 4 of clear ground, 40 in all — because a
+button out of the flow leaves nothing behind to stop a label running under it.
 
 The stop is heavier than the send, because it is the state that has to be found
 while a run is going: the disc comes back at

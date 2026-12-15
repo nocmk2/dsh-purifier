@@ -170,12 +170,16 @@ html [data-composer-card] .dsh-purifier-flow-light {
   pointer-events: none;
 }
 
-/* The corner the mark stands in: the shell's own button box, 28px at the card's own
-   8px/6px inset — the surface the pointer answers on, and the shape around the mark. */
+/* The corner the mark stands in: the shell's own 28px button box, 8px in from
+   the card's trailing edge. Its vertical seat follows the row's controls line
+   through --purifier-action-center, which the seat's script measures from the
+   trailing group (24px above the card's foot in 0.3, 20px in the 0.2 shell the
+   20px fallback preserves). A fixed 6px foot inset would sit 4px low beside the
+   32px controls the 0.3 shell now draws. */
 html [data-composer-card] .dsh-purifier-flow::after {
   content: '';
   position: absolute;
-  inset: auto 8px 6px auto;
+  inset: auto 8px calc(var(--purifier-action-center, 20px) - 14px) auto;
   width: 28px;
   height: 28px;
   border-radius: var(--dsw-radius-sm);
@@ -195,7 +199,7 @@ html [data-composer-card] .dsh-purifier-flow::after {
 html [data-composer-card] .dsh-purifier-flow-send {
   position: absolute;
   right: 13px;
-  bottom: 11px;
+  bottom: calc(var(--purifier-action-center, 20px) - 9px);
   width: 18px;
   height: 18px;
   background: currentColor;
@@ -213,7 +217,7 @@ html [data-composer-card] .dsh-purifier-flow-send {
 html [data-composer-card] .dsh-purifier-flow-stop {
   position: absolute;
   right: 14px;
-  bottom: 12px;
+  bottom: calc(var(--purifier-action-center, 20px) - 8px);
   width: 16px;
   height: 16px;
   background: currentColor;
@@ -267,6 +271,10 @@ html [data-composer-card]:has(.dsh-purifier-flow) [class*='_standardControls'] ~
    disc on a card whose action is now the edge. Gated the same way, and for the
    same reason. */
 html [data-composer-card]:has(.dsh-purifier-flow) [class*='_trailing'] > [class*='_primary'] {
+  /* The card and row both part for the strip, so the trailing group's right
+     edge sits 42px from the card's; the hidden disc moves 2px with it to keep
+     the 8px corner the composer sheet gave it and the mark's centre. */
+  right: -34px;
   visibility: hidden;
   pointer-events: none;
 }

@@ -1034,8 +1034,17 @@ function checkComposerButton(css) {
 	// the composer card holds slots registered by others still.
 	check('every rule on the button is scoped to the card', rules.every(rule => rule.includes('[data-composer-card]')))
 	check('every rule on the button is scoped to the controls row', dresses.every(rule => rule.includes(`[class*='_standardControls'] ~`)))
+	// The button hangs from the trailing group rather than the card: that group
+	// is the row's controls line, which moved from 20px to 24px above the card's
+	// foot when the 0.3 shell grew the row's controls and padding. The 32px right
+	// offset reaches from the row's reserved 40px edge to the card's 8px inset.
+	const trailing = /html \[data-composer-card\] \[class\*='_trailing'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+	check('the button hangs from the trailing group that holds the row\'s controls',
+		trailing.includes('position: relative'), trailing.replace(/\s+/g, ' ').slice(0, 80))
 	check('the button leaves the row\'s flow for the card\'s own corner',
-		send.includes('position: absolute') && send.includes('inset: auto 8px 6px auto'), send.replace(/\s+/g, ' ').slice(0, 120))
+		send.includes('position: absolute') && send.includes('top: calc(50% - 14px)')
+			&& send.includes('right: -32px') && send.includes('bottom: auto'),
+		send.replace(/\s+/g, ' ').slice(0, 180))
 	check('the button takes the size the row\'s other controls take',
 		send.includes('width: 28px') && send.includes('height: 28px'))
 	// The shipped disc carries a 2px lift to sit in the row it is taller than;
@@ -1225,6 +1234,17 @@ function checkFlowSheet(css) {
 	// from the bottom (8 + 28/2, 6 + 28/2). Read off the two rules' insets and sizes,
 	// so a later nudge to one mark cannot leave the same button standing in two
 	// places between its two states.
+	// The vertical seat is the row's measured controls line, not a literal foot
+	// inset: 0.2 put that line 20px above the card's foot, 0.3's 32px controls
+	// put it 24px. The `--purifier-action-center` variable carries the measured
+	// value; the 20px fallback is the 0.2 line, so all three boxes agree on one
+	// point in either build and the send/stop glyphs do not move between states.
+	const bottomOf = (rule) => {
+		const literal = /bottom:\s*(\d+)px/.exec(rule)
+		if (literal !== null) return Number(literal[1])
+		const measured = /bottom:\s*calc\(var\(--purifier-action-center,\s*(\d+)px\)\s*-\s*(\d+)px\)/.exec(rule)
+		return measured === null ? NaN : Number(measured[1]) - Number(measured[2])
+	}
 	const markCentre = (selector) => {
 		// The box rule, not the press state: a state rule scopes to the same class
 		// without placing it, so the one that declares a width is the one to read.
@@ -1233,7 +1253,7 @@ function checkFlowSheet(css) {
 			return head.endsWith(selector) && /width:\s*\d+px/.test(one)
 		}) ?? ''
 		const right = Number((/right:\s*(\d+)px/.exec(rule) ?? [])[1])
-		const bottom = Number((/bottom:\s*(\d+)px/.exec(rule) ?? [])[1])
+		const bottom = bottomOf(rule)
 		const size = Number((/width:\s*(\d+)px/.exec(rule) ?? [])[1])
 		return { x: right + size / 2, y: bottom + size / 2 }
 	}
@@ -1243,9 +1263,10 @@ function checkFlowSheet(css) {
 		`send ${JSON.stringify(markCentre('.dsh-purifier-flow-send'))} stop ${JSON.stringify(markCentre('.dsh-purifier-flow-stop'))}`)
 	const corner = rules.find(rule => /\]\s*\.dsh-purifier-flow::after\s*\{/.test(rule)) ?? ''
 	check('the corner the mark stands in is the shell button\'s own box',
-		corner.includes('inset: auto 8px 6px auto') && corner.includes('width: 28px')
-		&& corner.includes('height: 28px') && corner.includes('border-radius: var(--dsw-radius-sm)'),
-		corner.replace(/\s+/g, ' ').slice(0, 120))
+		corner.includes('inset: auto 8px calc(var(--purifier-action-center, 20px) - 14px) auto')
+		&& corner.includes('width: 28px') && corner.includes('height: 28px')
+		&& corner.includes('border-radius: var(--dsw-radius-sm)'),
+		corner.replace(/\s+/g, ' ').slice(0, 160))
 	check('and the mark gives under the same press',
 		/:active \.dsh-purifier-flow-stop,/.test(css.replace(/\s+/g, ' '))
 		&& /transform: scale\(0\.9\)/.test(css))
@@ -1255,6 +1276,11 @@ function checkFlowSheet(css) {
 	// The strip itself declares the mark the triangle paints, so the triangle's own
 	// rule is told apart by its selector rather than by a mention.
 	const send = rules.filter(rule => rule.slice(0, rule.indexOf('{')).includes('-send')).join('\n')
+	check('the corner box and both marks read the row\'s measured controls line',
+		corner.includes('calc(var(--purifier-action-center, 20px) - 14px)')
+		&& stop.includes('bottom: calc(var(--purifier-action-center, 20px) - 8px)')
+		&& send.includes('bottom: calc(var(--purifier-action-center, 20px) - 9px)'),
+		`${corner.match(/inset:[^;]*/)?.[0]} / ${stop.match(/bottom:[^;]*/)?.[0]} / ${send.match(/bottom:[^;]*/)?.[0]}`)
 	check('the triangle that sends is the composer\'s own mark, painted in currentColor',
 		/--dsh-purifier-flow-send-mark:\s*url/.test(send) === false
 		&& send.includes('mask: var(--dsh-purifier-flow-send-mark)')

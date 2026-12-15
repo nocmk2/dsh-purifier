@@ -213,15 +213,45 @@
 				const node = box.current
 				const card = node === null || node === undefined || typeof node.closest !== 'function' ? null : node.closest('[data-composer-card]')
 				if (card === null || typeof window === 'undefined' || typeof window.MutationObserver !== 'function') return () => {}
+
+				/**
+				 * Put the strip's corner mark on the line the row's own controls keep.
+				 *
+				 * The controls line is not a constant of the card: the 0.2 shell drew a
+				 * 36px row around 28px controls (20px from the card's foot), while 0.3
+				 * draws a 44px row around 32px controls (24px from the foot). Reading
+				 * the trailing group's actual centre instead of hard-coding a foot
+				 * inset keeps the mark, its hover box and the microphone on one line in
+				 * either build. The stylesheet's 20px fallback is the 0.2 line.
+				 */
+				const align = () => {
+					if (node === null || node === undefined || typeof card.getBoundingClientRect !== 'function') return
+					const row = typeof card.querySelector === 'function' ? card.querySelector("[class*='_row']") : null
+					const controls = row === null ? null : row.querySelector("[class*='_trailing']") ?? row
+					if (controls === null || typeof controls.getBoundingClientRect !== 'function') return
+					const frame = card.getBoundingClientRect()
+					const line = controls.getBoundingClientRect()
+					if (!(frame.height > 0) || !(line.height > 0)) return
+					const next = `${Math.round((frame.bottom - (line.top + line.height / 2)) * 10) / 10}px`
+					if (typeof node.style?.setProperty === 'function' && node.style.getPropertyValue('--purifier-action-center') !== next) {
+						node.style.setProperty('--purifier-action-center', next)
+					}
+				}
 				const read = () => {
+					align()
 					const next = flowDisc(card)
 					const ready = next.press !== null
 					setDisc((held) => (held.ready === ready && held.stop === next.stop && held.label === next.label ? held : { ready, stop: next.stop, label: next.label }))
 				}
 				const watch = new window.MutationObserver(read)
 				watch.observe(card, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'aria-label'] })
+				const resize = typeof window.ResizeObserver === 'function' ? new window.ResizeObserver(align) : null
+				if (resize !== null && typeof resize.observe === 'function') resize.observe(card)
 				read()
-				return () => { watch.disconnect() }
+				return () => {
+					watch.disconnect()
+					if (resize !== null && typeof resize.disconnect === 'function') resize.disconnect()
+				}
 			}, [drawn])
 
 			if (!drawn) return null
