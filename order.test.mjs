@@ -82,21 +82,26 @@ function renderOptionsMenu(patched) {
 		}
 	}
 	if (end === -1) throw new Error('ViewOptionsMenu has no closing brace')
-	const menuCalls = []
+	const menuSource = patched.slice(start, end)
+	// The module binding changed between DSH builds (`primitives` in 0.2, the
+	// `/client` entry plus a `_client` suffix in 0.3). Read the binding the
+	// patched menu actually calls so this stub mirrors the bundle it came from.
+	const primitiveBinding = /([A-Za-z_$][\w$]*)\.IconPlayOutlineRegular/.exec(menuSource)?.[1]
+	if (primitiveBinding === undefined) throw new Error('ViewOptionsMenu does not name the primitives module')
 	const sandbox = {
-		react: { useState: (value) => [value, () => {}] },
+		react: { useState: (value) => [value, () => {}], useCallback: (fn) => fn, useMemo: (fn) => fn() },
 		react_jsx_runtime: {
 			jsx: (type, props) => ({ type, props }),
 			jsxs: (type, props) => ({ type, props }),
 		},
-		_deepseek_ai_dsh_client_ui_primitives: new Proxy({}, {
+		[primitiveBinding]: new Proxy({}, {
 			get: (_target, name) => String(name).startsWith('Icon') ? function Icon() {} : String(name),
 		}),
 		WorkspaceBrowser_module_css_default: { viewOptionsMenu: 'menu', iconButton: 'icon', wide: 'wide' },
 		clsx: (...parts) => parts.filter(Boolean).join(' '),
 	}
 	vm.createContext(sandbox)
-	vm.runInContext(`${patched.slice(start, end)}\nthis.ViewOptionsMenu = ViewOptionsMenu;`, sandbox)
+	vm.runInContext(`${menuSource}\nthis.ViewOptionsMenu = ViewOptionsMenu;`, sandbox)
 	const picks = []
 	const tree = sandbox.ViewOptionsMenu({
 		groupBy: 'workspace',
@@ -223,7 +228,15 @@ if (source !== '') {
 		check('the menu gains the running item before Manual',
 			tokens.indexOf('id:"running"') !== -1 && tokens.indexOf('id:"running"') < tokens.indexOf('id:"manual"'),
 			`${tokens.indexOf('id:"running"')} < ${tokens.indexOf('id:"manual"')}`)
+		const primitiveImport = /\b(?:let|const|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\(\s*["'`]@deepseek-ai\/dsh-client-ui-primitives(?:\/client)?["'`]\s*\)/.exec(source)
 		check('the item carries the play glyph the primitives ship', patched.includes('IconPlayOutlineRegular'))
+		check('the item calls through the bundle\'s own primitives binding',
+			primitiveImport !== null && patched.includes(`${primitiveImport[1]}.IconPlayOutlineRegular`),
+			primitiveImport === null ? 'no primitives import found' : primitiveImport[1])
+		check('the inserted glyph does not assume another build\'s primitives binding',
+			patched.includes('_deepseek_ai_dsh_client_ui_primitives.IconPlayOutlineRegular')
+				=== (primitiveImport?.[1] === '_deepseek_ai_dsh_client_ui_primitives'),
+			String(primitiveImport?.[1]))
 		check('a click on it reaches the store', tokens.includes('id==="running"||id==="manual"||id==="updated"'))
 		check('both dictionaries name it', patched.includes('"orderBy.running": "运行中 / 刚运行完"') && patched.includes('"orderBy.running": "Running / just finished"'))
 		check('the default is the new order', patched.includes('orderBy: "running"') && patched.includes('persist: "dsh.workspace.view.v6"'))

@@ -22,7 +22,12 @@ import { ANCHOR_SHAPES, MARKER, patchWorkspaceClient, shapeOf } from '../../lib/
  * @returns the text.
  */
 function bundleFor(shape) {
-	return shape.edits.flatMap((edit) => Array.from({ length: edit.count }, () => edit.find)).join('\n')
+	// Each build binds the primitives module under its own generated name; the
+	// patch has to read it from the bundle rather than carry one build's name.
+	const primitives = shape.name === 'minified'
+		? 'let _deepseek_ai_dsh_client_ui_primitives_client=require("@deepseek-ai/dsh-client-ui-primitives/client");'
+		: 'let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");'
+	return [primitives, ...shape.edits.flatMap((edit) => Array.from({ length: edit.count }, () => edit.find))].join('\n')
 }
 
 test('every anchor shape is complete and classifies a bundle built from its own anchors', () => {
@@ -65,4 +70,27 @@ test('both shapes are the same sixteen edits in the same order', () => {
 test('a patched bundle is returned as-is rather than patched twice', () => {
 	const patched = patchWorkspaceClient(bundleFor(ANCHOR_SHAPES[0]))
 	assert.equal(patchWorkspaceClient(patched), patched)
+})
+
+test('the injected menu icon follows the primitives binding of the bundle it patches', () => {
+	const aliasByShape = {
+		readable: '_deepseek_ai_dsh_client_ui_primitives',
+		minified: '_deepseek_ai_dsh_client_ui_primitives_client',
+	}
+	for (const shape of ANCHOR_SHAPES) {
+		const alias = aliasByShape[shape.name]
+		assert.ok(alias, `${shape.name}: has a test expectation`)
+		const patched = patchWorkspaceClient(bundleFor(shape))
+		assert.ok(patched.includes(`${alias}.IconPlayOutlineRegular`), `${shape.name}: uses its own primitives binding`)
+		assert.equal(
+			patched.includes('_deepseek_ai_dsh_client_ui_primitives.IconPlayOutlineRegular'),
+			alias === '_deepseek_ai_dsh_client_ui_primitives',
+			`${shape.name}: does not name the other build's binding`,
+		)
+	}
+})
+
+test('a bundle whose primitives import moved is refused instead of patched', () => {
+	const withoutPrimitives = bundleFor(ANCHOR_SHAPES[1]).replace(/^let .*\n/, '')
+	assert.throws(() => patchWorkspaceClient(withoutPrimitives), /primitives import moved/)
 })
