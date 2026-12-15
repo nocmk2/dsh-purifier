@@ -17,3 +17,53 @@
   -webkit-app-region: initial !important;
   app-region: initial !important;
 }
+
+/* The snow-playing copy of the sidebar brand bot. It lives outside #root beside
+   the canvas with the same z-index, inserted before it in the body: the snow
+   canvas therefore paints over the character and lets flakes and the card drift
+   pass in front of it, so the bot reads as playing inside the weather. Its box is
+   centred on the transform origin the script writes, and it takes no pointer
+   events or drag geometry. */
+.dsh-purifier-snow-bot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--dsw-alias-label-primary, #f2f3f7);
+  transform-origin: center;
+  will-change: transform;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.28));
+  -webkit-app-region: initial !important;
+  app-region: initial !important;
+}
+
+.dsh-purifier-snow-bot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The cap of snow the bot gathers while it plays: it grows from the head and is
+   shaken off at the end of each pass through the drift. */
+.dsh-purifier-snow-bot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -9%;
+  width: 58%;
+  height: 32%;
+  border-radius: 50% 50% 44% 44% / 72% 72% 28% 28%;
+  background: linear-gradient(180deg, #ffffff 0%, #eef5fc 64%, #d7e6f4 100%);
+  box-shadow: 0 1px 2px rgba(110, 140, 175, 0.35);
+  transform: translateX(-50%) scaleY(var(--dsh-purifier-snow-cap, 0));
+  transform-origin: 50% 100%;
+  opacity: calc(var(--dsh-purifier-snow-cap, 0) * 0.96);
+  pointer-events: none;
+}

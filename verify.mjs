@@ -2910,6 +2910,9 @@ function checkSnow(css, effect, runtime, projected, subscribers, serve) {
 	check('the snowfall canvas is fixed decoration outside the pointer path and drag geometry',
 		css.includes('.dsh-purifier-snow') && css.includes('pointer-events: none') && css.includes('z-index: 8')
 			&& css.includes('-webkit-app-region: initial !important'))
+	check('the snowfall sheet also dresses the snow-playing brand bot',
+		css.includes('.dsh-purifier-snow-bot') && css.includes('--dsh-purifier-snow-cap')
+			&& css.includes('-webkit-app-region: initial !important'))
 	const beforeListeners = runtime.windowListeners()
 	const cleanup = effect()
 	serve()
@@ -2959,10 +2962,12 @@ function checkSnow(css, effect, runtime, projected, subscribers, serve) {
 	subscribers.forEach(listener => listener())
 	cleanup()
 	const afterListeners = runtime.windowListeners()
-	check('disposing snowfall removes its canvas and window listener',
+	check('disposing snowfall removes its canvas and its window listeners',
 		runtime.document.body.children.find(el => el.className === 'dsh-purifier-snow') === undefined
-			&& (afterListeners.resize ?? 0) === (beforeListeners.resize ?? 0),
-		`children=${runtime.document.body.children.length} resize=${beforeListeners.resize ?? 0}->${afterListeners.resize ?? 0}`)
+			&& (afterListeners.resize ?? 0) === (beforeListeners.resize ?? 0)
+			&& (afterListeners.pointermove ?? 0) === (beforeListeners.pointermove ?? 0)
+			&& (afterListeners.pointerdown ?? 0) === (beforeListeners.pointerdown ?? 0),
+		`children=${runtime.document.body.children.length} resize=${beforeListeners.resize ?? 0}->${afterListeners.resize ?? 0} pointer=${beforeListeners.pointermove ?? 0}->${afterListeners.pointermove ?? 0}/${afterListeners.pointerdown ?? 0}`)
 }
 
 /**

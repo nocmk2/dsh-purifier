@@ -118,6 +118,7 @@ function fixture() {
 </style>
 </head>
 <body data-ds-dark-theme="">
+  <svg class="dsh-purifier-bot" aria-hidden="true" width="24" height="24" style="position: fixed; left: 20px; top: 20px"></svg>
   <span data-composer-stat="activity" style="display: none"></span>
   <div class="probe_card_fixture" data-probe-card=""></div>
   <button type="button" data-probe-button>Snow</button>
@@ -265,6 +266,34 @@ try {
 	await tab.addScriptTag({ content: BOOT })
 	await tab.addScriptTag({ path: path.join(here, 'lib', 'client.js') })
 	await tab.addScriptTag({ content: MOUNT })
+
+	/** The snow bot's centre, state and computed dress, read from the DOM. */
+	const readBot = () => tab.evaluate(() => {
+		const node = document.querySelector('.dsh-purifier-snow-bot')
+		if (node === null) return { present: false }
+		const style = getComputedStyle(node)
+		const matrix = /^matrix\(([^)]+)\)$/.exec(style.transform)
+		const values = matrix === null ? [] : matrix[1].split(',').map(Number)
+		const brand = document.querySelector('.dsh-purifier-bot').getBoundingClientRect()
+		const card = document.querySelector('[data-composer-card]').getBoundingClientRect()
+		return {
+			present: true,
+			hidden: node.getAttribute('aria-hidden'),
+			position: style.position,
+			pointer: style.pointerEvents,
+			zIndex: style.zIndex,
+			appRegion: style.getPropertyValue('-webkit-app-region'),
+			state: node.getAttribute('data-snow-state'),
+			cap: Number(node.style.getPropertyValue('--dsh-purifier-snow-cap') || 0),
+			transform: style.transform,
+			x: values[4],
+			y: values[5],
+			brand: { x: brand.left + brand.width / 2, y: brand.top + brand.height / 2 },
+			card: { left: card.left, right: card.right, top: card.top, bottom: card.bottom },
+		}
+	})
+
+	const botLaunch = await readBot()
 	await tab.evaluate(() => {
 		window.__petSnowHits = 0
 		window.__petSnowDetail = null
@@ -274,6 +303,7 @@ try {
 		})
 	})
 	await tab.evaluate(() => window.__pump(20, 50))
+	const botLeap = await readBot()
 
 	const info = await tab.evaluate(() => {
 		const canvas = document.querySelector('canvas.dsh-purifier-snow')
@@ -302,6 +332,30 @@ try {
 	check('snowflakes entering the pet body notify the pet bundle',
 		petHits.count > 0 && Number.isFinite(petHits.detail?.x) && Number.isFinite(petHits.detail?.y),
 		`${petHits.count} hit(s), detail=${JSON.stringify(petHits.detail)}`)
+
+	// The little brand bot leaves its sidebar mark, hops into the snow on the
+	// composer's top drift, patrols it and gathers a cap of snow.
+	await tab.evaluate(() => window.__pump(24, 50))
+	const botPlay = await readBot()
+	await tab.evaluate(() => window.__pump(84, 50))
+	const botCap = await readBot()
+	check('a snow-playing copy of the brand bot mounts with the snowfall',
+		botLaunch.present && botLaunch.state === 'playing' && botLaunch.hidden === 'true'
+			&& botLaunch.position === 'fixed' && botLaunch.pointer === 'none'
+			&& botLaunch.zIndex === '8' && botLaunch.appRegion === 'none',
+		JSON.stringify({ ...botLaunch, transform: undefined }))
+	check('it starts on the sidebar brand mark it came from',
+		Math.abs(botLaunch.x - botLaunch.brand.x) <= 1 && Math.abs(botLaunch.y - botLaunch.brand.y) <= 1,
+		`bot ${botLaunch.x?.toFixed(1)},${botLaunch.y?.toFixed(1)} vs mark ${botLaunch.brand?.x},${botLaunch.brand?.y}`)
+	check('it hops out of the mark toward the snow on the composer card',
+		Number.isFinite(botLeap.x) && Number.isFinite(botLeap.y)
+			&& Math.hypot(botLeap.x - botLaunch.brand.x, botLeap.y - botLaunch.brand.y) > 100
+			&& botPlay.x > botPlay.card.left && botPlay.x < botPlay.card.right
+			&& botPlay.y < botPlay.card.top && botPlay.y > botPlay.card.top - 42,
+		`launch ${botLaunch.x?.toFixed(1)},${botLaunch.y?.toFixed(1)} → leap ${botLeap.x?.toFixed(1)},${botLeap.y?.toFixed(1)} → play ${botPlay.x?.toFixed(1)},${botPlay.y?.toFixed(1)} (card top ${botPlay.card?.top})`)
+	check('it patrols the snow drift and gathers a snow cap while playing',
+		Math.abs(botCap.x - botPlay.x) > 8 && botCap.cap > 0.55 && botCap.state === 'playing',
+		`moved ${Math.abs(botCap.x - botPlay.x).toFixed(1)}px, cap ${botCap.cap}`)
 
 	const sample = (rect) => tab.evaluate(new Function('rect', `return (${SAMPLE})(rect)`), rect)
 	const c = info.card
@@ -384,8 +438,9 @@ try {
 
 	// Turning snowEnabled off tears down the canvas cleanly; turning it back on restores it.
 	await tab.evaluate(() => window.__project({ snowEnabled: 0 }))
-	check('turning snowEnabled off removes the snowfall canvas',
-		await tab.evaluate(() => document.querySelector('canvas.dsh-purifier-snow') === null))
+	check('turning snowEnabled off removes the snowfall canvas and the snow bot',
+		await tab.evaluate(() => document.querySelector('canvas.dsh-purifier-snow') === null
+			&& document.querySelector('.dsh-purifier-snow-bot') === null))
 	await tab.evaluate(() => { window.__project({ snowEnabled: 1, snowFrost: 100 }); window.__pump(20, 50) })
 	const restoredTR = await sample({ x: c.x + c.w - 140, y: c.y + 4, w: 136, h: 70 })
 	check('turning snowEnabled back on restores the frost and snow',
@@ -403,10 +458,44 @@ try {
 		lightTR.inked > 1500 && lightTR.meanB > lightTR.meanR + 30,
 		`${lightTR.inked}px, mean R=${lightTR.meanR} B=${lightTR.meanB}`)
 
+	// The pointer moves the snow without stealing a click from what is under it:
+	// crossing an open stretch brushes up a trail of loose dust, and a press on
+	// a control still reaches that control while throwing a burst in the field.
+	await tab.evaluate(() => {
+		document.body.setAttribute('data-ds-dark-theme', '')
+		document.body.classList.remove('light')
+		window.__probeClicks = 0
+		document.querySelector('[data-probe-button]').addEventListener('click', () => { window.__probeClicks += 1 })
+	})
+	await tab.evaluate(() => window.__pump(3, 50))
+	const trailRect = { x: 520, y: 118, w: 180, h: 70 }
+	const trailBefore = await sample(trailRect)
+	await tab.mouse.move(520, 154)
+	await tab.mouse.move(700, 154, { steps: 16 })
+	await tab.evaluate(() => window.__pump(3, 50))
+	const trailAfter = await sample(trailRect)
+	check('moving the pointer through the field brushes up a trail of loose snow',
+		trailAfter.inked > trailBefore.inked + 120 && trailAfter.signature !== trailBefore.signature,
+		`${trailBefore.inked}px → ${trailAfter.inked}px (sig ${trailBefore.signature} → ${trailAfter.signature})`)
+	const probe = await tab.$eval('[data-probe-button]', (el) => {
+		const rect = el.getBoundingClientRect()
+		return { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
+	})
+	const burstRect = { x: probe.x + 18, y: probe.y + 10, w: probe.w - 36, h: probe.h - 14 }
+	const burstBefore = await sample(burstRect)
+	await tab.mouse.click(probe.x + probe.w / 2, probe.y + probe.h / 2)
+	await tab.evaluate(() => window.__pump(3, 50))
+	const burstAfter = await sample(burstRect)
+	const probeClicks = await tab.evaluate(() => window.__probeClicks)
+	check('a click still reaches the control under the snow while the field throws a burst',
+		probeClicks === 1 && burstAfter.inked > burstBefore.inked + 120,
+		`clicks ${probeClicks}, burst ${burstBefore.inked}px → ${burstAfter.inked}px`)
+
 	// Disposing removes the canvas.
 	await tab.evaluate(() => window.__disposeAll())
-	check('disposing removes the snowfall canvas from the document',
-		await tab.evaluate(() => document.querySelector('canvas.dsh-purifier-snow') === null))
+	check('disposing removes the snowfall canvas and the snow bot from the document',
+		await tab.evaluate(() => document.querySelector('canvas.dsh-purifier-snow') === null
+			&& document.querySelector('.dsh-purifier-snow-bot') === null))
 	check('no page or console errors during the dark/light drive', errors.length === 0, errors.join(' | '))
 	await tab.close()
 
@@ -428,11 +517,27 @@ try {
 	})
 	const calmSky1 = await sampleCalm({ x: 40, y: 10, w: 920, h: Math.max(40, calmCard.y - 24) })
 	const calmTR = await sampleCalm({ x: calmCard.x + calmCard.w - 140, y: calmCard.y + 4, w: 136, h: 70 })
+	const calmBot1 = await calm.evaluate(() => {
+		const node = document.querySelector('.dsh-purifier-snow-bot')
+		return node === null ? null : { state: node.getAttribute('data-snow-state'), transform: getComputedStyle(node).transform }
+	})
 	await new Promise((r) => setTimeout(r, 250))
 	const calmSky2 = await sampleCalm({ x: 40, y: 10, w: 920, h: Math.max(40, calmCard.y - 24) })
+	const calmBot2 = await calm.evaluate(() => {
+		const node = document.querySelector('.dsh-purifier-snow-bot')
+		return node === null ? null : { state: node.getAttribute('data-snow-state'), transform: getComputedStyle(node).transform }
+	})
 	check('prefers-reduced-motion renders the full frost and still snow with no animation loop',
 		calmTR.inked > 1500 && calmSky1.inked > 20 && calmSky1.signature === calmSky2.signature && calmErrors.length === 0,
 		`frost=${calmTR.inked}px sky=${calmSky1.inked}px sig ${calmSky1.signature}==${calmSky2.signature}`)
+	check('and the snow bot sits still on the drift instead of patrolling',
+		calmBot1 !== null && calmBot1.state === 'still' && calmBot1.transform === calmBot2?.transform,
+		JSON.stringify({ first: calmBot1, second: calmBot2 }))
+	await calm.mouse.click(560, 168)
+	await new Promise((r) => setTimeout(r, 180))
+	const calmSky3 = await sampleCalm({ x: 40, y: 10, w: 920, h: Math.max(40, calmCard.y - 24) })
+	check('reduced motion keeps the snow still even under the pointer',
+		calmSky3.signature === calmSky1.signature, `sig ${calmSky1.signature} → ${calmSky3.signature}`)
 	await calm.close()
 } finally {
 	await browser.close()
